@@ -1,11 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { RotateCcw } from "lucide-react";
 
 import { ApiError, apiData } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
 import { formatDateTime } from "@/lib/format";
+import { useToast } from "@/lib/use-toast";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Skeleton, SkeletonRegion } from "@/components/ui/skeleton";
+import { Surface } from "@/components/ui/surface";
 import { StatusBadge } from "@/components/status-badge";
 import {
   ACCESS_LABEL,
@@ -14,6 +19,7 @@ import {
   CHANNEL_LABEL,
   DELIVERY_LABEL,
   DELIVERY_TONE,
+  attemptSummary,
 } from "./delivery-types";
 import type { ChannelOffer, Delivery, DeliveryChannel, LinkAccess } from "./delivery-types";
 import type { Report } from "./types";
@@ -45,6 +51,7 @@ import type { Report } from "./types";
  */
 export function DeliveryPanel({ report }: { report: Report }) {
   const { can } = useAuth();
+  const toast = useToast();
 
   const [offers, setOffers] = useState<readonly ChannelOffer[]>([]);
   const [deliveries, setDeliveries] = useState<readonly Delivery[]>([]);
@@ -83,13 +90,18 @@ export function DeliveryPanel({ report }: { report: Report }) {
     };
   }, [report.id, reloads]);
 
-  async function act(label: string, path: string) {
+  async function act(label: string, path: string, done: string) {
     setBusy(label);
     setError(null);
 
     try {
       await apiData<Delivery>(path, { method: "POST", body: {} });
       setReloads((count) => count + 1);
+      // The row exists on the queue now — which is a real server outcome
+      // and is **not** the same as the patient having received anything.
+      // The toast says queued, because that is all that has happened
+      // (docs/DESIGN.md §46).
+      toast.success(done, report.reportNumber);
     } catch (caught) {
       setError(
         caught instanceof ApiError
@@ -102,7 +114,13 @@ export function DeliveryPanel({ report }: { report: Report }) {
   }
 
   const send = (channel: DeliveryChannel) =>
-    act(channel, `/api/v1/reports/${report.id}/deliveries`);
+    act(
+      channel,
+      `/api/v1/reports/${report.id}/deliveries`,
+      channel === "COUNTER"
+        ? "Recorded as collected at the counter"
+        : `Queued to send by ${CHANNEL_LABEL[channel].toLowerCase()}`,
+    );
 
   if (!can("report:read")) return null;
 
@@ -112,26 +130,32 @@ export function DeliveryPanel({ report }: { report: Report }) {
         Delivery
       </h2>
 
-      {error ? (
-        <p role="alert" className="rounded-sm bg-error-soft px-md py-sm text-small text-error">
-          {error}
-        </p>
-      ) : null}
+      {error ? <Alert tone="error">{error}</Alert> : null}
 
       {!releasable ? (
-        <p className="rounded-sm border border-border bg-surface-subtle px-md py-sm text-small text-ink-secondary">
+        <Alert tone={report.status === "AMENDED" ? "warning" : "info"}>
           {report.status === "AMENDED"
             ? "The corrected version has not been released, so it cannot be sent yet."
             : "This report has not been released, so it cannot be sent to the patient yet."}
-        </p>
+        </Alert>
       ) : loading ? (
-        <p className="text-body text-ink-secondary">Loading…</p>
+        <SkeletonRegion
+          label="Loading how this report can be sent"
+          className="grid gap-md tablet:grid-cols-3"
+        >
+          {Array.from({ length: 3 }, (_, index) => (
+            <Skeleton key={index} className="h-35 rounded-xl" />
+          ))}
+        </SkeletonRegion>
       ) : (
         <ul className="grid gap-md tablet:grid-cols-3">
           {offers.map((offer) => (
-            <li
+            <Surface
               key={offer.channel}
-              className="flex flex-col gap-sm rounded-sm border border-border bg-surface p-lg"
+              level="outline"
+              as="li"
+              padding="sm"
+              className="flex flex-col gap-sm"
             >
               <span className="text-body font-semibold text-ink">
                 {CHANNEL_LABEL[offer.channel]}
@@ -150,12 +174,15 @@ export function DeliveryPanel({ report }: { report: Report }) {
                   <Button
                     type="button"
                     variant="primary"
+                    // `mt-auto` so the three cards' buttons line up however
+                    // long each channel's description runs.
+                    className="mt-auto"
+                    loading={busy === offer.channel}
+                    loadingLabel="Sending…"
                     disabled={busy !== null}
                     onClick={() => void send(offer.channel)}
                   >
-                    {busy === offer.channel
-                      ? "Sending…"
-                      : `Send by ${CHANNEL_LABEL[offer.channel]}`}
+                    Send by {CHANNEL_LABEL[offer.channel]}
                   </Button>
                 ) : (
                   <span className="text-caption text-ink-muted">
@@ -164,10 +191,13 @@ export function DeliveryPanel({ report }: { report: Report }) {
                 )
               ) : (
                 /* The reason, verbatim from the server: it is the only thing
-                   that says what to do about it. */
+                   that says what to do about it. Never filtered out — a
+                   screen that omitted email leaves a receptionist unable to
+                   say whether the laboratory cannot email or this patient
+                   declined (docs/UI_UX.md §11.7). */
                 <span className="text-small text-ink-secondary">{offer.reason}</span>
               )}
-            </li>
+            </Surface>
           ))}
         </ul>
       )}
@@ -185,7 +215,12 @@ export function DeliveryPanel({ report }: { report: Report }) {
               busy={busy !== null}
               onRetry={
                 can("report:deliver") && delivery.status === "FAILED"
-                  ? () => void act(delivery.id, `/api/v1/deliveries/${delivery.id}/retry`)
+                  ? () =>
+                      void act(
+                        delivery.id,
+                        `/api/v1/deliveries/${delivery.id}/retry`,
+                        "Queued again",
+                      )
                   : undefined
               }
             />
@@ -212,8 +247,10 @@ export function DeliveryRow({
   const [accesses, setAccesses] = useState<readonly LinkAccess[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const attempts = attemptSummary(delivery);
+
   return (
-    <li className="flex flex-col gap-sm rounded-sm border border-border bg-surface p-lg">
+    <Surface level="outline" as="li" padding="sm" className="flex flex-col gap-sm">
       <div className="flex flex-wrap items-start justify-between gap-md">
         <div className="flex flex-col gap-xs">
           <span className="flex flex-wrap items-center gap-md">
@@ -235,8 +272,19 @@ export function DeliveryRow({
             {delivery.sentAt === null
               ? `Requested ${formatDateTime(delivery.createdAt)}`
               : `Sent ${formatDateTime(delivery.sentAt)}`}
-            {delivery.attempts > 1 ? ` · ${String(delivery.attempts)} attempts` : ""}
           </span>
+
+          {/* What the queue has done and what it will do next. A bare
+              "Queued" says nothing about whether anything is still going to
+              happen, and that is the question somebody standing in front of
+              a patient is asking. */}
+          {attempts ? <span className="text-caption text-ink-secondary">{attempts}</span> : null}
+
+          {delivery.status === "PENDING" ? (
+            <span className="text-caption text-ink-muted" data-numeric>
+              Next attempt {formatDateTime(delivery.nextAttemptAt)}
+            </span>
+          ) : null}
 
           {delivery.hasLink && delivery.linkExpiresAt !== null ? (
             <span className="text-caption text-ink-muted">
@@ -245,6 +293,8 @@ export function DeliveryRow({
             </span>
           ) : null}
 
+          {/* The provider's own words, never summarised and never
+              truncated: they are what says what to do about it. */}
           {delivery.failureReason ? (
             <span className="text-small text-error">{delivery.failureReason}</span>
           ) : null}
@@ -271,18 +321,20 @@ export function DeliveryRow({
           ) : null}
 
           {onRetry ? (
-            <Button type="button" disabled={busy} onClick={onRetry}>
+            <Button
+              type="button"
+              size="sm"
+              disabled={busy}
+              onClick={onRetry}
+              icon={<RotateCcw aria-hidden="true" className="size-4" />}
+            >
               Try again
             </Button>
           ) : null}
         </div>
       </div>
 
-      {error ? (
-        <p role="alert" className="text-small text-error">
-          {error}
-        </p>
-      ) : null}
+      {error ? <Alert tone="error">{error}</Alert> : null}
 
       {accesses !== null ? (
         accesses.length === 0 ? (
@@ -303,6 +355,6 @@ export function DeliveryRow({
           </ol>
         )
       ) : null}
-    </li>
+    </Surface>
   );
 }

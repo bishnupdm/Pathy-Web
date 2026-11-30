@@ -5,21 +5,20 @@ import { UserPlus } from "lucide-react";
 
 import { useAuth } from "@/lib/auth-context";
 import { usePaginatedList } from "@/lib/use-paginated-list";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { DataTable, EmptyState } from "@/components/ui/data-table";
 import type { Column } from "@/components/ui/data-table";
+import { FILTER_CONTROL, FilterBar, FilterChip, FilterField } from "@/components/ui/filter-bar";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
 import { SearchInput } from "@/components/ui/search-input";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { StatusBadge } from "@/components/status-badge";
 import { useCatalogueOptions } from "@/features/master-data/use-catalogue-options";
 import { InviteDrawer } from "@/features/administration/invite-drawer";
 import { MemberDrawer } from "@/features/administration/member-drawer";
-import {
-  MEMBER_STATUSES,
-  MEMBER_STATUS_LABEL,
-  MEMBER_STATUS_TONE,
-} from "@/features/administration/types";
+import { MEMBER_STATUS_LABEL, MEMBER_STATUS_TONE } from "@/features/administration/types";
 import type { Member, MemberStatus } from "@/features/administration/types";
 
 /**
@@ -61,9 +60,10 @@ export default function MembersPage() {
 
   if (!can("user:read")) {
     return (
-      <p className="text-body text-ink-secondary">
-        You do not have permission to view the people in this laboratory.
-      </p>
+      <Alert tone="info" title="No access to members">
+        You do not have permission to view the people in this laboratory. An administrator can grant
+        it.
+      </Alert>
     );
   }
 
@@ -119,13 +119,9 @@ export default function MembersPage() {
       header: "Actions",
       width: "110px",
       render: (row) => (
-        <button
-          type="button"
-          onClick={() => setManaging(row)}
-          className="rounded-xs px-sm py-xs text-small text-primary hover:bg-primary-soft"
-        >
+        <Button type="button" size="sm" variant="ghost" onClick={() => setManaging(row)}>
           {canManage ? "Manage" : "View"}
-        </button>
+        </Button>
       ),
     },
   ];
@@ -145,37 +141,56 @@ export default function MembersPage() {
         }
       />
 
-      <div className="flex flex-wrap items-end gap-md">
-        <SearchInput
-          label="Search members"
-          placeholder="Name or email"
-          value={list.search}
-          onChange={(event) => list.setSearch(event.target.value)}
+      <FilterBar
+        search={
+          <SearchInput
+            label="Search members"
+            placeholder="Name or email"
+            value={list.search}
+            onChange={(event) => list.setSearch(event.target.value)}
+            onClear={() => list.setSearch("")}
+          />
+        }
+        chips={
+          <>
+            {/* The default is who works here now. A list showing people who
+                have left says so — their names are still on past work, so
+                the two are easy to confuse. */}
+            {status === "ACTIVE" ? null : (
+              <FilterChip
+                label="Access"
+                value={status === "ALL" ? "Everyone" : MEMBER_STATUS_LABEL[status]}
+                onRemove={() => setStatus("ACTIVE")}
+              />
+            )}
+            {branchId === "" ? null : (
+              <FilterChip
+                label="Branch"
+                value={branches.find((branch) => branch.value === branchId)?.label ?? "Selected"}
+                onRemove={() => setBranchId("")}
+              />
+            )}
+          </>
+        }
+      >
+        <SegmentedControl<MemberStatus | "ALL">
+          label="Access"
+          value={status}
+          onChange={setStatus}
+          segments={[
+            { value: "ACTIVE", label: "Active" },
+            { value: "INACTIVE", label: "Withdrawn" },
+            { value: "ALL", label: "Everyone" },
+          ]}
         />
 
-        <label className="flex flex-col gap-xs">
-          <span className="text-label text-ink">Access</span>
-          <select
-            value={status}
-            onChange={(event) => setStatus(event.target.value as MemberStatus | "ALL")}
-            className="h-[40px] rounded-sm border border-border-strong bg-surface px-md text-body text-ink"
-          >
-            {MEMBER_STATUSES.map((value) => (
-              <option key={value} value={value}>
-                {MEMBER_STATUS_LABEL[value]}
-              </option>
-            ))}
-            <option value="ALL">Everyone</option>
-          </select>
-        </label>
-
         {branches.length > 1 ? (
-          <label className="flex flex-col gap-xs">
-            <span className="text-label text-ink">Branch</span>
+          <FilterField label="Branch">
             <select
+              aria-label="Branch"
               value={branchId}
               onChange={(event) => setBranchId(event.target.value)}
-              className="h-[40px] rounded-sm border border-border-strong bg-surface px-md text-body text-ink"
+              className={FILTER_CONTROL}
             >
               <option value="">Any branch</option>
               {branches.map((branch) => (
@@ -184,15 +199,11 @@ export default function MembersPage() {
                 </option>
               ))}
             </select>
-          </label>
+          </FilterField>
         ) : null}
-      </div>
+      </FilterBar>
 
-      {list.error ? (
-        <p role="alert" className="rounded-sm bg-error-soft px-md py-sm text-small text-error">
-          {list.error}
-        </p>
-      ) : null}
+      {list.error ? <Alert tone="error">{list.error}</Alert> : null}
 
       <DataTable
         caption="Members of this laboratory"
@@ -200,12 +211,21 @@ export default function MembersPage() {
         rows={list.rows}
         rowKey={(row) => row.membershipId}
         loading={list.loading}
+        loadingLabel="Loading members"
+        // The whole row opens the member drawer for the mouse; the Manage
+        // button in the row is what a keyboard uses.
+        onRowClick={setManaging}
         emptyState={
           <EmptyState
             title={
               list.search === ""
                 ? "Nobody matches this filter."
                 : `No member matches “${list.search}”.`
+            }
+            description={
+              status === "ACTIVE" && list.search === ""
+                ? "Everyone here has been withdrawn, or nobody has been added yet."
+                : undefined
             }
             action={
               canManage && list.search === "" ? (

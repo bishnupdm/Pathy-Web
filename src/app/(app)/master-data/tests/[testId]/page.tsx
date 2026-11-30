@@ -1,16 +1,23 @@
 "use client";
 
 import { use, useCallback, useEffect, useState } from "react";
-import Link from "next/link";
+import { FlaskConical, Plus } from "lucide-react";
 
 import { ApiError, apiData } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
+import { formatDecimal } from "@/lib/format";
+import { useToast } from "@/lib/use-toast";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { DescriptionList, Fact } from "@/components/ui/description-list";
 import { Drawer } from "@/components/ui/drawer";
+import { EmptyState } from "@/components/ui/data-table";
 import { SelectField, TextField } from "@/components/ui/field";
 import { PageHeader } from "@/components/ui/page-header";
+import { DetailSkeleton } from "@/components/ui/skeleton";
+import { Surface } from "@/components/ui/surface";
+import { TabPanel, Tabs } from "@/components/ui/tabs";
 import { StatusBadge } from "@/components/status-badge";
-import { formatDecimal } from "@/lib/format";
 import { TestTemplates } from "@/features/master-data/test-templates";
 
 interface ReferenceRange {
@@ -64,23 +71,51 @@ const RESULT_TYPE_LABEL: Record<TestDetail["resultType"], string> = {
   NARRATIVE: "Narrative",
 };
 
+const DATA_TYPE_LABEL: Record<TestParameter["dataType"], string> = {
+  NUMERIC: "Numeric",
+  TEXT: "Text",
+  OPTION: "Option",
+  BOOLEAN: "Boolean",
+};
+
+type Tab = "parameters" | "templates";
+
 /**
- * A test's parameters, their options and their reference ranges.
+ * A test's parameters, their options and their reference ranges —
+ * docs/UI_IMPLEMENTATION_PLAN.md §F.20, §F.21.
  *
- * Reference ranges are shown with their version because they are never
- * edited: publishing a revision supersedes the current range and keeps the
- * old one, so a result reported last year can still be reprinted with the
- * interpretation it was given (docs/DATABASE.md §13, §43). The UI says so
- * plainly, because "Save" would imply otherwise.
+ * ## A list and a detail, not a stack
+ *
+ * A twelve-parameter panel used to be twelve stacked cards, each with its
+ * own range table, and finding one meant scrolling past the rest. The
+ * parameters are a list on the left and the selected one is read on the
+ * right; below the wide breakpoint the two stack, which is the same
+ * information in the order a narrow screen can take it.
+ *
+ * ## Reference ranges are versioned, never edited
+ *
+ * Publishing a revision supersedes the current range and keeps the old one,
+ * so a result reported last year can still be reprinted with the
+ * interpretation it was given (docs/DATABASE.md §13, §43). The screen says
+ * so plainly — "Save" would imply otherwise — and the superseded versions
+ * are available behind a disclosure rather than hidden, because "when did
+ * this change" is the question an audit asks.
+ *
+ * **Which range applied to a given result is never decided here.**
+ * `ReferenceRangesService.resolveForParameters` is the only resolver, and
+ * the result screen renders what it returned (AGENTS.md).
  */
 export default function TestDetailPage({ params }: { params: Promise<{ testId: string }> }) {
   const { testId } = use(params);
   const { can } = useAuth();
+  const toast = useToast();
   const canManage = can("masterdata:manage");
 
   const [test, setTest] = useState<TestDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState<Tab>("parameters");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const [addingParameter, setAddingParameter] = useState(false);
   const [rangeFor, setRangeFor] = useState<TestParameter | null>(null);
@@ -125,7 +160,12 @@ export default function TestDetailPage({ params }: { params: Promise<{ testId: s
    * off on purpose — "0" quietly becoming `false` is worse than a rejected
    * request — so the conversion is made here, deliberately.
    */
-  async function submit(event: React.FormEvent, path: string, booleans: readonly string[] = []) {
+  async function submit(
+    event: React.FormEvent,
+    path: string,
+    done: string,
+    booleans: readonly string[] = [],
+  ) {
     event.preventDefault();
     setSaving(true);
     setFormError(null);
@@ -141,6 +181,7 @@ export default function TestDetailPage({ params }: { params: Promise<{ testId: s
       setRangeFor(null);
       setForm({});
       reload();
+      toast.success(done);
     } catch (caught) {
       setFormError(caught instanceof ApiError ? caught.message : "Could not save.");
     } finally {
@@ -148,39 +189,51 @@ export default function TestDetailPage({ params }: { params: Promise<{ testId: s
     }
   }
 
-  if (loading) return <p className="text-body text-ink-muted">Loading…</p>;
+  if (loading) return <DetailSkeleton label="Loading the test" />;
+
   if (error) {
     return (
-      <p role="alert" className="rounded-sm bg-error-soft px-md py-sm text-small text-error">
+      <Alert tone="error" title="Test not available">
         {error}
-      </p>
+      </Alert>
     );
   }
+
   if (!test) return null;
+
+  /**
+   * The parameter being read.
+   *
+   * Derived rather than stored, so a reload after publishing a range keeps
+   * the selection without an effect writing it back — and a parameter that
+   * has gone falls back to the first instead of leaving a blank panel.
+   */
+  const selected =
+    test.parameters.find((parameter) => parameter.id === selectedId) ?? test.parameters[0] ?? null;
 
   return (
     <div className="flex flex-col gap-xl">
-      <div>
-        <Link href="/master-data/tests" className="text-small text-primary hover:underline">
-          ← Tests
-        </Link>
-      </div>
-
       <PageHeader
+        crumbs={[{ label: "Tests", href: "/master-data/tests" }, { label: test.name }]}
         title={test.name}
-        description={[
-          test.code,
-          RESULT_TYPE_LABEL[test.resultType],
-          test.method,
-          `${String(test.parameters.length)} parameter(s)`,
-        ]
-          .filter(Boolean)
-          .join(" · ")}
+        status={
+          <StatusBadge tone={test.status === "ACTIVE" ? "completed" : "neutral"}>
+            {test.status === "ACTIVE" ? "Active" : "Retired"}
+          </StatusBadge>
+        }
+        meta={
+          <>
+            <span className="font-mono">{test.code}</span>
+            <span>{RESULT_TYPE_LABEL[test.resultType]}</span>
+            {test.method ? <span>{test.method}</span> : null}
+          </>
+        }
         action={
-          canManage ? (
+          canManage && tab === "parameters" ? (
             <Button
               type="button"
               variant="primary"
+              icon={<Plus aria-hidden="true" className="size-4" />}
               onClick={() => {
                 setForm({ dataType: "NUMERIC" });
                 setFormError(null);
@@ -193,126 +246,63 @@ export default function TestDetailPage({ params }: { params: Promise<{ testId: s
         }
       />
 
-      {test.parameters.length === 0 ? (
-        <div className="rounded-lg border border-border bg-surface px-xxl py-huge text-center">
-          <p className="text-body text-ink-secondary">
-            This test has no parameters yet, so there is nothing to enter a result against.
-          </p>
-        </div>
+      <Tabs<Tab>
+        label="Test configuration"
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { value: "parameters", label: "Parameters", count: test.parameters.length },
+          { value: "templates", label: "Templates" },
+        ]}
+      />
+
+      {tab === "parameters" ? (
+        <TabPanel>
+          {test.parameters.length === 0 ? (
+            <Surface level="outline" className="px-xxl py-huge">
+              <EmptyState
+                icon={<FlaskConical aria-hidden="true" className="size-5" />}
+                title="This test has no parameters yet."
+                description={
+                  test.resultType === "QUANTITATIVE"
+                    ? "Until one exists there is nothing to enter a result against."
+                    : `A ${RESULT_TYPE_LABEL[test.resultType].toLowerCase()} test reports without parameters, so this may be deliberate.`
+                }
+              />
+            </Surface>
+          ) : (
+            <div className="grid gap-lg wide:grid-cols-[280px_1fr]">
+              <ParameterList
+                parameters={test.parameters}
+                selectedId={selected?.id ?? null}
+                onSelect={setSelectedId}
+              />
+
+              {selected ? (
+                <ParameterDetail
+                  // Remounted per parameter, so the fetched history and the
+                  // disclosure state start fresh without an effect writing
+                  // them back — which the React Compiler lint rejects, and
+                  // rightly: it is a cascading render.
+                  key={selected.id}
+                  testId={testId}
+                  parameter={selected}
+                  canManage={canManage}
+                  onPublish={() => {
+                    setForm({ gender: "ANY", ageUnit: "YEAR" });
+                    setFormError(null);
+                    setRangeFor(selected);
+                  }}
+                />
+              ) : null}
+            </div>
+          )}
+        </TabPanel>
       ) : (
-        <div className="flex flex-col gap-lg">
-          {test.parameters.map((parameter) => (
-            <section
-              key={parameter.id}
-              className="rounded-lg border border-border bg-surface"
-              aria-labelledby={`parameter-${parameter.id}`}
-            >
-              <header className="flex flex-wrap items-center justify-between gap-md border-b border-border px-xl py-md">
-                <div className="flex items-center gap-md">
-                  <h2 id={`parameter-${parameter.id}`} className="text-card-title text-ink">
-                    {parameter.name}
-                  </h2>
-                  <span className="font-mono text-small text-ink-muted">{parameter.code}</span>
-                  <StatusBadge tone="neutral">{parameter.dataType}</StatusBadge>
-                  {parameter.isCalculated ? (
-                    <StatusBadge tone="processing">Calculated</StatusBadge>
-                  ) : null}
-                  {parameter.unit ? (
-                    <span className="text-small text-ink-secondary">{parameter.unit}</span>
-                  ) : null}
-                </div>
-
-                {canManage && parameter.dataType === "NUMERIC" ? (
-                  <Button
-                    type="button"
-                    onClick={() => {
-                      setForm({ gender: "ANY", ageUnit: "YEAR" });
-                      setFormError(null);
-                      setRangeFor(parameter);
-                    }}
-                  >
-                    Publish reference range
-                  </Button>
-                ) : null}
-              </header>
-
-              <div className="flex flex-col gap-md px-xl py-lg">
-                {parameter.isCalculated && parameter.formula ? (
-                  <p className="text-small text-ink-secondary">
-                    Computed as <code className="font-mono text-ink">{parameter.formula}</code> —
-                    never keyed in. Evaluated by the database, so the arithmetic is exact.
-                  </p>
-                ) : null}
-
-                {parameter.dataType === "OPTION" ? (
-                  <div className="flex flex-wrap items-center gap-sm">
-                    <span className="text-small text-ink-muted">Allowed values:</span>
-                    {parameter.options.length === 0 ? (
-                      <span className="text-small text-ink-secondary">None configured</span>
-                    ) : (
-                      parameter.options.map((option) => (
-                        <StatusBadge key={option.id} tone="neutral">
-                          {option.label ?? option.value}
-                        </StatusBadge>
-                      ))
-                    )}
-                  </div>
-                ) : parameter.referenceRanges.length === 0 ? (
-                  <p className="text-small text-ink-secondary">
-                    No reference range in force — results will have no normal band to compare
-                    against.
-                  </p>
-                ) : (
-                  <table className="w-full border-collapse text-small">
-                    <caption className="sr-only-label">
-                      Reference ranges currently in force for {parameter.name}
-                    </caption>
-                    <thead>
-                      <tr className="text-left text-caption text-ink-muted">
-                        <th scope="col" className="pb-xs font-semibold">
-                          Applies to
-                        </th>
-                        <th scope="col" className="pb-xs font-semibold">
-                          Normal
-                        </th>
-                        <th scope="col" className="pb-xs font-semibold">
-                          Critical
-                        </th>
-                        <th scope="col" className="pb-xs font-semibold">
-                          Version
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {parameter.referenceRanges.map((range) => (
-                        <tr key={range.id} className="border-t border-border">
-                          <td className="py-sm text-ink-secondary">
-                            {range.gender === "ANY" ? "All patients" : range.gender}
-                            {range.ageMin !== null || range.ageMax !== null
-                              ? ` · ${String(range.ageMin ?? 0)}–${String(range.ageMax ?? "∞")} ${range.ageUnit.toLowerCase()}s`
-                              : ""}
-                          </td>
-                          <td className="py-sm text-ink" data-numeric>
-                            {formatDecimal(range.lowValue)} to {formatDecimal(range.highValue)}
-                          </td>
-                          <td className="py-sm text-ink-secondary" data-numeric>
-                            {formatDecimal(range.criticalLow)} / {formatDecimal(range.criticalHigh)}
-                          </td>
-                          <td className="py-sm text-ink-muted" data-numeric>
-                            v{range.version}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-              </div>
-            </section>
-          ))}
-        </div>
+        <TabPanel>
+          <TestTemplates testId={testId} canManage={canManage} />
+        </TabPanel>
       )}
-
-      <TestTemplates testId={testId} canManage={canManage} />
 
       <Drawer
         open={addingParameter}
@@ -323,8 +313,14 @@ export default function TestDetailPage({ params }: { params: Promise<{ testId: s
             <Button type="button" onClick={() => setAddingParameter(false)}>
               Cancel
             </Button>
-            <Button type="submit" form="parameter-form" variant="primary" disabled={saving}>
-              {saving ? "Saving…" : "Add parameter"}
+            <Button
+              type="submit"
+              form="parameter-form"
+              variant="primary"
+              loading={saving}
+              loadingLabel="Saving…"
+            >
+              Add parameter
             </Button>
           </>
         }
@@ -333,15 +329,13 @@ export default function TestDetailPage({ params }: { params: Promise<{ testId: s
           id="parameter-form"
           noValidate
           onSubmit={(event) =>
-            submit(event, `/api/v1/tests/${testId}/parameters`, ["isCalculated"])
+            void submit(event, `/api/v1/tests/${testId}/parameters`, "Parameter added", [
+              "isCalculated",
+            ])
           }
           className="flex flex-col gap-lg"
         >
-          {formError ? (
-            <p role="alert" className="rounded-sm bg-error-soft px-md py-sm text-small text-error">
-              {formError}
-            </p>
-          ) : null}
+          {formError ? <Alert tone="error">{formError}</Alert> : null}
 
           <TextField
             label="Name"
@@ -352,6 +346,7 @@ export default function TestDetailPage({ params }: { params: Promise<{ testId: s
           <TextField
             label="Code"
             required
+            hint="Referenced by a formula in brackets — [ALB]."
             value={form.code ?? ""}
             onChange={(event) => setForm({ ...form, code: event.target.value })}
           />
@@ -373,7 +368,7 @@ export default function TestDetailPage({ params }: { params: Promise<{ testId: s
             onChange={(event) => setForm({ ...form, unit: event.target.value })}
           />
 
-          <label className="flex items-start gap-sm rounded-sm border border-border px-md py-sm">
+          <label className="flex items-start gap-sm rounded-md border border-border px-md py-sm">
             <input
               type="checkbox"
               checked={form.isCalculated === "true"}
@@ -386,7 +381,7 @@ export default function TestDetailPage({ params }: { params: Promise<{ testId: s
                   dataType: event.target.checked ? "NUMERIC" : (form.dataType ?? "NUMERIC"),
                 })
               }
-              className="mt-xs"
+              className="mt-xs size-4 shrink-0 accent-primary"
             />
             <span>
               <span className="text-body text-ink">Calculated from other parameters</span>
@@ -417,8 +412,14 @@ export default function TestDetailPage({ params }: { params: Promise<{ testId: s
             <Button type="button" onClick={() => setRangeFor(null)}>
               Cancel
             </Button>
-            <Button type="submit" form="range-form" variant="primary" disabled={saving}>
-              {saving ? "Publishing…" : "Publish"}
+            <Button
+              type="submit"
+              form="range-form"
+              variant="primary"
+              loading={saving}
+              loadingLabel="Publishing…"
+            >
+              Publish
             </Button>
           </>
         }
@@ -427,23 +428,20 @@ export default function TestDetailPage({ params }: { params: Promise<{ testId: s
           id="range-form"
           noValidate
           onSubmit={(event) =>
-            submit(
+            void submit(
               event,
               `/api/v1/tests/${testId}/parameters/${rangeFor?.id ?? ""}/reference-ranges`,
+              "Reference range published",
             )
           }
           className="flex flex-col gap-lg"
         >
-          <p className="rounded-sm bg-info-soft px-md py-sm text-small text-info">
+          <Alert tone="info">
             Publishing supersedes the current range for this group. The previous range is kept so
             existing results keep the interpretation they were given.
-          </p>
+          </Alert>
 
-          {formError ? (
-            <p role="alert" className="rounded-sm bg-error-soft px-md py-sm text-small text-error">
-              {formError}
-            </p>
-          ) : null}
+          {formError ? <Alert tone="error">{formError}</Alert> : null}
 
           <SelectField
             label="Applies to"
@@ -510,6 +508,265 @@ export default function TestDetailPage({ params }: { params: Promise<{ testId: s
           </div>
         </form>
       </Drawer>
+    </div>
+  );
+}
+
+/**
+ * The parameters, in the order a report prints them.
+ *
+ * Buttons rather than links: this selects a panel beside the list, not a
+ * place to navigate to. `aria-current` is what tells a screen reader which
+ * one is being read.
+ */
+function ParameterList({
+  parameters,
+  selectedId,
+  onSelect,
+}: {
+  parameters: readonly TestParameter[];
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+}) {
+  return (
+    <Surface level="outline" as="nav" aria-label="Parameters" className="overflow-hidden">
+      <ul className="flex flex-col divide-y divide-border">
+        {parameters.map((parameter) => {
+          const current = parameter.id === selectedId;
+
+          return (
+            <li key={parameter.id}>
+              <button
+                type="button"
+                aria-current={current ? "true" : undefined}
+                onClick={() => onSelect(parameter.id)}
+                className={
+                  "flex w-full flex-col gap-xs px-lg py-md text-left transition-colors duration-fast " +
+                  (current ? "bg-primary-soft" : "hover:bg-surface-subtle")
+                }
+              >
+                <span className="flex items-center gap-sm">
+                  <span
+                    className={current ? "text-body font-semibold text-ink" : "text-body text-ink"}
+                  >
+                    {parameter.name}
+                  </span>
+                  <span className="font-mono text-caption text-ink-muted">{parameter.code}</span>
+                </span>
+                <span className="flex flex-wrap items-center gap-xs text-caption text-ink-muted">
+                  <span>{DATA_TYPE_LABEL[parameter.dataType]}</span>
+                  {parameter.unit ? <span>· {parameter.unit}</span> : null}
+                  {parameter.isCalculated ? <span>· Calculated</span> : null}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </Surface>
+  );
+}
+
+/**
+ * One parameter, and the ranges a result will be read against.
+ *
+ * The full history is fetched for the **selected** parameter only — the
+ * test payload carries the ranges in force, and `?history=true` on the
+ * parameter's own route carries the superseded ones. One small request per
+ * selection rather than the whole laboratory's range history up front.
+ */
+function ParameterDetail({
+  testId,
+  parameter,
+  canManage,
+  onPublish,
+}: {
+  testId: string;
+  parameter: TestParameter;
+  canManage: boolean;
+  onPublish: () => void;
+}) {
+  const [history, setHistory] = useState<ReferenceRange[] | null>(null);
+  const [showSuperseded, setShowSuperseded] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+
+    apiData<ReferenceRange[]>(
+      `/api/v1/tests/${testId}/parameters/${parameter.id}/reference-ranges`,
+      { query: { history: "true" } },
+    )
+      .then((rows) => {
+        if (active) setHistory(rows);
+      })
+      // A failure leaves the in-force ranges from the test payload on
+      // screen. The history is context; the current ranges are the answer.
+      .catch(() => undefined);
+
+    return () => {
+      active = false;
+    };
+  }, [testId, parameter.id]);
+
+  const inForce = parameter.referenceRanges;
+  const superseded = (history ?? []).filter((range) => range.effectiveTo !== null);
+
+  return (
+    <Surface level="outline" padding="md" className="flex flex-col gap-lg">
+      <div className="flex flex-wrap items-start justify-between gap-md">
+        <div className="flex flex-col gap-xs">
+          <h2 className="text-card-title text-ink">{parameter.name}</h2>
+          <span className="flex flex-wrap items-center gap-sm">
+            <StatusBadge tone="neutral" size="sm">
+              {DATA_TYPE_LABEL[parameter.dataType]}
+            </StatusBadge>
+            {parameter.isCalculated ? (
+              <StatusBadge tone="processing" size="sm">
+                Calculated
+              </StatusBadge>
+            ) : null}
+          </span>
+        </div>
+
+        {canManage && parameter.dataType === "NUMERIC" ? (
+          <Button type="button" onClick={onPublish}>
+            Publish reference range
+          </Button>
+        ) : null}
+      </div>
+
+      <DescriptionList columns={3}>
+        <Fact label="Code" mono>
+          {parameter.code}
+        </Fact>
+        <Fact label="Unit">{parameter.unit}</Fact>
+        <Fact label="Prints at position" numeric>
+          {parameter.displayOrder}
+        </Fact>
+      </DescriptionList>
+
+      {parameter.isCalculated && parameter.formula ? (
+        <p className="text-small text-ink-secondary">
+          Computed as <code className="font-mono text-ink">{parameter.formula}</code> — never keyed
+          in. Evaluated by the database, so the arithmetic is exact.
+        </p>
+      ) : null}
+
+      {parameter.dataType === "OPTION" ? (
+        <div className="flex flex-wrap items-center gap-sm">
+          <span className="text-label text-ink-muted">Allowed values</span>
+          {parameter.options.length === 0 ? (
+            <span className="text-small text-ink-secondary">None configured</span>
+          ) : (
+            parameter.options.map((option) => (
+              <StatusBadge key={option.id} tone="neutral" size="sm">
+                {option.label ?? option.value}
+              </StatusBadge>
+            ))
+          )}
+        </div>
+      ) : parameter.dataType !== "NUMERIC" ? (
+        <p className="text-small text-ink-secondary">
+          A {DATA_TYPE_LABEL[parameter.dataType].toLowerCase()} parameter has no numeric band, so
+          nothing is flagged against it.
+        </p>
+      ) : inForce.length === 0 ? (
+        <Alert tone="warning">
+          No reference range in force. Results for this parameter will have no normal band to
+          compare against, and nothing will be flagged.
+        </Alert>
+      ) : (
+        <div className="flex flex-col gap-md">
+          <RangeTable label={`Reference ranges in force for ${parameter.name}`} ranges={inForce} />
+
+          {superseded.length > 0 ? (
+            <div className="flex flex-col gap-sm">
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="self-start"
+                aria-expanded={showSuperseded}
+                onClick={() => setShowSuperseded((open) => !open)}
+              >
+                {showSuperseded
+                  ? "Hide superseded ranges"
+                  : `Show ${String(superseded.length)} superseded ${superseded.length === 1 ? "range" : "ranges"}`}
+              </Button>
+
+              {showSuperseded ? (
+                <RangeTable
+                  label={`Superseded reference ranges for ${parameter.name}`}
+                  ranges={superseded}
+                  superseded
+                />
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      )}
+    </Surface>
+  );
+}
+
+/**
+ * Ranges with their version — never without it.
+ *
+ * A range is a statement about a period, so the version and the date it
+ * took effect are part of the fact rather than decoration (§F.21).
+ */
+function RangeTable({
+  label,
+  ranges,
+  superseded = false,
+}: {
+  label: string;
+  ranges: readonly ReferenceRange[];
+  superseded?: boolean;
+}) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full border-collapse text-small">
+        <caption className="sr-only-label">{label}</caption>
+        <thead>
+          <tr className="text-left text-caption text-ink-muted">
+            <th scope="col" className="pb-xs font-semibold">
+              Applies to
+            </th>
+            <th scope="col" className="pb-xs font-semibold">
+              Normal
+            </th>
+            <th scope="col" className="pb-xs font-semibold">
+              Critical
+            </th>
+            <th scope="col" className="pb-xs font-semibold">
+              {superseded ? "In force" : "Since"}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {ranges.map((range) => (
+            <tr key={range.id} className="border-t border-border">
+              <td className={`py-sm ${superseded ? "text-ink-muted" : "text-ink-secondary"}`}>
+                {range.gender === "ANY" ? "All patients" : range.gender}
+                {range.ageMin !== null || range.ageMax !== null
+                  ? ` · ${String(range.ageMin ?? 0)}–${String(range.ageMax ?? "∞")} ${range.ageUnit.toLowerCase()}s`
+                  : ""}
+              </td>
+              <td className={`py-sm ${superseded ? "text-ink-muted" : "text-ink"}`} data-numeric>
+                {formatDecimal(range.lowValue)} to {formatDecimal(range.highValue)}
+              </td>
+              <td className="py-sm text-ink-secondary" data-numeric>
+                {formatDecimal(range.criticalLow)} / {formatDecimal(range.criticalHigh)}
+              </td>
+              <td className="py-sm text-ink-muted" data-numeric>
+                v{range.version} · {range.effectiveFrom.slice(0, 10)}
+                {superseded && range.effectiveTo ? ` – ${range.effectiveTo.slice(0, 10)}` : ""}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

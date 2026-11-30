@@ -2,12 +2,15 @@
 
 import { useState } from "react";
 
-import { ApiError, apiBlob, apiData } from "@/lib/api-client";
+import { apiBlob, apiData } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
+import { useToast } from "@/lib/use-toast";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Drawer } from "@/components/ui/drawer";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { TextAreaField } from "@/components/ui/field";
-import type { Report, ReportDetail } from "./types";
+import { renderFailure } from "./types";
+import type { RenderFailure, Report, ReportDetail } from "./types";
 
 /**
  * Open a stored PDF in a new tab.
@@ -38,6 +41,19 @@ export async function openReportPdf(reportId: string, versionId: string): Promis
  * findings leave the building, and it is the one action on this screen that
  * cannot be undone.
  *
+ * Both confirmations are **modals** rather than the drawers they were. A
+ * drawer reads as a form to fill in; these are decisions
+ * (docs/DESIGN.md §43, §94.3), and focus opens on Cancel so that a stray
+ * Enter cannot release a report.
+ *
+ * ## Releasing *is* the authorisation
+ *
+ * The confirmation says so, because there is no separate authorise step and
+ * none is coming (docs/UI_IMPLEMENTATION_PLAN.md §R.2 A-8, §R.3 B-2). An
+ * "Authorise" control beside this one would claim a capability the server
+ * does not have, and a release that read as provisional would invite
+ * somebody to wait for an approval that will never arrive.
+ *
  * ## Amend is destructive-looking on purpose
  *
  * It is not destructive — nothing is lost, and the released version stays
@@ -63,16 +79,17 @@ export function ReportActions({
   onChanged: (detail: ReportDetail) => void;
 }) {
   const { can } = useAuth();
+  const toast = useToast();
   const [confirming, setConfirming] = useState<"release" | "amend" | null>(null);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<RenderFailure | null>(null);
 
   const awaitingRelease = report.status !== "RELEASED";
 
   async function send(action: "release" | "amend") {
     setBusy(true);
-    setError(null);
+    setFailure(null);
 
     try {
       const updated = await apiData<ReportDetail>(`/api/v1/reports/${report.id}/${action}`, {
@@ -83,11 +100,19 @@ export function ReportActions({
       onChanged(updated);
       setConfirming(null);
       setReason("");
+      // After the server has answered, never on the intent: releasing is
+      // the act that lets the document leave the building, and a toast
+      // claiming it had happened would be claiming the patient can read it
+      // (docs/DESIGN.md §46).
+      toast.success(
+        action === "release" ? "Report released" : "Amended — a new version is awaiting release",
+        report.reportNumber,
+      );
     } catch (caught) {
-      setError(
-        caught instanceof ApiError
-          ? caught.message
-          : "Could not complete that. Check the connection and try again.",
+      // An amendment renders, so it can fail on a missing Chromium. That is
+      // a 503 and reads differently from a refusal of the request itself.
+      setFailure(
+        renderFailure(caught, "Could not complete that. Check the connection and try again."),
       );
     } finally {
       setBusy(false);
@@ -102,7 +127,13 @@ export function ReportActions({
             type="button"
             onClick={() => {
               void openReportPdf(report.id, report.currentVersionId ?? "").catch(() =>
-                setError("Could not open that report."),
+                setFailure({
+                  tone: "error",
+                  title: "Could not open that report",
+                  // Retrieval serves stored bytes and never renders, so a
+                  // failure here is the fetch, not the renderer.
+                  message: "The stored document could not be fetched. Try again.",
+                }),
               );
             }}
           >
@@ -128,86 +159,81 @@ export function ReportActions({
         ) : null}
       </div>
 
-      {error ? (
-        <p role="alert" className="rounded-sm bg-error-soft px-md py-sm text-small text-error">
-          {error}
-        </p>
+      {failure ? (
+        <Alert
+          tone={failure.tone}
+          title={failure.title}
+          // Capped with the measure token, not Tailwind's `max-w-prose`,
+          // which is a static 65ch utility and reads no token (UI-1).
+          className="max-w-(--measure-prose) text-left"
+        >
+          {failure.message}
+        </Alert>
       ) : null}
 
-      {/* §44: say what it does, not "are you sure". */}
-      <Drawer
+      {/* §44: say what it does, not "are you sure". The wording is
+          unchanged from when this was a drawer, with one sentence added for
+          §R.2 A-8. */}
+      <ConfirmDialog
         open={confirming === "release"}
         title="Release report?"
-        onClose={() => setConfirming(null)}
-        footer={
-          <div className="flex justify-end gap-sm">
-            <Button type="button" onClick={() => setConfirming(null)}>
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="primary"
-              disabled={busy}
-              onClick={() => void send("release")}
-            >
-              {busy ? "Releasing…" : "Release report"}
-            </Button>
+        consequence={
+          <div className="flex flex-col gap-sm">
+            <p className="text-body text-ink">
+              This will make {report.reportNumber} available to the patient. The released version
+              cannot be edited.
+            </p>
+            <p className="text-small text-ink-secondary">
+              Releasing is the authorisation: there is no separate approval step after this.
+            </p>
+            <p className="text-small text-ink-secondary">
+              A correction afterwards is an amendment: a new version carrying a reason, with this
+              one kept exactly as it was released.
+            </p>
           </div>
         }
-      >
-        <div className="flex flex-col gap-md">
-          <p className="text-body text-ink">
-            This will make {report.reportNumber} available to the patient. The released version
-            cannot be edited.
-          </p>
-          <p className="text-small text-ink-secondary">
-            A correction afterwards is an amendment: a new version carrying a reason, with this one
-            kept exactly as it was released.
-          </p>
-        </div>
-      </Drawer>
+        confirmLabel="Release report"
+        busyLabel="Releasing…"
+        busy={busy}
+        error={confirming === "release" ? (failure?.message ?? null) : null}
+        onConfirm={() => void send("release")}
+        onClose={() => setConfirming(null)}
+      />
 
-      <Drawer
+      <ConfirmDialog
         open={confirming === "amend"}
         title="Amend report?"
-        onClose={() => setConfirming(null)}
-        footer={
-          <div className="flex justify-end gap-sm">
-            <Button type="button" onClick={() => setConfirming(null)}>
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              disabled={busy || reason.trim() === ""}
-              onClick={() => void send("amend")}
-            >
-              {busy ? "Amending…" : "Amend report"}
-            </Button>
+        tone="destructive"
+        consequence={
+          <div className="flex flex-col gap-sm">
+            <p className="text-body text-ink">
+              A new version is rendered from what the results say now. Version{" "}
+              {report.currentVersionNumber ?? 1} stays exactly as it was released and remains
+              retrievable.
+            </p>
+            <p className="text-small text-ink-secondary">
+              Until the new version is released, the patient is holding a document this laboratory
+              has superseded.
+            </p>
           </div>
         }
+        confirmLabel="Amend report"
+        busyLabel="Amending…"
+        busy={busy}
+        disabled={busy || reason.trim() === ""}
+        error={confirming === "amend" ? (failure?.message ?? null) : null}
+        onConfirm={() => void send("amend")}
+        onClose={() => setConfirming(null)}
       >
-        <div className="flex flex-col gap-md">
-          <p className="text-body text-ink">
-            A new version is rendered from what the results say now. Version{" "}
-            {report.currentVersionNumber ?? 1} stays exactly as it was released and remains
-            retrievable.
-          </p>
-          <p className="text-small text-ink-secondary">
-            Until the new version is released, the patient is holding a document this laboratory has
-            superseded.
-          </p>
-
-          <TextAreaField
-            label="Reason for the amendment"
-            required
-            rows={4}
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-            hint="Why the released report was wrong. Kept with the version for ever."
-          />
-        </div>
-      </Drawer>
+        <TextAreaField
+          label="Reason for the amendment"
+          required
+          rows={4}
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+          hint="Why the released report was wrong. Kept with the version for ever."
+        />
+      </ConfirmDialog>
     </div>
   );
 }

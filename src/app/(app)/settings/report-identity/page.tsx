@@ -4,9 +4,14 @@ import { useCallback, useEffect, useState } from "react";
 
 import { ApiError, apiData } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
+import { useToast } from "@/lib/use-toast";
 import { AuthenticatedImage } from "@/features/report-identity/authenticated-image";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { FILTER_CONTROL, FilterField } from "@/components/ui/filter-bar";
 import { PageHeader } from "@/components/ui/page-header";
+import { DetailSkeleton } from "@/components/ui/skeleton";
+import { Surface } from "@/components/ui/surface";
 import { TextAreaField, TextField } from "@/components/ui/field";
 import { SignatoryList } from "@/features/report-identity/signatory-list";
 import { IMAGE_ACCEPT, MAX_IMAGE_BYTES } from "@/features/report-identity/types";
@@ -37,6 +42,7 @@ import type { ReportIdentity } from "@/features/report-identity/types";
  */
 export default function ReportIdentityPage() {
   const { user, can } = useAuth();
+  const toast = useToast();
   const branches = user?.activeTenant?.branches ?? [];
 
   const [branchId, setBranchId] = useState<string>(() => branches[0]?.id ?? "");
@@ -48,7 +54,6 @@ export default function ReportIdentityPage() {
   const [loading, setLoading] = useState(() => branches.length > 0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
   const [refreshToken, setRefreshToken] = useState(0);
 
   const reload = useCallback(() => setRefreshToken((token) => token + 1), []);
@@ -79,19 +84,19 @@ export default function ReportIdentityPage() {
 
   if (!can("branch:read")) {
     return (
-      <p className="text-body text-ink-secondary">
-        You do not have permission to view branch settings.
-      </p>
+      <Alert tone="info" title="No access to branch settings">
+        You do not have permission to view them. An administrator can grant it.
+      </Alert>
     );
   }
 
-  if (loading) return <p className="text-body text-ink-secondary">Loading…</p>;
+  if (loading) return <DetailSkeleton label="Loading this branch's report identity" />;
 
   if (branchId === "") {
     return (
-      <p className="text-body text-ink-secondary">
-        You have no branch access in this laboratory, so there is nothing to configure.
-      </p>
+      <Alert tone="info" title="No branch to configure">
+        You have no branch access in this laboratory, so there is nothing to configure here.
+      </Alert>
     );
   }
 
@@ -101,7 +106,6 @@ export default function ReportIdentityPage() {
     event.preventDefault();
     setBusy(true);
     setError(null);
-    setSaved(false);
 
     try {
       const updated = await apiData<ReportIdentity>(
@@ -121,7 +125,9 @@ export default function ReportIdentityPage() {
 
       setIdentity(updated);
       setForm(seed(updated));
-      setSaved(true);
+      // A toast rather than a banner that stays: the change is done, and
+      // §46 reserves persistent messages for what still needs acting on.
+      toast.success("Saved — new reports will carry these details");
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : "Could not save these settings.");
     } finally {
@@ -148,6 +154,7 @@ export default function ReportIdentityPage() {
       );
       setIdentity(updated);
       reload();
+      toast.success("Letterhead updated");
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : "Could not upload that image.");
     } finally {
@@ -166,6 +173,7 @@ export default function ReportIdentityPage() {
       );
       setIdentity(updated);
       reload();
+      toast.success("Letterhead removed — reports print the legal name as text");
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : "Could not remove the letterhead.");
     } finally {
@@ -180,12 +188,15 @@ export default function ReportIdentityPage() {
         description="What this branch prints at the head and foot of a report."
         action={
           branches.length > 1 ? (
-            <label className="flex flex-col gap-xs">
-              <span className="text-label text-ink">Branch</span>
+            /* The session's own grant, never `GET /branches`: a user may
+               only configure the identity of a branch they can act in, and
+               the two lists are different sets (docs/MULTI_TENANCY.md §11). */
+            <FilterField label="Branch">
               <select
+                aria-label="Branch"
                 value={branchId}
                 onChange={(event) => setBranchId(event.target.value)}
-                className="h-[40px] rounded-sm border border-border-strong bg-surface px-md text-body text-ink"
+                className={FILTER_CONTROL}
               >
                 {branches.map((branch) => (
                   <option key={branch.id} value={branch.id}>
@@ -193,24 +204,14 @@ export default function ReportIdentityPage() {
                   </option>
                 ))}
               </select>
-            </label>
+            </FilterField>
           ) : undefined
         }
       />
 
-      {error ? (
-        <p role="alert" className="rounded-sm bg-error-soft px-md py-sm text-small text-error">
-          {error}
-        </p>
-      ) : null}
+      {error ? <Alert tone="error">{error}</Alert> : null}
 
-      {saved ? (
-        <p role="status" className="rounded-sm bg-success-soft px-md py-sm text-small text-success">
-          Saved. New reports will carry these details.
-        </p>
-      ) : null}
-
-      <section className="flex flex-col gap-lg rounded-lg border border-border bg-surface p-xl">
+      <Surface level="outline" padding="md" as="section" className="flex flex-col gap-lg">
         <div className="flex flex-col gap-xs">
           <h2 className="text-section-title text-ink">Letterhead</h2>
           <p className="text-small text-ink-secondary">
@@ -226,7 +227,7 @@ export default function ReportIdentityPage() {
             key={identity.letterheadFileId}
             path={`/api/v1/branches/${branchId}/report-identity/letterhead`}
             alt="The letterhead this branch prints"
-            className="max-h-[120px] max-w-full self-start rounded-sm border border-border bg-surface-subtle p-md"
+            className="max-h-30 max-w-full self-start rounded-md border border-border bg-surface-subtle p-md"
           />
         ) : (
           <p className="text-small text-ink-muted">
@@ -248,7 +249,7 @@ export default function ReportIdentityPage() {
                   event.target.value = "";
                   if (file) void upload(file);
                 }}
-                className="text-small text-ink-secondary file:mr-md file:h-[40px] file:rounded-sm file:border file:border-border-strong file:bg-surface file:px-lg file:text-button file:text-ink"
+                className="text-small text-ink-secondary file:mr-md file:h-(--control-height-desktop) file:rounded-md file:border file:border-border-strong file:bg-surface file:px-lg file:text-button file:text-ink"
               />
             </label>
 
@@ -264,11 +265,16 @@ export default function ReportIdentityPage() {
             ) : null}
           </div>
         ) : null}
-      </section>
+      </Surface>
 
       <form onSubmit={(event) => void save(event)} className="flex flex-col gap-lg">
-        <section className="grid gap-lg rounded-lg border border-border bg-surface p-xl sm:grid-cols-2">
-          <div className="sm:col-span-2">
+        <Surface
+          level="outline"
+          padding="md"
+          as="section"
+          className="grid gap-lg tablet:grid-cols-2"
+        >
+          <div className="tablet:col-span-2">
             <TextField
               label="Legal name"
               value={form.legalName ?? ""}
@@ -301,7 +307,7 @@ export default function ReportIdentityPage() {
             onChange={(event) => setForm((c) => ({ ...c, email: event.target.value }))}
           />
 
-          <div className="sm:col-span-2">
+          <div className="tablet:col-span-2">
             <TextAreaField
               label="Address block"
               rows={3}
@@ -312,7 +318,7 @@ export default function ReportIdentityPage() {
             />
           </div>
 
-          <div className="sm:col-span-2">
+          <div className="tablet:col-span-2">
             <TextAreaField
               label="Report footer"
               rows={3}
@@ -322,12 +328,12 @@ export default function ReportIdentityPage() {
               hint="The standing note along the foot — disclaimers, scope of accreditation."
             />
           </div>
-        </section>
+        </Surface>
 
         {editable ? (
           <div className="flex justify-end">
-            <Button type="submit" variant="primary" disabled={busy}>
-              {busy ? "Saving…" : "Save"}
+            <Button type="submit" variant="primary" loading={busy} loadingLabel="Saving…">
+              Save
             </Button>
           </div>
         ) : null}

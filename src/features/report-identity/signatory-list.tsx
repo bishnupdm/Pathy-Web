@@ -3,9 +3,13 @@
 import { useState } from "react";
 
 import { ApiError, apiData } from "@/lib/api-client";
+import { useToast } from "@/lib/use-toast";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Drawer } from "@/components/ui/drawer";
 import { TextField } from "@/components/ui/field";
+import { Surface } from "@/components/ui/surface";
 import { StatusBadge } from "@/components/status-badge";
 import { AuthenticatedImage } from "./authenticated-image";
 import { IMAGE_ACCEPT, MAX_IMAGE_BYTES } from "./types";
@@ -38,7 +42,9 @@ export function SignatoryList({
   editable: boolean;
   onChanged: () => void;
 }) {
+  const toast = useToast();
   const [editing, setEditing] = useState<Signatory | "new" | null>(null);
+  const [retiring, setRetiring] = useState<Signatory | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -50,7 +56,9 @@ export function SignatoryList({
       await apiData(`/api/v1/branches/${branchId}/signatories/${signatory.id}`, {
         method: "DELETE",
       });
+      setRetiring(null);
       onChanged();
+      toast.success(`${signatory.name} retired`);
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : "Could not retire that signatory.");
     } finally {
@@ -76,6 +84,7 @@ export function SignatoryList({
         body,
       });
       onChanged();
+      toast.success(`Signature updated for ${signatory.name}`);
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : "Could not upload that signature.");
     } finally {
@@ -101,22 +110,23 @@ export function SignatoryList({
         ) : null}
       </div>
 
-      {error ? (
-        <p role="alert" className="rounded-sm bg-error-soft px-md py-sm text-small text-error">
-          {error}
-        </p>
-      ) : null}
+      {error && retiring === null ? <Alert tone="error">{error}</Alert> : null}
 
       {signatories.length === 0 ? (
-        <p className="rounded-lg border border-border bg-surface px-xl py-lg text-small text-ink-secondary">
-          No signatories. A report will print a ruled line for a signature instead.
-        </p>
+        <Surface level="outline" padding="md">
+          <p className="text-small text-ink-secondary">
+            No signatories. A report will print a ruled line for a signature instead.
+          </p>
+        </Surface>
       ) : (
         <ul className="flex flex-col gap-md">
           {signatories.map((signatory) => (
-            <li
+            <Surface
               key={signatory.id}
-              className="flex flex-wrap items-start justify-between gap-lg rounded-lg border border-border bg-surface p-lg"
+              level="outline"
+              as="li"
+              padding="sm"
+              className="flex flex-wrap items-start justify-between gap-lg"
             >
               <div className="flex flex-col gap-xs">
                 <span className="flex items-center gap-md">
@@ -141,7 +151,7 @@ export function SignatoryList({
                     key={signatory.signatureFileId}
                     path={`/api/v1/branches/${branchId}/signatories/${signatory.id}/signature`}
                     alt={`${signatory.name}'s signature`}
-                    className="max-h-[48px] max-w-[180px] rounded-sm border border-border bg-surface-subtle p-sm"
+                    className="max-h-12 max-w-45 rounded-md border border-border bg-surface-subtle p-sm"
                   />
                 ) : (
                   <span className="text-caption text-ink-muted">No signature image</span>
@@ -160,20 +170,21 @@ export function SignatoryList({
                           event.target.value = "";
                           if (file) void uploadSignature(signatory, file);
                         }}
-                        className="w-[220px] text-caption text-ink-secondary file:mr-sm file:h-[32px] file:rounded-sm file:border file:border-border-strong file:bg-surface file:px-md file:text-caption file:text-ink"
+                        className="w-55 text-caption text-ink-secondary file:mr-sm file:h-8 file:rounded-md file:border file:border-border-strong file:bg-surface file:px-md file:text-caption file:text-ink"
                       />
                     </label>
 
-                    <Button type="button" onClick={() => setEditing(signatory)}>
+                    <Button type="button" size="sm" onClick={() => setEditing(signatory)}>
                       Edit
                     </Button>
 
                     {signatory.status === "ACTIVE" ? (
                       <Button
                         type="button"
+                        size="sm"
                         variant="ghost"
                         disabled={busy}
-                        onClick={() => void retire(signatory)}
+                        onClick={() => setRetiring(signatory)}
                       >
                         Retire
                       </Button>
@@ -181,10 +192,39 @@ export function SignatoryList({
                   </div>
                 ) : null}
               </div>
-            </li>
+            </Surface>
           ))}
         </ul>
       )}
+
+      {/* Retire, never delete — and the confirmation says why, because the
+          action looks like a deletion and is not one. A modal: nothing is
+          open behind this section. */}
+      <ConfirmDialog
+        open={retiring !== null}
+        title={`Retire ${retiring?.name ?? ""}?`}
+        tone="destructive"
+        consequence={
+          <div className="flex flex-col gap-sm">
+            <p className="text-body text-ink">
+              They stop being offered on new reports from now on.
+            </p>
+            <p className="text-small text-ink-secondary">
+              The row stays in this list, marked retired, because reports already released name the
+              person who signed them and must keep resolving that name.
+            </p>
+          </div>
+        }
+        confirmLabel="Retire signatory"
+        busyLabel="Retiring…"
+        busy={busy}
+        error={retiring === null ? null : error}
+        onConfirm={() => retiring && void retire(retiring)}
+        onClose={() => {
+          setRetiring(null);
+          setError(null);
+        }}
+      />
 
       <SignatoryForm
         branchId={branchId}
@@ -280,9 +320,11 @@ function SignatoryForm({
             type="submit"
             form="signatory-form"
             variant="primary"
+            loading={busy}
+            loadingLabel="Saving…"
             disabled={busy || name.trim() === ""}
           >
-            {busy ? "Saving…" : "Save"}
+            Save
           </Button>
         </div>
       }
@@ -292,11 +334,7 @@ function SignatoryForm({
         onSubmit={(event) => void submit(event)}
         className="flex flex-col gap-lg"
       >
-        {error ? (
-          <p role="alert" className="rounded-sm bg-error-soft px-md py-sm text-small text-error">
-            {error}
-          </p>
-        ) : null}
+        {error ? <Alert tone="error">{error}</Alert> : null}
 
         <TextField
           label="Name"

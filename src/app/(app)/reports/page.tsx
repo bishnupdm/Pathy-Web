@@ -2,16 +2,21 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { FileCheck } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 
 import { useAuth } from "@/lib/auth-context";
+import { branchFilter, useBranch } from "@/lib/branch-context";
 import { usePaginatedList } from "@/lib/use-paginated-list";
 import { formatDateTime } from "@/lib/format";
+import { Alert } from "@/components/ui/alert";
 import { DataTable, EmptyState } from "@/components/ui/data-table";
 import type { Column } from "@/components/ui/data-table";
+import { FILTER_CONTROL, FilterBar, FilterChip, FilterField } from "@/components/ui/filter-bar";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
 import { SearchInput } from "@/components/ui/search-input";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { StatusBadge } from "@/components/status-badge";
 import {
   REPORT_LABEL,
@@ -22,6 +27,14 @@ import {
 import type { Report, ReportStatus } from "@/features/reports/types";
 
 type StatusFilter = ReportStatus | "AWAITING_RELEASE" | "ALL";
+
+const STATUS_FILTER_LABEL: Record<StatusFilter, string> = {
+  AWAITING_RELEASE: "Awaiting release",
+  GENERATED: "Awaiting release",
+  RELEASED: "Released",
+  AMENDED: "Amended, not released",
+  ALL: "All",
+};
 
 /** The status a link asked for, when it asked for one this screen knows. */
 function statusFrom(requested: string | null): StatusFilter {
@@ -41,25 +54,31 @@ function statusFrom(requested: string | null): StatusFilter {
  * holds a report the laboratory no longer stands behind — and a screen that
  * defaulted to everything would bury it among the released.
  *
+ * That is also why `AMENDED` is the strongest thing on this list: it takes
+ * the rejected tone, an error rail down the row, and a line of its own
+ * saying what is wrong (docs/UI_UX.md §11.7). The rail says nothing the row
+ * does not also say in words (docs/DESIGN.md §6).
+ *
  * The filter is the API's, not this page's. Narrowing a page client-side
  * would leave the row count describing a different set from the rows.
  */
 export default function ReportsPage() {
-  const { user, can } = useAuth();
+  const { can } = useAuth();
+  const { branchId } = useBranch();
   const searchParams = useSearchParams();
-  const branches = user?.activeTenant?.branches ?? [];
 
   const [status, setStatus] = useState<StatusFilter>(() => statusFrom(searchParams.get("status")));
-  const [branchId, setBranchId] = useState("");
 
   const list = usePaginatedList<Report>("reports", {
     status,
-    branchId: branchId === "" ? undefined : branchId,
+    branchId: branchFilter(branchId),
   });
 
   if (!can("report:read")) {
     return (
-      <p className="text-body text-ink-secondary">You do not have permission to view reports.</p>
+      <Alert tone="info" title="No access to reports">
+        You do not have permission to view reports. An administrator can grant it.
+      </Alert>
     );
   }
 
@@ -67,9 +86,13 @@ export default function ReportsPage() {
     {
       key: "number",
       header: "Report",
+      width: "170px",
       render: (row) => (
-        <Link href={`/reports/${row.id}`} className="text-primary hover:underline">
-          <span className="font-mono">{row.reportNumber}</span>
+        <Link
+          href={`/reports/${row.id}`}
+          className="font-mono text-small text-primary hover:underline"
+        >
+          {row.reportNumber}
         </Link>
       ),
     },
@@ -79,11 +102,11 @@ export default function ReportsPage() {
       render: (row) => (
         <span className="flex flex-col">
           {row.patient ? (
-            <Link href={`/patients/${row.patient.id}`} className="text-primary hover:underline">
+            <Link href={`/patients/${row.patient.id}`} className="text-ink hover:underline">
               {reportPatientName(row)}
             </Link>
           ) : (
-            "—"
+            <span className="text-ink-muted">—</span>
           )}
           <span className="font-mono text-caption text-ink-muted">
             {row.patient?.patientCode ?? ""}
@@ -94,32 +117,49 @@ export default function ReportsPage() {
     {
       key: "order",
       header: "Order",
+      width: "160px",
       render: (row) => (
-        <Link href={`/orders/${row.orderId}`} className="text-primary hover:underline">
-          <span className="font-mono">{row.order?.orderNumber ?? "—"}</span>
+        <Link
+          href={`/orders/${row.orderId}`}
+          className="font-mono text-caption text-primary hover:underline"
+        >
+          {row.order?.orderNumber ?? "—"}
         </Link>
       ),
     },
     {
       key: "status",
       header: "Status",
+      width: "220px",
       render: (row) => (
         <span className="flex flex-col items-start gap-xs">
-          <StatusBadge tone={REPORT_TONE[row.status]}>{REPORT_LABEL[row.status]}</StatusBadge>
+          <StatusBadge tone={REPORT_TONE[row.status]} size="sm">
+            {REPORT_LABEL[row.status]}
+          </StatusBadge>
           {row.currentVersionNumber === null ? null : (
             <span className="text-caption text-ink-muted">Version {row.currentVersionNumber}</span>
           )}
+          {/* The strongest state on the list, said rather than tinted: the
+              patient is holding a document that has been superseded. */}
+          {row.status === "AMENDED" ? (
+            <span className="text-caption font-semibold text-error">
+              The patient holds a superseded report
+            </span>
+          ) : null}
         </span>
       ),
     },
     {
       key: "released",
       header: "Released",
+      width: "185px",
       render: (row) =>
         row.releasedAt === null ? (
-          <span className="text-ink-muted">Not yet</span>
+          <span className="text-small text-ink-muted">Not yet</span>
         ) : (
-          formatDateTime(row.releasedAt)
+          <span className="text-small text-ink-secondary" data-numeric>
+            {formatDateTime(row.releasedAt)}
+          </span>
         ),
     },
   ];
@@ -128,22 +168,51 @@ export default function ReportsPage() {
     <div className="flex flex-col gap-xl">
       <PageHeader title="Reports" description="Documents generated from verified results." />
 
-      <div className="flex flex-wrap items-end gap-md">
-        <div className="min-w-[240px] flex-1">
+      <FilterBar
+        search={
           <SearchInput
             label="Search reports"
             placeholder="Report number or patient…"
             value={list.search}
             onChange={(event) => list.setSearch(event.target.value)}
+            onClear={() => list.setSearch("")}
           />
-        </div>
+        }
+        chips={
+          <>
+            {/* A narrowed list says why — which matters most when the
+                dashboard's release tile set the filter on the way in
+                (docs/UI_UX.md §5.3). */}
+            {status === "AWAITING_RELEASE" ? null : (
+              <FilterChip
+                label="Status"
+                value={STATUS_FILTER_LABEL[status]}
+                onRemove={() => setStatus("AWAITING_RELEASE")}
+              />
+            )}
+          </>
+        }
+      >
+        {/* The two questions this screen is opened to answer, one gesture
+            each. `AWAITING_RELEASE` is a server-side filter spanning
+            `GENERATED` and `AMENDED`, so it is not the same as either. */}
+        <SegmentedControl<StatusFilter>
+          label="Status"
+          value={status}
+          onChange={setStatus}
+          segments={[
+            { value: "AWAITING_RELEASE", label: "Awaiting release" },
+            { value: "AMENDED", label: "Amended" },
+            { value: "RELEASED", label: "Released" },
+          ]}
+        />
 
-        <Filter label="Status">
+        <FilterField label="Status">
           <select
             aria-label="Status"
             value={status}
             onChange={(event) => setStatus(event.target.value as StatusFilter)}
-            className={CONTROL}
+            className={FILTER_CONTROL}
           >
             <option value="AWAITING_RELEASE">Awaiting release</option>
             {REPORT_STATUSES.map((value) => (
@@ -153,69 +222,45 @@ export default function ReportsPage() {
             ))}
             <option value="ALL">All</option>
           </select>
-        </Filter>
+        </FilterField>
+      </FilterBar>
 
-        {branches.length > 1 ? (
-          <Filter label="Branch">
-            <select
-              aria-label="Branch"
-              value={branchId}
-              onChange={(event) => setBranchId(event.target.value)}
-              className={CONTROL}
-            >
-              <option value="">All branches</option>
-              {branches.map((branch) => (
-                <option key={branch.id} value={branch.id}>
-                  {branch.name}
-                </option>
-              ))}
-            </select>
-          </Filter>
-        ) : null}
-      </div>
-
-      {list.error ? (
-        <p role="alert" className="rounded-sm bg-error-soft px-md py-sm text-small text-error">
-          {list.error}
-        </p>
-      ) : null}
+      {list.error ? <Alert tone="error">{list.error}</Alert> : null}
 
       <DataTable
         columns={columns}
         rows={list.rows}
         rowKey={(row) => row.id}
+        rowHref={(row) => `/reports/${row.id}`}
+        rowClassName={(row) =>
+          row.status === "AMENDED" ? "border-l-4 border-l-error" : "border-l-4 border-l-transparent"
+        }
         caption="Laboratory reports"
         loading={list.loading}
+        loadingLabel="Loading reports"
         emptyState={
           <EmptyState
+            icon={<FileCheck aria-hidden="true" className="size-5" />}
             title={
               status === "AWAITING_RELEASE"
-                ? "Nothing is waiting to go out. A report appears here once it has been generated from verified results."
+                ? "Nothing is waiting to go out."
                 : "No reports match these filters."
+            }
+            description={
+              status === "AWAITING_RELEASE"
+                ? "A report appears here once it has been generated from verified results."
+                : "A report is generated from an order whose results are verified."
             }
           />
         }
       />
 
       <Pagination
-        page={list.page}
+        page={list.meta.page ?? 1}
         pageSize={list.meta.pageSize ?? 25}
         total={list.meta.total ?? 0}
         onPageChange={list.setPage}
       />
-    </div>
-  );
-}
-
-const CONTROL =
-  "h-[40px] rounded-sm border border-border-strong bg-surface px-md text-body text-ink";
-
-/** A labelled filter control — the label is always present (docs/DESIGN.md §20). */
-function Filter({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-xs">
-      <span className="text-label text-ink-muted">{label}</span>
-      {children}
     </div>
   );
 }

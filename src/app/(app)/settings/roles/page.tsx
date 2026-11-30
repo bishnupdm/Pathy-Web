@@ -5,12 +5,15 @@ import { Plus } from "lucide-react";
 
 import { ApiError, apiData } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
+import { useToast } from "@/lib/use-toast";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { DataTable, EmptyState } from "@/components/ui/data-table";
 import type { Column } from "@/components/ui/data-table";
 import { Drawer } from "@/components/ui/drawer";
 import { TextAreaField, TextField } from "@/components/ui/field";
 import { PageHeader } from "@/components/ui/page-header";
+import { Surface } from "@/components/ui/surface";
 import { CheckboxGroup } from "@/features/administration/checkbox-group";
 import { actionLabel, groupPermissions } from "@/features/administration/types";
 import type { PermissionDefinition, Role } from "@/features/administration/types";
@@ -40,6 +43,7 @@ import type { PermissionDefinition, Role } from "@/features/administration/types
  */
 export default function RolesPage() {
   const { can } = useAuth();
+  const toast = useToast();
 
   const [roles, setRoles] = useState<Role[] | null>(null);
   const [catalogue, setCatalogue] = useState<PermissionDefinition[]>([]);
@@ -85,7 +89,9 @@ export default function RolesPage() {
 
   if (!canRead) {
     return (
-      <p className="text-body text-ink-secondary">You do not have permission to view roles.</p>
+      <Alert tone="info" title="No access to roles">
+        You do not have permission to view roles. An administrator can grant it.
+      </Alert>
     );
   }
 
@@ -137,8 +143,10 @@ export default function RolesPage() {
           body: { ...body, permissions: granted },
         });
       }
+      const saved = editing;
       closeDrawer();
       setRefreshToken((token) => token + 1);
+      toast.success(saved ? `${saved.name} saved` : `${name.trim()} created`);
     } catch (caught) {
       setFormError(
         caught instanceof ApiError ? caught.message : "Could not save this role. Try again.",
@@ -154,9 +162,11 @@ export default function RolesPage() {
     setFormError(null);
 
     try {
+      const deleted = editing.name;
       await apiData(`/api/v1/roles/${editing.id}`, { method: "DELETE" });
       closeDrawer();
       setRefreshToken((token) => token + 1);
+      toast.success(`${deleted} deleted`);
     } catch (caught) {
       setFormError(
         caught instanceof ApiError ? caught.message : "Could not delete this role. Try again.",
@@ -196,13 +206,9 @@ export default function RolesPage() {
       header: "Actions",
       width: "110px",
       render: (row) => (
-        <button
-          type="button"
-          onClick={() => openEdit(row)}
-          className="rounded-xs px-sm py-xs text-small text-primary hover:bg-primary-soft"
-        >
+        <Button type="button" size="sm" variant="ghost" onClick={() => openEdit(row)}>
           {canManage ? "Edit" : "View"}
-        </button>
+        </Button>
       ),
     },
   ];
@@ -224,11 +230,7 @@ export default function RolesPage() {
         }
       />
 
-      {error ? (
-        <p role="alert" className="rounded-sm bg-error-soft px-md py-sm text-small text-error">
-          {error}
-        </p>
-      ) : null}
+      {error ? <Alert tone="error">{error}</Alert> : null}
 
       <DataTable
         caption="Roles in this laboratory"
@@ -236,9 +238,12 @@ export default function RolesPage() {
         rows={roles ?? []}
         rowKey={(row) => row.id}
         loading={roles === null}
+        loadingLabel="Loading roles"
+        onRowClick={openEdit}
         emptyState={
           <EmptyState
-            title="This laboratory has no roles, so nobody can be granted anything."
+            title="This laboratory has no roles."
+            description="Until one exists, nobody can be granted anything."
             action={
               canManage ? (
                 <Button type="button" variant="primary" onClick={openCreate}>
@@ -260,8 +265,14 @@ export default function RolesPage() {
               {canManage ? "Cancel" : "Close"}
             </Button>
             {canManage ? (
-              <Button type="submit" form="role-form" variant="primary" disabled={saving}>
-                {saving ? "Saving…" : editing ? "Save role" : "Create role"}
+              <Button
+                type="submit"
+                form="role-form"
+                variant="primary"
+                loading={saving}
+                loadingLabel="Saving…"
+              >
+                {editing ? "Save role" : "Create role"}
               </Button>
             ) : null}
           </>
@@ -272,11 +283,7 @@ export default function RolesPage() {
           onSubmit={(event) => void save(event)}
           className="flex flex-col gap-lg"
         >
-          {formError ? (
-            <p role="alert" className="rounded-sm bg-error-soft px-md py-sm text-small text-error">
-              {formError}
-            </p>
-          ) : null}
+          {formError ? <Alert tone="error">{formError}</Alert> : null}
 
           <TextField
             label="Name"
@@ -323,8 +330,12 @@ export default function RolesPage() {
 
           {editing && canManage ? (
             <div className="flex flex-col gap-md border-t border-border pt-lg">
+              {/* Confirmed in place rather than in a modal over this
+                  drawer: Escape closes both, so a nested dialog would take
+                  the drawer and the unsaved permission set with it. Pinned
+                  by a test in `administration.test.tsx`. */}
               {confirmingDelete ? (
-                <div className="flex flex-col gap-md rounded-sm border border-border-strong bg-surface-subtle px-lg py-md">
+                <Surface level="band" padding="sm" className="flex flex-col gap-md">
                   <p className="text-small text-ink">
                     {name} will be deleted permanently. If anybody still holds it, the server will
                     refuse — unassign it under Members first.
@@ -340,13 +351,14 @@ export default function RolesPage() {
                     <Button
                       type="button"
                       variant="destructive"
-                      disabled={saving}
+                      loading={saving}
+                      loadingLabel="Deleting…"
                       onClick={() => void remove()}
                     >
                       Delete role
                     </Button>
                   </div>
-                </div>
+                </Surface>
               ) : (
                 <div className="flex flex-wrap items-center justify-between gap-md">
                   <p className="text-small text-ink-secondary">

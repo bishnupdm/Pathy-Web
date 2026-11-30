@@ -3,9 +3,13 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { ApiError, apiData } from "@/lib/api-client";
+import { useToast } from "@/lib/use-toast";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Drawer } from "@/components/ui/drawer";
 import { SelectField, TextAreaField, TextField } from "@/components/ui/field";
+import { Surface } from "@/components/ui/surface";
 import { StatusBadge } from "@/components/status-badge";
 
 export type TestTemplateKind = "INTERPRETATION" | "COMMENT";
@@ -27,16 +31,30 @@ const KIND_LABEL: Record<TestTemplateKind, string> = {
  * Interpretation and comment templates for one test — docs/PHASES.md
  * Phase 11.1.
  *
- * Prose a technician starts from rather than retypes: an interpretation
- * prints under the values it explains, a comment at the foot of the report.
+ * ## Stored, and not printed on anything yet
  *
- * Applying one **copies** its text into the result, so editing a template
- * never changes a report that has already been issued — which is also why
- * there is no retire/reinstate here, only edit and delete. Nothing
- * references a template once it has been used (docs/DATABASE.md §43).
+ * This is the one screen in the application with **no consumer behind it**.
+ * Phase 11.1 built the table and this editor; nothing reads it — no result
+ * table has a column for this prose, and no report section renders it
+ * (docs/UI_IMPLEMENTATION_PLAN.md §R.3 B-17). So the panel says so, plainly
+ * and where it cannot be missed: an administrator who writes a thyroid
+ * interpretation has every reason to assume a patient will read it, and
+ * saying nothing is the dishonest option (§R.2 A-11).
+ *
+ * The copy here is the only thing holding that line. **Do not soften it to
+ * "prints under the values" until something actually prints it** — at which
+ * point B-17 is closed and this note comes out with the same commit.
+ *
+ * Narrative templates are a different table and *are* consumed, through
+ * `POST /order-items/:id/narrative-result/apply-template`. Applying one
+ * **copies** its text, so editing it never changes an issued report — which
+ * is also why nothing here retires: there is no reference to keep resolving
+ * (docs/DATABASE.md §43).
  */
 export function TestTemplates({ testId, canManage }: { testId: string; canManage: boolean }) {
+  const toast = useToast();
   const [templates, setTemplates] = useState<TestTemplate[]>([]);
+  const [deleting, setDeleting] = useState<TestTemplate | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<TestTemplate | null>(null);
   const [adding, setAdding] = useState(false);
@@ -99,8 +117,10 @@ export function TestTemplates({ testId, canManage }: { testId: string; canManage
       } else {
         await apiData(`/api/v1/tests/${testId}/templates`, { method: "POST", body: form });
       }
+      const title = form.title ?? "";
       close();
       reload();
+      toast.success(editing ? `${editing.title} saved` : `${title.trim()} added`);
     } catch (caught) {
       setFormError(caught instanceof ApiError ? caught.message : "Could not save.");
     } finally {
@@ -108,10 +128,26 @@ export function TestTemplates({ testId, canManage }: { testId: string; canManage
     }
   }
 
+  /**
+   * Delete, not retire — and that is correct here.
+   *
+   * A template is copied when it is applied, so nothing references one
+   * afterwards. There is no history to keep resolving, which is exactly why
+   * this is the only master-data record in the application that can be
+   * deleted outright (docs/DATABASE.md §43).
+   */
   async function remove(template: TestTemplate) {
+    setSaving(true);
+    setError(null);
+
     try {
       await apiData(`/api/v1/tests/${testId}/templates/${template.id}`, { method: "DELETE" });
+      setDeleting(null);
+      toast.success(`${template.title} deleted`);
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught.message : `Could not delete ${template.title}.`);
     } finally {
+      setSaving(false);
       // Refetch either way, so a failure leaves the list showing what the
       // server actually holds.
       reload();
@@ -126,8 +162,7 @@ export function TestTemplates({ testId, canManage }: { testId: string; canManage
             Report templates
           </h2>
           <p className="text-small text-ink-secondary">
-            Wording a technician can start from. Applying one copies its text into the result, so
-            editing here never changes a report already issued.
+            Wording for this test&rsquo;s interpretations and comments.
           </p>
         </div>
 
@@ -138,22 +173,33 @@ export function TestTemplates({ testId, canManage }: { testId: string; canManage
         ) : null}
       </div>
 
-      {error ? (
-        <p role="alert" className="rounded-sm bg-error-soft px-md py-sm text-small text-error">
-          {error}
-        </p>
-      ) : null}
+      {/* §R.2 A-11. This panel is the only place in the application that
+          configures something nothing consumes, and the honest thing is to
+          say which — an administrator writing an interpretation would
+          otherwise reasonably assume a patient reads it. */}
+      <Alert tone="warning" title="Stored, but not printed yet">
+        Nothing reads these templates today: no result screen offers them and no report prints them.
+        They are kept for when that is built. Prose a patient must actually read belongs in a
+        narrative test&rsquo;s own sections, which do reach the report.
+      </Alert>
+
+      {error ? <Alert tone="error">{error}</Alert> : null}
 
       {templates.length === 0 ? (
-        <p className="rounded-lg border border-border bg-surface px-xl py-lg text-small text-ink-secondary">
-          No templates yet. Every interpretation will be typed from scratch.
-        </p>
+        <Surface level="outline" padding="md">
+          <p className="text-small text-ink-secondary">
+            No templates yet. Every interpretation will be typed from scratch.
+          </p>
+        </Surface>
       ) : (
         <ul className="flex flex-col gap-sm">
           {templates.map((template) => (
-            <li
+            <Surface
               key={template.id}
-              className="flex flex-wrap items-start justify-between gap-md rounded-lg border border-border bg-surface px-xl py-md"
+              level="outline"
+              as="li"
+              padding="sm"
+              className="flex flex-wrap items-start justify-between gap-md"
             >
               <div className="flex min-w-0 flex-col gap-xs">
                 <div className="flex items-center gap-sm">
@@ -166,27 +212,45 @@ export function TestTemplates({ testId, canManage }: { testId: string; canManage
               </div>
 
               {canManage ? (
-                <div className="flex gap-sm">
-                  <button
+                <div className="flex gap-xs">
+                  <Button
                     type="button"
+                    size="sm"
+                    variant="ghost"
                     onClick={() => openEdit(template)}
-                    className="rounded-xs px-sm py-xs text-small text-primary hover:bg-primary-soft"
                   >
                     Edit
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
-                    onClick={() => void remove(template)}
-                    className="rounded-xs px-sm py-xs text-small text-ink-secondary hover:bg-surface-subtle"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setDeleting(template)}
                   >
                     Delete
-                  </button>
+                  </Button>
                 </div>
               ) : null}
-            </li>
+            </Surface>
           ))}
         </ul>
       )}
+
+      <ConfirmDialog
+        open={deleting !== null}
+        title={`Delete ${deleting?.title ?? ""}?`}
+        tone="destructive"
+        consequence="This wording is removed for good. Results that already copied it keep their own copy — a stored result never points back at a template."
+        confirmLabel="Delete template"
+        busyLabel="Deleting…"
+        busy={saving}
+        error={error}
+        onConfirm={() => deleting && void remove(deleting)}
+        onClose={() => {
+          setDeleting(null);
+          setError(null);
+        }}
+      />
 
       <Drawer
         open={adding || editing !== null}
@@ -197,22 +261,26 @@ export function TestTemplates({ testId, canManage }: { testId: string; canManage
             <Button type="button" onClick={close}>
               Cancel
             </Button>
-            <Button type="submit" form="template-form" variant="primary" disabled={saving}>
-              {saving ? "Saving…" : "Save"}
+            <Button
+              type="submit"
+              form="template-form"
+              variant="primary"
+              loading={saving}
+              loadingLabel="Saving…"
+            >
+              Save
             </Button>
           </>
         }
       >
         <form id="template-form" noValidate onSubmit={save} className="flex flex-col gap-lg">
-          {formError ? (
-            <p role="alert" className="rounded-sm bg-error-soft px-md py-sm text-small text-error">
-              {formError}
-            </p>
-          ) : null}
+          {formError ? <Alert tone="error">{formError}</Alert> : null}
 
           <SelectField
             label="Kind"
-            hint="An interpretation prints under the values; a comment at the foot."
+            // Where each *would* sit once something prints them. Phrased as
+            // intent rather than as fact, which is the A-11 point.
+            hint="An interpretation is meant for under the values; a comment for the foot."
             value={form.kind ?? "INTERPRETATION"}
             onChange={(event) => setForm({ ...form, kind: event.target.value })}
           >
@@ -223,7 +291,7 @@ export function TestTemplates({ testId, canManage }: { testId: string; canManage
           <TextField
             label="Title"
             required
-            hint="What the technician picks from a list. Never printed."
+            hint="How you will recognise this wording in a list. Not part of the text itself."
             value={form.title ?? ""}
             onChange={(event) => setForm({ ...form, title: event.target.value })}
           />
@@ -232,7 +300,7 @@ export function TestTemplates({ testId, canManage }: { testId: string; canManage
             label="Text"
             required
             rows={7}
-            hint="Plain text. Blank lines separate paragraphs on the report."
+            hint="Plain text. Blank lines separate paragraphs."
             value={form.body ?? ""}
             onChange={(event) => setForm({ ...form, body: event.target.value })}
           />

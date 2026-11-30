@@ -4,9 +4,12 @@ import { useState } from "react";
 
 import { ApiError, apiData } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
+import { useToast } from "@/lib/use-toast";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { SelectField, TextField } from "@/components/ui/field";
+import { Surface } from "@/components/ui/surface";
 import { useCatalogueOptions } from "@/features/master-data/use-catalogue-options";
 
 import { CheckboxGroup } from "./checkbox-group";
@@ -39,6 +42,7 @@ export function MemberDrawer({
   onChanged: () => void;
 }) {
   const { user } = useAuth();
+  const toast = useToast();
   const roles = useCatalogueOptions("roles");
   const branches = useCatalogueOptions("branches");
 
@@ -107,6 +111,10 @@ export function MemberDrawer({
       await action();
       setSaved(message);
       setConfirming(null);
+      // A toast rather than a banner inside the drawer: four sections each
+      // with their own confirmation stacked up, and the one that mattered
+      // scrolled away (docs/DESIGN.md §46).
+      toast.success(message);
     } catch (caught) {
       setError(
         caught instanceof ApiError ? caught.message : "That did not work. Check the connection.",
@@ -139,27 +147,17 @@ export function MemberDrawer({
         <div>
           <p className="font-mono text-small text-ink-secondary">{member.email}</p>
           {member.accountStatus !== "ACTIVE" ? (
-            <p className="mt-sm rounded-sm bg-warning-soft px-md py-sm text-small text-warning">
+            <Alert tone="warning" className="mt-sm">
               This person&rsquo;s platform account is{" "}
               {MEMBER_STATUS_LABEL[member.accountStatus].toLowerCase()}, so they cannot sign in
               anywhere. That is set outside this laboratory and cannot be changed here.
-            </p>
+            </Alert>
           ) : null}
         </div>
 
-        {error ? (
-          <p role="alert" className="rounded-sm bg-error-soft px-md py-sm text-small text-error">
-            {error}
-          </p>
-        ) : null}
-        {saved ? (
-          <p
-            role="status"
-            className="rounded-sm bg-success-soft px-md py-sm text-small text-success"
-          >
-            {saved}
-          </p>
-        ) : null}
+        {/* The refusal stays in the drawer — it needs acting on, and §46
+            reserves a persistent message for exactly that. */}
+        {error ? <Alert tone="error">{error}</Alert> : null}
 
         <Section title="Details">
           <TextField
@@ -183,7 +181,7 @@ export function MemberDrawer({
                     method: "PATCH",
                     body: { name, phone },
                   }),
-                "Details saved.",
+                "Details saved",
               )
             }
           />
@@ -211,7 +209,7 @@ export function MemberDrawer({
                     method: "PUT",
                     body: { roleIds },
                   }),
-                "Roles saved.",
+                "Roles saved",
               )
             }
           />
@@ -239,7 +237,7 @@ export function MemberDrawer({
                     method: "PUT",
                     body: { branchIds },
                   }),
-                "Branch access saved.",
+                "Branch access saved",
               )
             }
           />
@@ -288,7 +286,7 @@ export function MemberDrawer({
                           method: "PUT",
                           body: { status },
                         }).then(() => setAppliedStatus(status)),
-                      "Access updated.",
+                      "Access updated",
                     )
                   }
                 />
@@ -324,7 +322,7 @@ export function MemberDrawer({
                           });
                           setCredential(temporaryPassword);
                         },
-                        "Password reset.",
+                        "Password reset",
                       )
                     }
                   />
@@ -382,14 +380,30 @@ function SectionAction({
 }) {
   return (
     <div className="flex justify-end">
-      <Button type="button" variant="primary" disabled={busy} onClick={onClick}>
-        {busy ? "Saving…" : label}
+      <Button
+        type="button"
+        variant="primary"
+        loading={busy}
+        loadingLabel="Saving…"
+        onClick={onClick}
+      >
+        {label}
       </Button>
     </div>
   );
 }
 
-/** A consequence stated in words, then the action — docs/DESIGN.md §44. */
+/**
+ * A consequence stated in words, then the action — docs/DESIGN.md §44.
+ *
+ * In place rather than in a `ConfirmDialog` over this drawer, and that is
+ * deliberate: a dialog opened inside a drawer closes **both** on Escape —
+ * `useDialog` registers each handler on `document`, so `stopPropagation`
+ * cannot stop the drawer's own listener from firing too. Withdrawing
+ * somebody's access would then dismiss the drawer and whatever else was
+ * part-filled in it. Pinned by a test in `administration.test.tsx`; if that
+ * ever changes, these can become modals and should.
+ */
 function Consequence({
   text,
   verb,
@@ -406,7 +420,7 @@ function Consequence({
   onConfirm: () => void;
 }) {
   return (
-    <div className="flex flex-col gap-md rounded-sm border border-border-strong bg-surface-subtle px-lg py-md">
+    <Surface level="band" padding="sm" className="flex flex-col gap-md">
       <p className="text-small text-ink">{text}</p>
       <div className="flex justify-end gap-md">
         <Button type="button" onClick={onCancel} disabled={busy}>
@@ -415,12 +429,13 @@ function Consequence({
         <Button
           type="button"
           variant={destructive ? "destructive" : "primary"}
-          disabled={busy}
+          loading={busy}
+          loadingLabel="Working…"
           onClick={onConfirm}
         >
-          {busy ? "Working…" : verb}
+          {verb}
         </Button>
       </div>
-    </div>
+    </Surface>
   );
 }

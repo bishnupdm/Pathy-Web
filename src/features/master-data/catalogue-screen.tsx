@@ -2,19 +2,32 @@
 
 import { useState } from "react";
 
+import { Plus } from "lucide-react";
+
 import { ApiError, apiData } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
+import { useToast } from "@/lib/use-toast";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DataTable, EmptyState } from "@/components/ui/data-table";
 import type { Column } from "@/components/ui/data-table";
 import { Drawer } from "@/components/ui/drawer";
 import { SelectField, TextAreaField, TextField } from "@/components/ui/field";
+import { FilterBar, FilterChip } from "@/components/ui/filter-bar";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
 import { SearchInput } from "@/components/ui/search-input";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { StatusBadge } from "@/components/status-badge";
 import { useCatalogue } from "./use-catalogue";
-import type { CatalogueRecord } from "./use-catalogue";
+import type { CatalogueRecord, StatusFilter } from "./use-catalogue";
+
+const STATUS_LABEL: Record<StatusFilter, string> = {
+  ACTIVE: "Active",
+  INACTIVE: "Retired",
+  ALL: "All",
+};
 
 export interface ExtraField {
   name: string;
@@ -50,14 +63,26 @@ export interface ExtraField {
 /**
  * The shared master-data screen: search, dense table, drawer editor.
  *
- * Departments, sample types, containers, packages and doctors differ only in
- * their extra fields, so they share one screen. Tests get their own because
- * they have parameters and reference ranges to drill into.
+ * **Nine routes render this one component** — departments, sample types,
+ * containers, packages, doctors, organisms, antibiotics, narrative templates
+ * and tests — because they differ only in their extra fields. A change here
+ * is a change to all nine, which is the leverage and also the risk
+ * (docs/UI_IMPLEMENTATION_PLAN.md UI-10 risk row: walk them all).
  *
- * Retiring replaces deleting in the row actions: configuration referenced by
- * an order or a result must keep resolving (docs/DATABASE.md §43). Delete is
- * offered, but the server refuses it once anything depends on the record and
- * says so.
+ * Tests additionally have a configuration page of their own, linked from
+ * the row, because parameters and reference ranges are not fields.
+ *
+ * ## Retiring, never deleting
+ *
+ * Configuration referenced by an order or a result must keep resolving
+ * (docs/DATABASE.md §43), so the row action is Retire and it is confirmed:
+ * it withdraws the record from every new order in the laboratory, which is
+ * more than a row's worth of consequence (docs/DESIGN.md §44, §45).
+ *
+ * There is deliberately **no delete** on this screen. The server will refuse
+ * one for anything referenced, and offering a button whose only honest
+ * outcome is usually a refusal is worse than not offering it — reinstating a
+ * retired record is the reversible path and it is one click.
  */
 export function CatalogueScreen<T extends CatalogueRecord>({
   resource,
@@ -79,6 +104,7 @@ export function CatalogueScreen<T extends CatalogueRecord>({
   hasCode?: boolean;
 }) {
   const { can } = useAuth();
+  const toast = useToast();
   const list = useCatalogue<T>(resource);
 
   const [editing, setEditing] = useState<T | null>(null);
@@ -87,14 +113,18 @@ export function CatalogueScreen<T extends CatalogueRecord>({
   const [formError, setFormError] = useState<string | null>(null);
   const [details, setDetails] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  /** The record whose retirement is being confirmed. */
+  const [retiring, setRetiring] = useState<T | null>(null);
+  const [statusError, setStatusError] = useState<string | null>(null);
 
   const canManage = can(managePermission);
+  const singular = title.replace(/s$/, "").toLowerCase();
 
   if (!can(readPermission)) {
     return (
-      <p className="text-body text-ink-secondary">
-        You do not have permission to view this configuration.
-      </p>
+      <Alert tone="info" title="No access to this configuration">
+        You do not have permission to view it. An administrator can grant it.
+      </Alert>
     );
   }
 
@@ -152,8 +182,11 @@ export function CatalogueScreen<T extends CatalogueRecord>({
       } else {
         await apiData(`/api/v1/${resource}`, { method: "POST", body });
       }
+      const saved = editing;
       close();
       list.reload();
+      // After the server has stored it, never on submission.
+      toast.success(saved ? `${saved.name} saved` : `${(form.name ?? singular).trim()} added`);
     } catch (caught) {
       if (caught instanceof ApiError) {
         setFormError(caught.message);
@@ -166,16 +199,35 @@ export function CatalogueScreen<T extends CatalogueRecord>({
     }
   }
 
+  /**
+   * Retire or reinstate.
+   *
+   * The refusal is shown rather than swallowed: a status change that
+   * silently did nothing is indistinguishable from one that worked, and the
+   * server's own words say what to do about it. The list is refetched
+   * either way, so what is on screen is what the server holds rather than
+   * an optimistic row.
+   */
   async function toggleStatus(row: T) {
     const next = row.status === "ACTIVE" ? "INACTIVE" : "ACTIVE";
+    setSaving(true);
+    setStatusError(null);
+
     try {
       await apiData(`/api/v1/${resource}/${row.id}/status`, {
         method: "PUT",
         body: { status: next },
       });
+      setRetiring(null);
+      toast.success(next === "INACTIVE" ? `${row.name} retired` : `${row.name} reinstated`);
+    } catch (caught) {
+      setStatusError(
+        caught instanceof ApiError
+          ? caught.message
+          : `Could not change ${row.name}. Check the connection and try again.`,
+      );
     } finally {
-      // Refetch either way: on failure this shows the state the server
-      // actually holds rather than leaving an optimistic row on screen.
+      setSaving(false);
       list.reload();
     }
   }
@@ -214,21 +266,24 @@ export function CatalogueScreen<T extends CatalogueRecord>({
             header: "Actions",
             width: "180px",
             render: (row: T) => (
-              <div className="flex gap-sm">
-                <button
-                  type="button"
-                  onClick={() => openEdit(row)}
-                  className="rounded-xs px-sm py-xs text-small text-primary hover:bg-primary-soft"
-                >
+              // Words, not icons: §C.6 keeps row actions worded, and one of
+              // these two is the destructive one.
+              <div className="flex gap-xs">
+                <Button type="button" size="sm" variant="ghost" onClick={() => openEdit(row)}>
                   Edit
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
-                  onClick={() => void toggleStatus(row)}
-                  className="rounded-xs px-sm py-xs text-small text-ink-secondary hover:bg-surface-subtle"
+                  size="sm"
+                  variant="ghost"
+                  // Retiring is confirmed; reinstating is the reversal and
+                  // needs no ceremony (docs/DESIGN.md §45, §84).
+                  onClick={() =>
+                    row.status === "ACTIVE" ? setRetiring(row) : void toggleStatus(row)
+                  }
                 >
                   {row.status === "ACTIVE" ? "Retire" : "Reinstate"}
-                </button>
+                </Button>
               </div>
             ),
           },
@@ -243,37 +298,59 @@ export function CatalogueScreen<T extends CatalogueRecord>({
         description={description}
         action={
           canManage ? (
-            <Button type="button" variant="primary" onClick={openCreate}>
-              New {title.replace(/s$/, "").toLowerCase()}
+            <Button
+              type="button"
+              variant="primary"
+              icon={<Plus aria-hidden="true" className="size-4" />}
+              onClick={openCreate}
+            >
+              New {singular}
             </Button>
           ) : undefined
         }
       />
 
-      <div className="flex flex-wrap items-center gap-md">
-        <SearchInput
-          label={`Search ${title.toLowerCase()}`}
-          placeholder={`Search ${title.toLowerCase()}…`}
-          value={list.search}
-          onChange={(event) => list.setSearch(event.target.value)}
-        />
-        <select
-          aria-label="Filter by status"
+      <FilterBar
+        search={
+          <SearchInput
+            label={`Search ${title.toLowerCase()}`}
+            placeholder={`Search ${title.toLowerCase()}…`}
+            value={list.search}
+            onChange={(event) => list.setSearch(event.target.value)}
+            onClear={() => list.setSearch("")}
+          />
+        }
+        chips={
+          <>
+            {/* The default is the live catalogue. A list narrowed to the
+                retired records says so, because "no containers" and "no
+                *active* containers" are different facts. */}
+            {list.status === "ACTIVE" ? null : (
+              <FilterChip
+                label="Status"
+                value={STATUS_LABEL[list.status]}
+                onRemove={() => list.setStatus("ACTIVE")}
+              />
+            )}
+          </>
+        }
+      >
+        {/* Three fixed values, so all three are on screen rather than
+            behind a click (`components/ui/segmented-control.tsx`). */}
+        <SegmentedControl<StatusFilter>
+          label="Status"
           value={list.status}
-          onChange={(event) => list.setStatus(event.target.value as typeof list.status)}
-          className="h-[40px] rounded-sm border border-border-strong bg-surface px-md text-body text-ink"
-        >
-          <option value="ACTIVE">Active</option>
-          <option value="INACTIVE">Retired</option>
-          <option value="ALL">All</option>
-        </select>
-      </div>
+          onChange={list.setStatus}
+          segments={[
+            { value: "ACTIVE", label: "Active" },
+            { value: "INACTIVE", label: "Retired" },
+            { value: "ALL", label: "All" },
+          ]}
+        />
+      </FilterBar>
 
-      {list.error ? (
-        <p role="alert" className="rounded-sm bg-error-soft px-md py-sm text-small text-error">
-          {list.error}
-        </p>
-      ) : null}
+      {list.error ? <Alert tone="error">{list.error}</Alert> : null}
+      {statusError ? <Alert tone="error">{statusError}</Alert> : null}
 
       <DataTable
         columns={tableColumns}
@@ -281,12 +358,25 @@ export function CatalogueScreen<T extends CatalogueRecord>({
         rowKey={(row) => row.id}
         caption={`${title} in this laboratory`}
         loading={list.loading}
+        loadingLabel={`Loading ${title.toLowerCase()}`}
+        density="compact"
+        // The whole row opens the editor for anyone who can edit. It is a
+        // mouse affordance only: the Edit button in the row is what a
+        // keyboard uses, which is `DataTable`'s own contract for this.
+        onRowClick={canManage ? openEdit : undefined}
         emptyState={
           <EmptyState
             title={
               list.search
                 ? `No ${title.toLowerCase()} match “${list.search}”.`
-                : `No ${title.toLowerCase()} configured yet.`
+                : list.status === "INACTIVE"
+                  ? `No ${title.toLowerCase()} have been retired.`
+                  : `No ${title.toLowerCase()} configured yet.`
+            }
+            description={
+              list.search || list.status !== "ACTIVE"
+                ? undefined
+                : `Until one exists, nothing can reference a ${singular}.`
             }
             action={
               canManage && !list.search ? (
@@ -306,27 +396,63 @@ export function CatalogueScreen<T extends CatalogueRecord>({
         onPageChange={list.setPage}
       />
 
+      {/* Retirement is confirmed, and the consequence is stated rather than
+          implied: this is configuration the whole laboratory orders
+          against (docs/DESIGN.md §44, §45). It is a modal and not a second
+          drawer — nothing else is open behind it. */}
+      <ConfirmDialog
+        open={retiring !== null}
+        title={`Retire ${retiring?.name ?? ""}?`}
+        tone="destructive"
+        consequence={
+          <div className="flex flex-col gap-sm">
+            <p className="text-body text-ink">
+              It stops appearing anywhere new work is created, from the moment you confirm.
+            </p>
+            <ul className="flex list-inside list-disc flex-col gap-xs text-small text-ink-secondary">
+              <li>Existing orders, samples, results and reports keep pointing at it, unchanged.</li>
+              <li>It stays in this list under Retired, and can be reinstated at any time.</li>
+              <li>Nothing is deleted — history has to keep resolving.</li>
+            </ul>
+          </div>
+        }
+        confirmLabel="Retire"
+        busyLabel="Retiring…"
+        busy={saving}
+        error={statusError}
+        onConfirm={() => retiring && void toggleStatus(retiring)}
+        onClose={() => {
+          setRetiring(null);
+          setStatusError(null);
+        }}
+      />
+
       <Drawer
         open={creating || editing !== null}
-        title={editing ? `Edit ${editing.name}` : `New ${title.replace(/s$/, "").toLowerCase()}`}
+        title={editing ? `Edit ${editing.name}` : `New ${singular}`}
         onClose={close}
         footer={
           <>
             <Button type="button" onClick={close}>
               Cancel
             </Button>
-            <Button type="submit" form="catalogue-form" variant="primary" disabled={saving}>
-              {saving ? "Saving…" : "Save"}
+            <Button
+              type="submit"
+              form="catalogue-form"
+              variant="primary"
+              loading={saving}
+              loadingLabel="Saving…"
+            >
+              Save
             </Button>
           </>
         }
       >
         <form id="catalogue-form" onSubmit={save} noValidate className="flex flex-col gap-lg">
+          {/* The server's own words, including the field-level details it
+              sent, because those name what to correct. */}
           {formError ? (
-            <div
-              role="alert"
-              className="rounded-sm bg-error-soft px-md py-sm text-small text-error"
-            >
+            <Alert tone="error">
               <p>{formError}</p>
               {details.length > 0 ? (
                 <ul className="mt-xs list-disc pl-lg">
@@ -335,7 +461,7 @@ export function CatalogueScreen<T extends CatalogueRecord>({
                   ))}
                 </ul>
               ) : null}
-            </div>
+            </Alert>
           ) : null}
 
           <TextField

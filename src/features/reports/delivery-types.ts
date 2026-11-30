@@ -129,3 +129,41 @@ export const ACCESS_TONE: Record<LinkAccessOutcome, StatusTone> = {
   RATE_LIMITED: "rejected",
   REVOKED: "rejected",
 };
+
+/**
+ * What the queue will do next with one delivery — docs/UI_IMPLEMENTATION_PLAN.md
+ * UI-9 task 5.
+ *
+ * `report_deliveries` is the queue as well as the record: `attempts` is
+ * incremented **on claim** so a hung send cannot be retried for ever, the
+ * wait between attempts doubles, and the row becomes `FAILED` when the
+ * attempts run out (docs/PHASES.md Phase 12.3). None of that is visible in
+ * a bare "Queued" badge, and a receptionist standing in front of a patient
+ * needs to know whether anything is still going to happen.
+ *
+ * Nothing is computed here beyond reading the two columns the server
+ * maintains: the backoff is the worker's, and a browser that predicted the
+ * next attempt would disagree with it the moment the schedule changed.
+ */
+export function attemptSummary(delivery: Delivery): string | null {
+  const attempts = delivery.attempts;
+
+  switch (delivery.status) {
+    case "PENDING":
+      return attempts === 0
+        ? "Waiting for the queue to pick it up."
+        : `${String(attempts)} ${attempts === 1 ? "attempt" : "attempts"} so far. The wait doubles after each one.`;
+
+    case "SENDING":
+      return `Attempt ${String(Math.max(attempts, 1))} is in progress.`;
+
+    case "FAILED":
+      return `Gave up after ${String(attempts)} ${attempts === 1 ? "attempt" : "attempts"}.`;
+
+    case "SENT":
+      return attempts > 1 ? `Sent on attempt ${String(attempts)}.` : null;
+
+    case "CANCELLED":
+      return "Stood down because the report was amended. The patient was not sent this version.";
+  }
+}

@@ -2,23 +2,51 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 
-import { apiData } from "@/lib/api-client";
+import { ApiError, apiData } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
+import { branchFilter, useBranch } from "@/lib/branch-context";
 import { usePaginatedList } from "@/lib/use-paginated-list";
+import { useToast } from "@/lib/use-toast";
+import { Alert } from "@/components/ui/alert";
+import { EmptyState } from "@/components/ui/data-table";
+import { FILTER_CONTROL, FilterBar, FilterChip, FilterField } from "@/components/ui/filter-bar";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
 import { SearchInput } from "@/components/ui/search-input";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Skeleton, SkeletonRegion } from "@/components/ui/skeleton";
+import { Surface } from "@/components/ui/surface";
 import { DeliveryRow } from "@/features/reports/delivery-panel";
 import {
+  CHANNEL_LABEL,
   DELIVERY_CHANNELS,
   DELIVERY_LABEL,
   DELIVERY_STATUSES,
-  CHANNEL_LABEL,
 } from "@/features/reports/delivery-types";
 import type { Delivery, DeliveryChannel, DeliveryStatus } from "@/features/reports/delivery-types";
 
 type StatusFilter = DeliveryStatus | "ALL";
+
+const STATUS_FILTER_LABEL: Record<StatusFilter, string> = {
+  ...DELIVERY_LABEL,
+  ALL: "All",
+};
+
+/**
+ * The status a link asked for, when it asked for one this screen knows.
+ *
+ * The navigation surfaces land here already filtered — pending deliveries
+ * and failed ones are two different pieces of work — and a link that landed
+ * on the default would show a different set from the figure that was
+ * clicked (docs/UI_UX.md §5.3).
+ */
+function statusFrom(requested: string | null): StatusFilter {
+  if (requested === "ALL") return "ALL";
+  if (DELIVERY_STATUSES.includes(requested as DeliveryStatus)) return requested as DeliveryStatus;
+  return "FAILED";
+}
 
 /**
  * Deliveries — docs/PHASES.md Phase 12.3, docs/DESIGN.md §36.
@@ -34,30 +62,66 @@ type StatusFilter = DeliveryStatus | "ALL";
  * ## Rows rather than a table
  *
  * A failure is not one cell. It carries the provider's own words, how many
- * attempts have been made, whether a link stands, and who has opened it — and
- * the same row renders on the report screen, so the two cannot drift apart.
+ * attempts have been made and what the queue will do next, whether a link
+ * stands, and who has opened it — and the same `DeliveryRow` renders on the
+ * report screen, so the two cannot drift apart.
  *
  * The filter is the API's, not this page's: narrowing a page in the browser
  * would leave the row count describing a different set from the rows.
  */
 export default function DeliveriesPage() {
-  const { user, can } = useAuth();
-  const branches = user?.activeTenant?.branches ?? [];
+  const { can } = useAuth();
+  const { branchId } = useBranch();
+  const searchParams = useSearchParams();
+  const toast = useToast();
 
-  const [status, setStatus] = useState<StatusFilter>("FAILED");
+  const [status, setStatus] = useState<StatusFilter>(() => statusFrom(searchParams.get("status")));
   const [channel, setChannel] = useState<DeliveryChannel | "">("");
-  const [branchId, setBranchId] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const list = usePaginatedList<Delivery>("deliveries", {
     status,
     channel: channel === "" ? undefined : channel,
-    branchId: branchId === "" ? undefined : branchId,
+    branchId: branchFilter(branchId),
   });
 
   if (!can("report:read")) {
     return (
-      <p className="text-body text-ink-secondary">You do not have permission to view deliveries.</p>
+      <Alert tone="info" title="No access to deliveries">
+        You do not have permission to view deliveries. An administrator can grant it.
+      </Alert>
     );
+  }
+
+  /**
+   * Put one delivery back on the queue.
+   *
+   * The server's refusal is shown rather than swallowed — this used to
+   * reload and say nothing, on the argument that the reloaded row was a
+   * truer answer than a message. The row is still reloaded; a refusal is
+   * now also read out, because "nothing appeared to happen" is the one
+   * outcome a receptionist cannot act on.
+   */
+  async function retry(delivery: Delivery) {
+    setBusy(delivery.id);
+    setError(null);
+
+    try {
+      await apiData(`/api/v1/deliveries/${delivery.id}/retry`, { method: "POST", body: {} });
+      list.reload();
+      // Queued, which is all that has happened. The patient has not
+      // received anything yet (docs/DESIGN.md §46).
+      toast.success("Queued again", delivery.report?.reportNumber);
+    } catch (caught) {
+      setError(
+        caught instanceof ApiError
+          ? caught.message
+          : "Could not put that delivery back on the queue. Check the connection and try again.",
+      );
+    } finally {
+      setBusy(null);
+    }
   }
 
   return (
@@ -67,22 +131,54 @@ export default function DeliveriesPage() {
         description="Reports on their way to patients, and the ones that did not arrive."
       />
 
-      <div className="flex flex-wrap items-end gap-md">
-        <div className="min-w-[240px] flex-1">
+      <FilterBar
+        search={
           <SearchInput
             label="Search deliveries"
             placeholder="Report number or destination…"
             value={list.search}
             onChange={(event) => list.setSearch(event.target.value)}
+            onClear={() => list.setSearch("")}
           />
-        </div>
+        }
+        chips={
+          <>
+            {status === "FAILED" ? null : (
+              <FilterChip
+                label="Status"
+                value={STATUS_FILTER_LABEL[status]}
+                onRemove={() => setStatus("FAILED")}
+              />
+            )}
+            {channel === "" ? null : (
+              <FilterChip
+                label="Channel"
+                value={CHANNEL_LABEL[channel]}
+                onRemove={() => setChannel("")}
+              />
+            )}
+          </>
+        }
+      >
+        {/* The three questions asked of this screen: what failed, what is
+            still waiting, and what went out. */}
+        <SegmentedControl<StatusFilter>
+          label="Status"
+          value={status}
+          onChange={setStatus}
+          segments={[
+            { value: "FAILED", label: "Failed" },
+            { value: "PENDING", label: "Queued" },
+            { value: "SENT", label: "Sent" },
+          ]}
+        />
 
-        <Filter label="Status">
+        <FilterField label="Status">
           <select
             aria-label="Status"
             value={status}
             onChange={(event) => setStatus(event.target.value as StatusFilter)}
-            className={CONTROL}
+            className={FILTER_CONTROL}
           >
             {DELIVERY_STATUSES.map((value) => (
               <option key={value} value={value}>
@@ -91,14 +187,14 @@ export default function DeliveriesPage() {
             ))}
             <option value="ALL">All</option>
           </select>
-        </Filter>
+        </FilterField>
 
-        <Filter label="Channel">
+        <FilterField label="Channel">
           <select
             aria-label="Channel"
             value={channel}
             onChange={(event) => setChannel(event.target.value as DeliveryChannel | "")}
-            className={CONTROL}
+            className={FILTER_CONTROL}
           >
             <option value="">Every channel</option>
             {DELIVERY_CHANNELS.map((value) => (
@@ -107,53 +203,43 @@ export default function DeliveriesPage() {
               </option>
             ))}
           </select>
-        </Filter>
+        </FilterField>
+      </FilterBar>
 
-        {branches.length > 1 ? (
-          <Filter label="Branch">
-            <select
-              aria-label="Branch"
-              value={branchId}
-              onChange={(event) => setBranchId(event.target.value)}
-              className={CONTROL}
-            >
-              <option value="">All branches</option>
-              {branches.map((branch) => (
-                <option key={branch.id} value={branch.id}>
-                  {branch.name}
-                </option>
-              ))}
-            </select>
-          </Filter>
-        ) : null}
-      </div>
-
-      {list.error ? (
-        <p role="alert" className="rounded-sm bg-error-soft px-md py-sm text-small text-error">
-          {list.error}
-        </p>
-      ) : null}
+      {list.error ? <Alert tone="error">{list.error}</Alert> : null}
+      {error ? <Alert tone="error">{error}</Alert> : null}
 
       {list.loading ? (
-        <p className="text-body text-ink-secondary">Loading…</p>
+        <SkeletonRegion label="Loading deliveries" className="flex flex-col gap-sm">
+          {Array.from({ length: 4 }, (_, index) => (
+            <Skeleton key={index} className="h-25 rounded-xl" />
+          ))}
+        </SkeletonRegion>
       ) : list.rows.length === 0 ? (
-        <p className="rounded-sm border border-border bg-surface px-xxl py-xl text-body text-ink-secondary">
-          {status === "FAILED"
-            ? "Nothing has failed to reach a patient. A delivery appears here when the queue has given up on it."
-            : "No deliveries match these filters."}
-        </p>
+        <Surface level="outline" className="px-xxl py-huge">
+          <EmptyState
+            title={
+              status === "FAILED"
+                ? "Nothing has failed to reach a patient."
+                : "No deliveries match these filters."
+            }
+            description={
+              status === "FAILED"
+                ? "A delivery appears here when the queue has given up on it."
+                : "A delivery is created when a released report is sent."
+            }
+          />
+        </Surface>
       ) : (
         <ol className="flex flex-col gap-sm">
           {list.rows.map((delivery) => (
             <DeliveryRow
               key={delivery.id}
               delivery={delivery}
-              busy={false}
+              busy={busy !== null}
               onRetry={
                 can("report:deliver") && delivery.status === "FAILED"
-                  ? () => {
-                      void retry(delivery.id).then(list.reload);
-                    }
+                  ? () => void retry(delivery)
                   : undefined
               }
               reportHref={
@@ -170,37 +256,11 @@ export default function DeliveriesPage() {
       )}
 
       <Pagination
-        page={list.page}
+        page={list.meta.page ?? 1}
         pageSize={list.meta.pageSize ?? 25}
         total={list.meta.total ?? 0}
         onPageChange={list.setPage}
       />
-    </div>
-  );
-}
-
-/**
- * Put one delivery back on the queue.
- *
- * Failures are swallowed here on purpose: the reload that follows shows the
- * row as it now stands, which is a truer answer than a message claiming
- * something about a state this screen has not re-read.
- */
-async function retry(deliveryId: string): Promise<void> {
-  await apiData(`/api/v1/deliveries/${deliveryId}/retry`, { method: "POST", body: {} }).catch(
-    () => undefined,
-  );
-}
-
-const CONTROL =
-  "h-[40px] rounded-sm border border-border-strong bg-surface px-md text-body text-ink";
-
-/** A labelled filter control — the label is always present (docs/DESIGN.md §20). */
-function Filter({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-xs">
-      <span className="text-label text-ink-muted">{label}</span>
-      {children}
     </div>
   );
 }

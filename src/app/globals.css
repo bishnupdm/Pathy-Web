@@ -294,6 +294,18 @@
     border-radius: var(--radius-xs);
   }
 
+  /* Iconography (UI_IMPLEMENTATION_PLAN.md §C.6): stroke 1.75 throughout.
+   * Lucide's default is 2, which reads heavy at 16px beside 13-14px text.
+   *
+   * Set once, here, on the class every lucide icon carries, rather than as
+   * a `strokeWidth` prop on each of the ~60 icons in the application —
+   * which is how half of them would end up at 2 again. The in-button
+   * `Spinner` is hand-written SVG without this class and keeps its own
+   * weight deliberately. */
+  .lucide {
+    stroke-width: 1.75;
+  }
+
   /* Tabular figures keep IDs, counts, money and result values aligned in
    * dense tables (DESIGN.md §22, §69). */
   table,

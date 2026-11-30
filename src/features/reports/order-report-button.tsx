@@ -3,12 +3,14 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 
-import { ApiError, apiData } from "@/lib/api-client";
+import { apiData } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
+import { useToast } from "@/lib/use-toast";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/status-badge";
-import { REPORT_LABEL, REPORT_TONE } from "./types";
-import type { ReportDetail } from "./types";
+import { REPORT_LABEL, REPORT_TONE, renderFailure } from "./types";
+import type { RenderFailure, ReportDetail } from "./types";
 
 /**
  * The report for one order, from the order screen — docs/PHASES.md Phase
@@ -24,14 +26,22 @@ import type { ReportDetail } from "./types";
  * Generating is deliberately *not* a silent action behind a link: it renders
  * a PDF, takes a second or two, and can refuse because nothing has been
  * verified yet. So it is a button that says what happened.
+ *
+ * ## A missing renderer is not a failed request
+ *
+ * Rendering needs Chromium, and without one the server answers **503**. That
+ * reads as "the renderer is unavailable" rather than as an error in the
+ * order, because the two have different people fixing them
+ * (docs/UI_IMPLEMENTATION_PLAN.md UI-9 task 6).
  */
 export function OrderReportButton({ orderId }: { orderId: string }) {
   const { can } = useAuth();
 
+  const toast = useToast();
   const [detail, setDetail] = useState<ReportDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<RenderFailure | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -55,16 +65,21 @@ export function OrderReportButton({ orderId }: { orderId: string }) {
 
   async function generate() {
     setBusy(true);
-    setError(null);
+    setFailure(null);
 
     try {
-      setDetail(
-        await apiData<ReportDetail>(`/api/v1/orders/${orderId}/report`, { method: "POST" }),
+      const generated = await apiData<ReportDetail>(`/api/v1/orders/${orderId}/report`, {
+        method: "POST",
+      });
+      setDetail(generated);
+      // Generated is not released: the toast says which, because the
+      // document has not gone anywhere yet (docs/DESIGN.md §46).
+      toast.success(
+        "Report generated — it still has to be released",
+        generated.report.reportNumber,
       );
     } catch (caught) {
-      setError(
-        caught instanceof ApiError ? caught.message : "Could not generate a report for this order.",
-      );
+      setFailure(renderFailure(caught, "Could not generate a report for this order."));
     } finally {
       setBusy(false);
     }
@@ -76,8 +91,13 @@ export function OrderReportButton({ orderId }: { orderId: string }) {
     <span className="flex flex-col items-end gap-xs">
       {detail === null ? (
         can("report:generate") ? (
-          <Button type="button" disabled={busy} onClick={() => void generate()}>
-            {busy ? "Generating…" : "Generate report"}
+          <Button
+            type="button"
+            loading={busy}
+            loadingLabel="Generating…"
+            onClick={() => void generate()}
+          >
+            Generate report
           </Button>
         ) : null
       ) : (
@@ -91,10 +111,10 @@ export function OrderReportButton({ orderId }: { orderId: string }) {
         </Link>
       )}
 
-      {error ? (
-        <span role="alert" className="max-w-[320px] text-right text-caption text-error">
-          {error}
-        </span>
+      {failure ? (
+        <Alert tone={failure.tone} title={failure.title} className="max-w-100 text-left">
+          {failure.message}
+        </Alert>
       ) : null}
     </span>
   );

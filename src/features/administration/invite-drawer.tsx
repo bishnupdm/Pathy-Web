@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { ApiError, apiData } from "@/lib/api-client";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { TextField } from "@/components/ui/field";
@@ -131,8 +132,14 @@ export function InviteDrawer({
           <Button type="button" onClick={finish} disabled={saving}>
             Cancel
           </Button>
-          <Button type="submit" form="invite-member" variant="primary" disabled={saving}>
-            {saving ? "Adding…" : "Add member"}
+          <Button
+            type="submit"
+            form="invite-member"
+            variant="primary"
+            loading={saving}
+            loadingLabel="Adding…"
+          >
+            Add member
           </Button>
         </>
       }
@@ -143,7 +150,7 @@ export function InviteDrawer({
         className="flex flex-col gap-lg"
       >
         {error ? (
-          <div role="alert" className="rounded-sm bg-error-soft px-md py-sm text-small text-error">
+          <Alert tone="error">
             <p>{error}</p>
             {details.length > 0 ? (
               <ul className="mt-xs list-inside list-disc">
@@ -152,7 +159,7 @@ export function InviteDrawer({
                 ))}
               </ul>
             ) : null}
-          </div>
+          </Alert>
         ) : null}
 
         <TextField

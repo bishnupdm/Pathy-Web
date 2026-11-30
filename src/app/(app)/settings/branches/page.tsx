@@ -7,14 +7,19 @@ import { Plus } from "lucide-react";
 import { ApiError, apiData } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
 import { usePaginatedList } from "@/lib/use-paginated-list";
+import { useToast } from "@/lib/use-toast";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DataTable, EmptyState } from "@/components/ui/data-table";
 import type { Column } from "@/components/ui/data-table";
 import { Drawer } from "@/components/ui/drawer";
 import { SelectField, TextAreaField, TextField } from "@/components/ui/field";
+import { FilterBar, FilterChip } from "@/components/ui/filter-bar";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
 import { SearchInput } from "@/components/ui/search-input";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { StatusBadge } from "@/components/status-badge";
 import type { Branch } from "@/features/administration/types";
 
@@ -35,10 +40,19 @@ import type { Branch } from "@/features/administration/types";
  * every member's authorised branches on their next request — while leaving
  * the history intact, so the confirmation says exactly that.
  */
+type StatusFilter = "ACTIVE" | "INACTIVE" | "ALL";
+
+const STATUS_LABEL: Record<StatusFilter, string> = {
+  ACTIVE: "Active",
+  INACTIVE: "Retired",
+  ALL: "All",
+};
+
 export default function BranchesPage() {
   const { can } = useAuth();
+  const toast = useToast();
 
-  const [status, setStatus] = useState<"ACTIVE" | "INACTIVE" | "ALL">("ACTIVE");
+  const [status, setStatus] = useState<StatusFilter>("ACTIVE");
   const list = usePaginatedList<Branch>("branches", { status });
 
   const [editing, setEditing] = useState<Branch | null>(null);
@@ -53,7 +67,9 @@ export default function BranchesPage() {
 
   if (!can("branch:read")) {
     return (
-      <p className="text-body text-ink-secondary">You do not have permission to view branches.</p>
+      <Alert tone="info" title="No access to branches">
+        You do not have permission to view branches. An administrator can grant it.
+      </Alert>
     );
   }
 
@@ -112,8 +128,10 @@ export default function BranchesPage() {
       } else {
         await apiData("/api/v1/branches", { method: "POST", body });
       }
+      const saved = editing;
       closeDrawer();
       list.reload();
+      toast.success(saved ? `${saved.name} saved` : `${(form.name ?? "Branch").trim()} created`);
     } catch (caught) {
       if (caught instanceof ApiError) {
         setFormError(caught.message);
@@ -137,6 +155,7 @@ export default function BranchesPage() {
       });
       setRetiring(null);
       list.reload();
+      toast.success(next === "INACTIVE" ? `${branch.name} retired` : `${branch.name} reinstated`);
     } catch (caught) {
       setFormError(
         caught instanceof ApiError ? caught.message : "Could not change this branch. Try again.",
@@ -193,23 +212,20 @@ export default function BranchesPage() {
             header: "Actions",
             width: "170px",
             render: (row: Branch) => (
-              <div className="flex gap-sm">
-                <button
-                  type="button"
-                  onClick={() => openEdit(row)}
-                  className="rounded-xs px-sm py-xs text-small text-primary hover:bg-primary-soft"
-                >
+              <div className="flex gap-xs">
+                <Button type="button" size="sm" variant="ghost" onClick={() => openEdit(row)}>
                   Edit
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  size="sm"
+                  variant="ghost"
                   onClick={() =>
                     row.status === "ACTIVE" ? setRetiring(row) : void applyStatus(row, "ACTIVE")
                   }
-                  className="rounded-xs px-sm py-xs text-small text-ink-secondary hover:bg-surface-subtle"
                 >
                   {row.status === "ACTIVE" ? "Retire" : "Reinstate"}
-                </button>
+                </Button>
               </div>
             ),
           },
@@ -232,43 +248,54 @@ export default function BranchesPage() {
         }
       />
 
-      <div className="flex flex-wrap items-end justify-between gap-md">
-        <div className="flex flex-wrap items-end gap-md">
+      <FilterBar
+        search={
           <SearchInput
             label="Search branches"
             placeholder="Name or code"
             value={list.search}
             onChange={(event) => list.setSearch(event.target.value)}
+            onClear={() => list.setSearch("")}
           />
+        }
+        chips={
+          <>
+            {status === "ACTIVE" ? null : (
+              <FilterChip
+                label="Status"
+                value={STATUS_LABEL[status]}
+                onRemove={() => setStatus("ACTIVE")}
+              />
+            )}
+          </>
+        }
+      >
+        <SegmentedControl<StatusFilter>
+          label="Status"
+          value={status}
+          onChange={setStatus}
+          segments={[
+            { value: "ACTIVE", label: "Active" },
+            { value: "INACTIVE", label: "Retired" },
+            { value: "ALL", label: "All" },
+          ]}
+        />
+      </FilterBar>
 
-          <label className="flex flex-col gap-xs">
-            <span className="text-label text-ink">Status</span>
-            <select
-              value={status}
-              onChange={(event) => setStatus(event.target.value as typeof status)}
-              className="h-[40px] rounded-sm border border-border-strong bg-surface px-md text-body text-ink"
-            >
-              <option value="ACTIVE">Active</option>
-              <option value="INACTIVE">Retired</option>
-              <option value="ALL">All</option>
-            </select>
-          </label>
-        </div>
+      {/* A branch's own fields and what it prints are different screens with
+          different permissions, so the link is stated rather than implied. */}
+      <p className="-mt-md text-caption text-ink-muted">
+        Letterhead, legal name, accreditation and signatories are set under{" "}
+        <Link href="/settings/report-identity" className="text-primary hover:underline">
+          Report identity
+        </Link>
+        .
+      </p>
 
-        {can("branch:read") ? (
-          <Link
-            href="/settings/report-identity"
-            className="text-small text-primary hover:underline"
-          >
-            What a branch prints on a report →
-          </Link>
-        ) : null}
-      </div>
-
-      {(list.error ?? formError) ? (
-        <p role="alert" className="rounded-sm bg-error-soft px-md py-sm text-small text-error">
-          {list.error ?? formError}
-        </p>
+      {/* The retire confirmation shows its own refusal, so the page-level
+          alert carries only what happened outside a dialog. */}
+      {(list.error ?? (retiring === null && !creating && editing === null && formError)) ? (
+        <Alert tone="error">{list.error ?? formError}</Alert>
       ) : null}
 
       <DataTable
@@ -277,6 +304,8 @@ export default function BranchesPage() {
         rows={list.rows}
         rowKey={(row) => row.id}
         loading={list.loading}
+        loadingLabel="Loading branches"
+        onRowClick={canManage ? openEdit : undefined}
         emptyState={
           <EmptyState
             title="No branch matches this filter."
@@ -298,33 +327,18 @@ export default function BranchesPage() {
         onPageChange={list.setPage}
       />
 
-      {/* Retirement confirmed in its own drawer rather than inline in the
-          table, because the consequence needs more words than a row has
-          room for (docs/DESIGN.md §44, §45). */}
-      <Drawer
+      {/* Retirement is a decision, not a form, so it is a modal — and
+          nothing is open behind it, which is what makes that safe here
+          (docs/DESIGN.md §44, §45, §94.3). The consequence needs more words
+          than a row has room for, which is why it is not inline. */}
+      <ConfirmDialog
         open={retiring !== null}
         title="Retire this branch?"
-        onClose={() => setRetiring(null)}
-        footer={
-          <>
-            <Button type="button" onClick={() => setRetiring(null)} disabled={saving}>
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              disabled={saving}
-              onClick={() => retiring && void applyStatus(retiring, "INACTIVE")}
-            >
-              {saving ? "Retiring…" : "Retire branch"}
-            </Button>
-          </>
-        }
-      >
-        {retiring ? (
-          <div className="flex flex-col gap-md">
+        tone="destructive"
+        consequence={
+          <div className="flex flex-col gap-sm">
             <p className="text-body text-ink">
-              {retiring.name} ({retiring.code}) will stop accepting new work.
+              {retiring?.name} ({retiring?.code}) will stop accepting new work.
             </p>
             <ul className="flex list-inside list-disc flex-col gap-xs text-small text-ink-secondary">
               <li>Everyone granted this branch loses it on their next action.</li>
@@ -335,17 +349,18 @@ export default function BranchesPage() {
               </li>
               <li>It can be reinstated at any time.</li>
             </ul>
-            {formError ? (
-              <p
-                role="alert"
-                className="rounded-sm bg-error-soft px-md py-sm text-small text-error"
-              >
-                {formError}
-              </p>
-            ) : null}
           </div>
-        ) : null}
-      </Drawer>
+        }
+        confirmLabel="Retire branch"
+        busyLabel="Retiring…"
+        busy={saving}
+        error={retiring === null ? null : formError}
+        onConfirm={() => retiring && void applyStatus(retiring, "INACTIVE")}
+        onClose={() => {
+          setRetiring(null);
+          setFormError(null);
+        }}
+      />
 
       <Drawer
         open={creating || editing !== null}
@@ -356,8 +371,14 @@ export default function BranchesPage() {
             <Button type="button" onClick={closeDrawer} disabled={saving}>
               Cancel
             </Button>
-            <Button type="submit" form="branch-form" variant="primary" disabled={saving}>
-              {saving ? "Saving…" : editing ? "Save branch" : "Create branch"}
+            <Button
+              type="submit"
+              form="branch-form"
+              variant="primary"
+              loading={saving}
+              loadingLabel="Saving…"
+            >
+              {editing ? "Save branch" : "Create branch"}
             </Button>
           </>
         }
@@ -368,10 +389,7 @@ export default function BranchesPage() {
           className="flex flex-col gap-lg"
         >
           {formError ? (
-            <div
-              role="alert"
-              className="rounded-sm bg-error-soft px-md py-sm text-small text-error"
-            >
+            <Alert tone="error">
               <p>{formError}</p>
               {details.length > 0 ? (
                 <ul className="mt-xs list-inside list-disc">
@@ -380,7 +398,7 @@ export default function BranchesPage() {
                   ))}
                 </ul>
               ) : null}
-            </div>
+            </Alert>
           ) : null}
 
           <TextField
