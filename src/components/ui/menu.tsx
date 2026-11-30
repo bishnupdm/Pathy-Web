@@ -1,0 +1,201 @@
+"use client";
+
+import { useEffect, useId, useRef, useState } from "react";
+import type { ReactNode } from "react";
+
+/**
+ * A dropdown menu — docs/DESIGN.md §58.
+ *
+ * For the user menu, the branch switcher and a row's overflow actions.
+ *
+ * ## Never the only route to a destructive action
+ *
+ * §45: "Never hide destructive actions inside unclear icons." An overflow
+ * menu is a convenience for secondary actions; anything irreversible keeps
+ * a visible affordance of its own as well.
+ *
+ * ## Keyboard
+ *
+ * Arrow keys move, Home and End jump, Escape closes and returns focus to the
+ * trigger, Tab closes and moves on. Implemented with roving focus rather
+ * than `aria-activedescendant`, because the items are real buttons and
+ * links — so a mouse, a keyboard and a screen reader all operate the same
+ * elements.
+ */
+export function Menu({
+  trigger,
+  label,
+  align = "end",
+  children,
+}: {
+  /** The button's content. The component supplies the button itself. */
+  trigger: ReactNode;
+  /** The trigger's accessible name. */
+  label: string;
+  align?: "start" | "end";
+  /** `MenuItem`s, `MenuSeparator`s and `MenuLabel`s. */
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+
+  function close(returnFocus: boolean) {
+    setOpen(false);
+    if (returnFocus) triggerRef.current?.focus();
+  }
+
+  // Close on an outside click or a focus that leaves the menu entirely.
+  useEffect(() => {
+    if (!open) return;
+
+    const onPointerDown = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onFocusIn = (event: FocusEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("focusin", onFocusIn);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("focusin", onFocusIn);
+    };
+  }, [open]);
+
+  // Focus the first item when opened from the keyboard or the mouse. A menu
+  // that opens without moving focus leaves a keyboard user stranded.
+  useEffect(() => {
+    if (!open) return;
+    listRef.current?.querySelector<HTMLElement>("[data-menu-item]")?.focus();
+  }, [open]);
+
+  function onListKeyDown(event: React.KeyboardEvent) {
+    const items = Array.from(
+      listRef.current?.querySelectorAll<HTMLElement>("[data-menu-item]") ?? [],
+    );
+    if (items.length === 0) return;
+
+    const index = items.indexOf(document.activeElement as HTMLElement);
+
+    /** Wraps at both ends, and tolerates a list that changed under us. */
+    const focusAt = (position: number) => {
+      const wrapped = ((position % items.length) + items.length) % items.length;
+      items[wrapped]?.focus();
+    };
+
+    switch (event.key) {
+      case "ArrowDown":
+        event.preventDefault();
+        focusAt(index + 1);
+        break;
+      case "ArrowUp":
+        event.preventDefault();
+        focusAt(index - 1);
+        break;
+      case "Home":
+        event.preventDefault();
+        focusAt(0);
+        break;
+      case "End":
+        event.preventDefault();
+        focusAt(items.length - 1);
+        break;
+      case "Escape":
+        event.preventDefault();
+        close(true);
+        break;
+      case "Tab":
+        // Let Tab do its normal thing, but do not leave an open menu behind.
+        setOpen(false);
+        break;
+    }
+  }
+
+  return (
+    <div ref={rootRef} className="relative">
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        aria-label={label}
+        onClick={() => setOpen((value) => !value)}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowDown" && !open) {
+            event.preventDefault();
+            setOpen(true);
+          }
+        }}
+        className="inline-flex items-center gap-sm rounded-md px-sm py-xs text-small text-ink-secondary transition-colors duration-fast hover:bg-surface-subtle hover:text-ink"
+      >
+        {trigger}
+      </button>
+
+      {open ? (
+        <div
+          ref={listRef}
+          id={menuId}
+          role="menu"
+          aria-label={label}
+          onKeyDown={onListKeyDown}
+          className={
+            "absolute top-[calc(100%+4px)] z-50 min-w-55 overflow-hidden rounded-xl " +
+            "border border-border bg-surface py-xs shadow-popover " +
+            (align === "end" ? "right-0" : "left-0")
+          }
+        >
+          {children}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** A heading inside a menu. Not focusable, not an item. */
+export function MenuLabel({ children }: { children: ReactNode }) {
+  return <p className="px-md py-xs text-caption font-semibold text-ink-muted">{children}</p>;
+}
+
+export function MenuSeparator() {
+  return <hr className="my-xs border-0 border-t border-border" />;
+}
+
+/**
+ * One action.
+ *
+ * `data-menu-item` is what the arrow-key handler walks, so anything added to
+ * a menu that should be reachable must carry it.
+ */
+export function MenuItem({
+  onSelect,
+  disabled,
+  tone = "default",
+  children,
+}: {
+  onSelect: () => void;
+  disabled?: boolean;
+  tone?: "default" | "danger";
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      data-menu-item
+      disabled={disabled}
+      onClick={onSelect}
+      className={
+        "flex w-full items-center gap-sm px-md py-sm text-left text-small transition-colors duration-fast " +
+        "disabled:cursor-not-allowed disabled:text-ink-disabled " +
+        (tone === "danger" ? "text-error hover:bg-error-soft" : "text-ink hover:bg-surface-subtle")
+      }
+    >
+      {children}
+    </button>
+  );
+}

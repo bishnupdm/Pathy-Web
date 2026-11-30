@@ -1,0 +1,174 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+
+import { useAuth } from "@/lib/auth-context";
+import { BranchProvider, useBranch } from "@/lib/branch-context";
+import { ToastProvider } from "@/components/ui/toast";
+import { CommandPalette } from "@/components/shell/command-palette";
+import { ConnectionIndicator, OfflineBanner } from "@/components/shell/connection-indicator";
+import { Header } from "@/components/shell/header";
+import { MobileNav } from "@/components/shell/mobile-nav";
+import { Sidebar, useSidebarCollapsed } from "@/components/shell/sidebar";
+import { useNavBadges } from "@/components/shell/use-nav-badges";
+
+/**
+ * Authenticated application shell — docs/DESIGN.md §13, §14, §15.
+ *
+ * A dark navigation rail framing a light content area, a 56px header
+ * carrying the context the operator is working in, and the content itself
+ * capped so a wide monitor does not stretch a table past reading.
+ *
+ * This file used to be 378 lines holding the navigation definitions, the
+ * sidebar, the header and a mobile strip inline. It now composes
+ * `components/shell/`, and the navigation lives in one list that the rail
+ * and the mobile drawer both read — so the two cannot drift.
+ *
+ * The tenant is visible at all times: in a multi-tenant system, a user who
+ * has forgotten which laboratory they are working in is one click from
+ * editing the wrong one (§63).
+ */
+export default function AppLayout({ children }: { children: React.ReactNode }) {
+  const { user, loading, can } = useAuth();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (!loading && !user) router.replace("/login");
+  }, [loading, user, router]);
+
+  if (loading) {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        className="flex min-h-dvh items-center justify-center text-body text-ink-muted"
+      >
+        Signing you in…
+      </div>
+    );
+  }
+
+  if (!user) return null;
+
+  // Authenticated but no laboratory selected. Phase 4 allows this state for
+  // a user who belongs to several; choosing is an explicit act.
+  if (!user.activeTenant) {
+    return (
+      <main className="flex min-h-dvh items-center justify-center px-lg text-center">
+        <div className="max-w-120">
+          <h1 className="text-section-title text-ink">No laboratory selected</h1>
+          <p className="mt-sm text-body text-ink-secondary">
+            This session has no active laboratory. Ask an administrator to add you to one.
+          </p>
+        </div>
+      </main>
+    );
+  }
+
+  // Both providers sit inside the signed-in branch: `BranchProvider` reads
+  // the membership's grant, which does not exist until there is one.
+  return (
+    <BranchProvider>
+      <ToastProvider>
+        <Shell can={can} tenantCode={user.activeTenant.tenantCode}>
+          {children}
+        </Shell>
+      </ToastProvider>
+    </BranchProvider>
+  );
+}
+
+function Shell({
+  can,
+  tenantCode,
+  children,
+}: {
+  can: (permission: string) => boolean;
+  tenantCode: string;
+  children: React.ReactNode;
+}) {
+  const pathname = usePathname();
+  const { branchId, selected, canChoose } = useBranch();
+  const [collapsed, toggleCollapsed] = useSidebarCollapsed();
+  const [navOpen, setNavOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+
+  // Counts come from the dashboard payload, which already omits anything
+  // this caller may not see. Not requested at all without the permission —
+  // the endpoint would refuse it. Scoped to the same branch the dashboard
+  // is, so the rail and the screen cannot disagree.
+  const badges = useNavBadges(can("dashboard:read"), branchId);
+
+  // ⌘K / Ctrl+K opens the palette anywhere (docs/DESIGN.md §16). Guarded so
+  // it never fires while someone is typing into a field: a technician
+  // entering a result must not lose the grid to a search box.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "k" || !(event.metaKey || event.ctrlKey)) return;
+
+      const target = event.target;
+      const typing =
+        target instanceof HTMLElement &&
+        (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
+      if (typing) return;
+
+      event.preventDefault();
+      setSearchOpen(true);
+    };
+
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  return (
+    <div className="app-shell flex h-dvh overflow-hidden bg-canvas">
+      {/* The keyboard's way past the navigation. First in the DOM so it is
+          the very first tab stop (docs/UI_IMPLEMENTATION_PLAN.md §J.2 #7). */}
+      <a
+        href="#main-content"
+        className="sr-only-label focus:absolute focus:top-sm focus:left-sm focus:z-70 focus:h-auto focus:w-auto focus:rounded-md focus:bg-surface focus:px-lg focus:py-sm focus:text-body focus:text-ink focus:shadow-popover focus:[clip-path:none]"
+      >
+        Skip to main content
+      </a>
+
+      <Sidebar
+        pathname={pathname}
+        can={can}
+        tenantCode={tenantCode}
+        branchLabel={canChoose ? (selected?.name ?? "All branches") : ""}
+        collapsed={collapsed}
+        onToggleCollapsed={toggleCollapsed}
+        badges={badges}
+        footer={<ConnectionIndicator collapsed={collapsed} />}
+      />
+
+      <MobileNav
+        open={navOpen}
+        onClose={() => setNavOpen(false)}
+        pathname={pathname}
+        can={can}
+        tenantCode={tenantCode}
+      />
+
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <Header onOpenSearch={() => setSearchOpen(true)} onOpenNav={() => setNavOpen(true)} />
+        <OfflineBanner />
+
+        <main
+          id="main-content"
+          // `tabIndex={-1}` so the skip link can actually land here. Without
+          // it the anchor scrolls but focus stays in the navigation.
+          tabIndex={-1}
+          className="min-h-0 min-w-0 flex-1 overflow-y-auto px-xxl py-xl outline-none"
+        >
+          {/* Capped and centred: a 27-inch monitor should not stretch a
+              dense table to an unreadable line length (DESIGN.md §13). */}
+          <div className="mx-auto w-full max-w-[1600px]">{children}</div>
+        </main>
+      </div>
+
+      <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
+    </div>
+  );
+}

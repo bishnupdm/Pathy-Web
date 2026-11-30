@@ -1,0 +1,551 @@
+"use client";
+
+import { useId, useMemo, useState } from "react";
+
+import { ApiError, apiData } from "@/lib/api-client";
+import { useAuth } from "@/lib/auth-context";
+import { formatDateTime, formatDecimal } from "@/lib/format";
+import { useToast } from "@/lib/use-toast";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { CONTROL_BASE, controlBorder } from "@/components/ui/field";
+import { Surface } from "@/components/ui/surface";
+import { StatusBadge } from "@/components/status-badge";
+import {
+  FLAG_GLYPH,
+  FLAG_LABEL,
+  FLAG_TONE,
+  ROW_STATE_LABEL,
+  ROW_STATE_TONE,
+  amendable,
+  formatDelta,
+  formatRange,
+  isCritical,
+  measurementInput,
+  rowState,
+} from "./types";
+import type { EntrySheet, RowState, SheetRow } from "./types";
+
+/**
+ * What a `NUMERIC` parameter will accept — the same expression the server
+ * enforces, for the same reason it enforces it: `numeric(14,4)` holds ten
+ * integer digits and four decimal places.
+ *
+ * Checked here as well as there because "validation must be immediate"
+ * (docs/DESIGN.md §33). It is a courtesy to the person typing, never the
+ * authority: the server refuses the same value whatever this says.
+ */
+const NUMERIC_VALUE = /^-?\d{1,10}(\.\d{1,4})?$/;
+
+/**
+ * The left rail, by row state (docs/UI_IMPLEMENTATION_PLAN.md §F.14).
+ *
+ * Every row keeps a four-pixel rail, transparent where there is nothing to
+ * say, so a value does not shift sideways as its state changes. The rail is
+ * a second reading of the badge beneath the value and carries no meaning of
+ * its own — a laboratory where half the staff cannot separate red from
+ * green still reads this grid from the words (docs/DESIGN.md §6).
+ *
+ * `BLANK` is deliberately the same as an ordinary unstated row: a
+ * calculated parameter waiting for its inputs is normal work in progress,
+ * not a problem to flag.
+ */
+const ROW_RAIL: Record<RowState, string> = {
+  BLANK: "border-l-transparent",
+  DRAFT: "border-l-border-strong",
+  RETURNED: "border-l-error",
+  SUBMITTED: "border-l-info",
+  UNDER_VERIFICATION: "border-l-warning",
+  VERIFIED: "border-l-success",
+  RELEASED: "border-l-success",
+};
+
+/**
+ * The result-entry sheet — docs/DESIGN.md §33.
+ *
+ * Parameter, result, unit, reference range: the four columns §33 names, in
+ * that order, plus the patient's previous value where there is one
+ * ("historical values may be shown where clinically appropriate") and the
+ * flag once a value has been stated.
+ *
+ * ## What it does not decide
+ *
+ * Nothing here interprets a value. The flag, the calculated parameters and
+ * the delta are all computed by the server in SQL on submission, and this
+ * screen renders what comes back — it does not predict them while typing.
+ * A screen that guessed would eventually disagree with the report, and the
+ * report is the document that leaves the building.
+ *
+ * ## A critical value is unmistakable, three times over
+ *
+ * The row is tinted, the figure gains weight, and the flag says
+ * "Critically high" in words — because a value a clinician has to be
+ * telephoned about must not depend on anybody noticing a colour
+ * (docs/UI_UX.md §11.5).
+ *
+ * `can(...)` hides the actions the server would refuse anyway. It
+ * authorises nothing.
+ */
+export function ResultEntry({
+  sheet,
+  onSaved,
+  onAcknowledge,
+  onAmend,
+}: {
+  sheet: EntrySheet;
+  onSaved: (sheet: EntrySheet) => void;
+  onAcknowledge: (row: SheetRow) => void;
+  onAmend: () => void;
+}) {
+  const { can } = useAuth();
+  const toast = useToast();
+
+  /** What has been typed, keyed by parameter. Seeded from what is stored. */
+  const [typed, setTyped] = useState<Record<string, string>>(() => seedValues(sheet));
+  const [busy, setBusy] = useState<"save" | "submit" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const editable = useMemo(() => sheet.rows.filter((row) => isEditable(sheet, row)), [sheet]);
+
+  const invalid = useMemo(() => {
+    const problems: Record<string, string> = {};
+
+    for (const row of editable) {
+      const value = (typed[row.parameter.id] ?? "").trim();
+      if (value === "") continue;
+
+      if (row.parameter.dataType === "NUMERIC" && !NUMERIC_VALUE.test(value)) {
+        problems[row.parameter.id] = "Enter a number with at most four decimal places.";
+      }
+    }
+
+    return problems;
+  }, [editable, typed]);
+
+  const hasInvalid = Object.keys(invalid).length > 0;
+  const hasAnything = editable.some((row) => (typed[row.parameter.id] ?? "").trim() !== "");
+
+  /** Every editable parameter's current value, as the API takes them. */
+  function payload() {
+    return editable.map((row) => {
+      const value = (typed[row.parameter.id] ?? "").trim();
+      return { testParameterId: row.parameter.id, value: value === "" ? null : value };
+    });
+  }
+
+  async function send(action: "save" | "submit") {
+    setBusy(action);
+    setError(null);
+
+    try {
+      const saved = await apiData<EntrySheet>(
+        action === "save"
+          ? `/api/v1/order-items/${sheet.orderItem.id}/results`
+          : `/api/v1/order-items/${sheet.orderItem.id}/results/submit`,
+        { method: "POST", body: { values: payload() } },
+      );
+
+      onSaved(saved);
+      setTyped(seedValues(saved));
+      // Toasted from the response, never from the intent: until the server
+      // has answered, nothing has been stated (docs/DESIGN.md §46).
+      toast.success(
+        action === "save" ? "Draft saved" : "Submitted for verification",
+        sheet.orderItem.test?.name,
+      );
+    } catch (caught) {
+      setError(
+        caught instanceof ApiError
+          ? caught.message
+          : "Could not save these results. Check the connection and try again.",
+      );
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const criticalUnacknowledged = sheet.rows.filter(
+    (row) => isCritical(row.result?.flag ?? null) && !row.criticalAcknowledged,
+  );
+
+  return (
+    <section className="flex flex-col gap-lg">
+      {error ? <Alert tone="error">{error}</Alert> : null}
+
+      {sheet.blockedReason ? <Alert tone="info">{sheet.blockedReason}</Alert> : null}
+
+      {/* A critical value is a telephone call, not a bold number. The alert
+          stays until the call has been recorded, because Phase 12 refuses to
+          release a report carrying an unacknowledged one. */}
+      {criticalUnacknowledged.length > 0 ? (
+        <Alert
+          tone="error"
+          title="A clinician has to be told"
+          action={
+            can("result:enter") ? (
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                onClick={() => {
+                  const first = criticalUnacknowledged[0];
+                  if (first) onAcknowledge(first);
+                }}
+              >
+                Record the call
+              </Button>
+            ) : null
+          }
+        >
+          {criticalUnacknowledged.length === 1
+            ? `${criticalUnacknowledged[0]?.parameter.name ?? "A parameter"} is a critical value. A clinician has to be told before this report can be released.`
+            : `${String(criticalUnacknowledged.length)} critical values need a clinician told before this report can be released.`}
+        </Alert>
+      ) : null}
+
+      {/* Wide content scrolls inside its own container, with the parameter
+          column frozen: below 1024px the grid is read sideways, and a
+          number is meaningless once its parameter name has scrolled off
+          (docs/UI_IMPLEMENTATION_PLAN.md §H.1). */}
+      <div className="overflow-x-auto rounded-xl border border-border bg-surface">
+        <table className="w-full border-collapse text-body">
+          <caption className="sr-only-label">
+            Results for {sheet.orderItem.test?.name ?? "this test"}
+          </caption>
+          <thead>
+            <tr className="text-left">
+              <th
+                scope="col"
+                className="sticky left-0 z-20 border-b border-border bg-surface-subtle px-lg py-md text-caption font-semibold text-ink-secondary"
+              >
+                Parameter
+              </th>
+              {["Result", "Unit", "Reference", "Previous", "Flag"].map((heading) => (
+                <th
+                  key={heading}
+                  scope="col"
+                  style={heading === "Result" ? { width: "220px" } : undefined}
+                  className="border-b border-border bg-surface-subtle px-lg py-md text-caption font-semibold whitespace-nowrap text-ink-secondary"
+                >
+                  {heading}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {sheet.rows.map((row) => (
+              <ParameterRow
+                key={row.parameter.id}
+                row={row}
+                sheet={sheet}
+                typed={typed[row.parameter.id] ?? ""}
+                error={invalid[row.parameter.id]}
+                onChange={(value) =>
+                  setTyped((current) => ({ ...current, [row.parameter.id]: value }))
+                }
+                onAcknowledge={() => onAcknowledge(row)}
+              />
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {sheet.rows.length === 0 ? (
+        <p className="text-small text-ink-secondary">
+          This test has no parameters configured, so there is nothing to enter against it. Add them
+          under Tests in master data.
+        </p>
+      ) : null}
+
+      {/* A verified value is corrected by amendment, never by editing. The
+          button appears only when there is something verified to correct,
+          so the ordinary path — enter, submit — is never cluttered by it. */}
+      {amendable(sheet).length > 0 && can("result:enter") && can("result:submit") ? (
+        <Surface
+          level="band"
+          className="flex flex-wrap items-center justify-between gap-md px-lg py-md"
+        >
+          <p className="text-small text-ink-secondary">
+            Verified values on this test can only be superseded by an amendment carrying a reason.
+          </p>
+          <Button type="button" onClick={onAmend}>
+            Amend results
+          </Button>
+        </Surface>
+      ) : null}
+
+      {sheet.enterable && editable.length > 0 ? (
+        <div className="flex flex-wrap items-center justify-end gap-sm">
+          {hasInvalid ? (
+            <p className="mr-auto text-small text-error">
+              Correct the highlighted values before saving.
+            </p>
+          ) : null}
+
+          {can("result:enter") ? (
+            <Button
+              type="button"
+              loading={busy === "save"}
+              loadingLabel="Saving…"
+              disabled={busy !== null || hasInvalid}
+              onClick={() => void send("save")}
+            >
+              Save draft
+            </Button>
+          ) : null}
+
+          {can("result:enter") && can("result:submit") ? (
+            <Button
+              type="button"
+              variant="primary"
+              loading={busy === "submit"}
+              loadingLabel="Submitting…"
+              disabled={busy !== null || hasInvalid || !hasAnything}
+              onClick={() => void send("submit")}
+            >
+              Submit for verification
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+/**
+ * One parameter's line.
+ *
+ * A submitted value is text, not an input: it has been stated, and it is
+ * superseded by a new version carrying a reason rather than edited in
+ * place — sent back to draft by a verifier, or amended once verified.
+ */
+function ParameterRow({
+  row,
+  sheet,
+  typed,
+  error,
+  onChange,
+  onAcknowledge,
+}: {
+  row: SheetRow;
+  sheet: EntrySheet;
+  typed: string;
+  error?: string;
+  onChange: (value: string) => void;
+  onAcknowledge: () => void;
+}) {
+  const { can } = useAuth();
+  const { parameter, result } = row;
+  const critical = isCritical(result?.flag ?? null);
+  const delta = formatDelta(result?.deltaPercent ?? null);
+  const state = rowState(row);
+
+  // A critical value takes the rail from the lifecycle state: the badge
+  // under the value still says whether it is submitted or verified, and the
+  // thing the rail is for is catching the eye of somebody scanning twenty
+  // rows for the one that needs a telephone.
+  const tint = critical ? "bg-error-soft" : "";
+
+  return (
+    <tr className={`border-b border-border last:border-b-0 ${tint}`}>
+      {/* The rail is on the cell rather than on the row so that it stays
+          put when the grid is scrolled sideways — which is how the grid is
+          read below 1024px, and the rail is no use once it has scrolled
+          out of the frame. */}
+      <th
+        scope="row"
+        className={`sticky left-0 z-10 border-l-4 px-lg py-md text-left align-top font-normal ${critical ? "border-l-error bg-error-soft" : `${ROW_RAIL[state]} bg-surface`}`}
+      >
+        <span className="text-body text-ink">{parameter.name}</span>
+        <span className="ml-sm font-mono text-caption text-ink-muted">{parameter.code}</span>
+        {parameter.isCalculated ? (
+          <span className="mt-xs block text-caption text-ink-muted">
+            Calculated on submission — not keyed in.
+          </span>
+        ) : null}
+      </th>
+
+      <td className="px-lg py-md align-top">
+        {/* Why a verifier sent it back. It sits against the value rather
+            than at the top of the screen because a panel comes back one
+            parameter at a time, and "repeat the albumin" is unusable if it
+            is not beside the albumin. */}
+        {row.returnedReason ? (
+          <p className="mb-sm rounded-md bg-error-soft px-sm py-xs text-caption text-error">
+            Sent back: {row.returnedReason}
+          </p>
+        ) : null}
+
+        {isEditable(sheet, row) ? (
+          <ValueInput row={row} typed={typed} error={error} onChange={onChange} />
+        ) : (
+          <span
+            data-numeric={parameter.dataType === "NUMERIC" ? "" : undefined}
+            className={critical ? "text-body font-semibold text-error" : "text-body text-ink"}
+          >
+            {formatDecimal(result?.value)}
+          </span>
+        )}
+
+        {/* The value's own state, against the value. The sheet's state is in
+            the header and is the furthest-behind of these — a panel with one
+            parameter still submitted is not a verified panel, and each row
+            has to be able to say so for itself. */}
+        {state === "BLANK" ? null : (
+          <span className="mt-xs block">
+            <StatusBadge tone={ROW_STATE_TONE[state]} variant="dot">
+              {ROW_STATE_LABEL[state]}
+            </StatusBadge>
+          </span>
+        )}
+      </td>
+
+      <td className="px-lg py-md align-top text-ink-secondary">{parameter.unit ?? "—"}</td>
+
+      <td className="px-lg py-md align-top text-ink-secondary" data-numeric>
+        {formatRange(row.referenceRange)}
+      </td>
+
+      <td className="px-lg py-md align-top text-ink-secondary">
+        {row.previous ? (
+          <span className="flex flex-col">
+            <span data-numeric>{formatDecimal(row.previous.value)}</span>
+            <span className="text-caption text-ink-muted">{formatDateTime(row.previous.at)}</span>
+          </span>
+        ) : (
+          "—"
+        )}
+      </td>
+
+      <td className="px-lg py-md align-top">
+        <div className="flex flex-col items-start gap-xs">
+          {result?.flag ? (
+            <StatusBadge tone={FLAG_TONE[result.flag]}>
+              {FLAG_GLYPH[result.flag]
+                ? `${FLAG_GLYPH[result.flag]} ${FLAG_LABEL[result.flag]}`
+                : FLAG_LABEL[result.flag]}
+            </StatusBadge>
+          ) : state === "BLANK" ? (
+            <span className="text-caption text-ink-muted">Not entered</span>
+          ) : state === "DRAFT" || state === "RETURNED" ? (
+            // Flags are assigned in SQL on submission, so a draft has none
+            // yet. Saying so is better than an em dash the reader has to
+            // interpret, and better still than guessing the flag here.
+            <span className="text-caption text-ink-muted">Flagged on submission</span>
+          ) : (
+            // The server's own distinction: "nothing to compare against"
+            // and "within the reference range" are different statements,
+            // and a null flag is the first of them.
+            <span className="text-caption text-ink-muted">Nothing to compare against</span>
+          )}
+
+          {/* The delta is a flag for a human to look at, never a refusal. */}
+          {delta ? (
+            <span className="text-caption text-ink-muted">{delta} on the previous value</span>
+          ) : null}
+
+          {critical ? (
+            row.criticalAcknowledged ? (
+              <span className="text-caption text-ink-muted">Clinician informed</span>
+            ) : can("result:enter") ? (
+              <button
+                type="button"
+                onClick={onAcknowledge}
+                className="text-caption font-semibold text-error hover:underline"
+              >
+                Record the call
+              </button>
+            ) : null
+          ) : null}
+        </div>
+      </td>
+    </tr>
+  );
+}
+
+/** The control a parameter's `data_type` calls for. */
+function ValueInput({
+  row,
+  typed,
+  error,
+  onChange,
+}: {
+  row: SheetRow;
+  typed: string;
+  error?: string;
+  onChange: (value: string) => void;
+}) {
+  const { parameter } = row;
+  const messageId = useId();
+  const label = `${parameter.name} result`;
+  const shell = `${CONTROL_BASE} ${controlBorder(Boolean(error))}`;
+
+  if (parameter.dataType === "OPTION" || parameter.dataType === "BOOLEAN") {
+    const options =
+      parameter.dataType === "BOOLEAN"
+        ? [
+            { id: "true", value: "true", label: "Yes" },
+            { id: "false", value: "false", label: "No" },
+          ]
+        : row.options;
+
+    return (
+      <select
+        aria-label={label}
+        value={typed}
+        onChange={(event) => onChange(event.target.value)}
+        className={shell}
+      >
+        <option value="">—</option>
+        {options.map((option) => (
+          <option key={option.id} value={option.value}>
+            {option.label ?? option.value}
+          </option>
+        ))}
+      </select>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-xs">
+      <input
+        aria-label={label}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? messageId : undefined}
+        // `inputMode` rather than `type="number"`: a number input drops a
+        // trailing decimal point while it is being typed and silently
+        // rounds what it cannot represent. The value is a decimal string
+        // from the keyboard to the database (docs/DATABASE.md §2).
+        inputMode={parameter.dataType === "NUMERIC" ? "decimal" : undefined}
+        value={typed}
+        onChange={(event) => onChange(event.target.value)}
+        className={shell}
+        data-numeric={parameter.dataType === "NUMERIC" ? "" : undefined}
+      />
+      {error ? (
+        <span id={messageId} role="alert" className="text-caption text-error">
+          {error}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+/** A value can be keyed in only while it is a draft on a live specimen. */
+function isEditable(sheet: EntrySheet, row: SheetRow): boolean {
+  if (!sheet.enterable) return false;
+  if (row.parameter.isCalculated) return false;
+
+  return row.result === null || row.result.status === "DRAFT";
+}
+
+/** What is stored, as the text a person would have typed to produce it. */
+function seedValues(sheet: EntrySheet): Record<string, string> {
+  const values: Record<string, string> = {};
+
+  for (const row of sheet.rows) {
+    values[row.parameter.id] = measurementInput(row.result?.value);
+  }
+
+  return values;
+}

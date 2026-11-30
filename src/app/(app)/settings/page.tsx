@@ -1,0 +1,110 @@
+"use client";
+
+import Link from "next/link";
+import { Building, ShieldCheck, Stamp, UsersRound } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+
+import { useAuth } from "@/lib/auth-context";
+import { PageHeader } from "@/components/ui/page-header";
+import { EmptyState } from "@/components/ui/data-table";
+
+/**
+ * Administration landing — docs/DESIGN.md §14.
+ *
+ * `/settings` had no page. Its four children existed and were linked from
+ * the rail, but the parent route itself returned a 404 — reachable by
+ * trimming a URL, by a stale bookmark, or by anyone who assumed a section
+ * with four pages has a front door
+ * (docs/UI_IMPLEMENTATION_PLAN.md §F.28).
+ *
+ * Each card is filtered by the permission its screen requires, so a user
+ * sees their administration rather than a grid of refusals. The permissions
+ * are the same codes the rail uses; this introduces none of its own.
+ */
+interface Section {
+  href: string;
+  label: string;
+  description: string;
+  permission: string;
+  icon: LucideIcon;
+}
+
+const SECTIONS: readonly Section[] = [
+  {
+    href: "/settings/members",
+    label: "Members",
+    description:
+      "Who works in this laboratory, the role each holds and the branches they may act in.",
+    permission: "user:read",
+    icon: UsersRound,
+  },
+  {
+    href: "/settings/roles",
+    label: "Roles",
+    description: "What each role is permitted to do. Permissions are replaced as a whole set.",
+    permission: "role:read",
+    icon: ShieldCheck,
+  },
+  {
+    href: "/settings/branches",
+    label: "Branches",
+    description:
+      "Locations this laboratory operates. Retiring one withdraws it from every member's access.",
+    permission: "branch:read",
+    icon: Building,
+  },
+  {
+    href: "/settings/report-identity",
+    label: "Report identity",
+    description:
+      "What a branch prints on its reports — letterhead, legal name, accreditation and signatories.",
+    permission: "branch:read",
+    icon: Stamp,
+  },
+];
+
+export default function SettingsPage() {
+  const { can } = useAuth();
+  const sections = SECTIONS.filter((section) => can(section.permission));
+
+  return (
+    <div className="flex flex-col gap-xl">
+      <PageHeader
+        title="Administration"
+        description="Who works here, what they may do, and what leaves the building with their name on it."
+      />
+
+      {sections.length === 0 ? (
+        <div className="rounded-xl border border-border bg-surface px-xxl py-huge">
+          <EmptyState
+            title="You do not have access to any administration screen."
+            description="An administrator can grant it."
+          />
+        </div>
+      ) : (
+        <div className="grid gap-lg tablet:grid-cols-2">
+          {sections.map((section) => {
+            const Icon = section.icon;
+            return (
+              <Link
+                key={section.href}
+                href={section.href}
+                className="flex gap-lg rounded-xl border border-border bg-surface px-xl py-lg transition-colors duration-fast hover:border-border-strong hover:bg-surface-subtle"
+              >
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary-soft text-primary">
+                  <Icon aria-hidden="true" className="size-5" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-card-title text-ink">{section.label}</span>
+                  <span className="mt-xs block text-small text-ink-secondary">
+                    {section.description}
+                  </span>
+                </span>
+              </Link>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
