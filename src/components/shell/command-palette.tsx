@@ -66,7 +66,14 @@ interface Command {
 const COMMANDS: readonly Command[] = [
   { id: "register", label: "Register a patient", href: "/patients", permission: "patient:create" },
   { id: "visits", label: "Open today's visits", href: "/visits", permission: "visit:read" },
-  { id: "worklist", label: "Open the worklist", href: "/worklist", permission: "result:read" },
+  {
+    id: "worklist",
+    // Named as the rail names it, so the palette and the sidebar do not
+    // offer the same destination under two words (UI-18).
+    label: "Open the laboratory worklist",
+    href: "/worklist",
+    permission: "result:read",
+  },
   {
     id: "samples",
     label: "Open the collection worklist",

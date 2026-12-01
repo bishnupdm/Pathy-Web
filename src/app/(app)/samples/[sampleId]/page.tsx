@@ -131,7 +131,7 @@ export default function SampleDetailPage({ params }: { params: Promise<{ sampleI
   return (
     <div className="flex flex-col gap-xl">
       <PageHeader
-        crumbs={[{ label: "Samples", href: "/samples" }, { label: sample.barcode }]}
+        crumbs={[{ label: "Collection", href: "/samples" }, { label: sample.barcode }]}
         // The barcode is the title, in mono, because the job this screen
         // supports is holding a tube and confirming it is the right one.
         title={sample.barcode}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 
 import { useAuth } from "@/lib/auth-context";
@@ -94,11 +94,24 @@ function Shell({
   const [navOpen, setNavOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
 
-  // Counts come from the dashboard payload, which already omits anything
-  // this caller may not see. Not requested at all without the permission —
-  // the endpoint would refuse it. Scoped to the same branch the dashboard
-  // is, so the rail and the screen cannot disagree.
-  const badges = useNavBadges(can("dashboard:read"), branchId);
+  // Counts come from the dashboard when this caller may read it, and from
+  // the worklist and report lists when they may not — which is the case for
+  // the default Technician and Verifier roles, the two the counts exist for
+  // (docs/UI_IMPLEMENTATION_PLAN.md §S.3 S-3). Either way the figure is one
+  // the server already defines, scoped to the same branch, so the rail and
+  // the screen cannot disagree. Nothing is requested without its
+  // permission, and a figure this caller cannot see is absent, not zero.
+  const badges = useNavBadges(
+    useMemo(
+      () => ({
+        dashboard: can("dashboard:read"),
+        results: can("result:read"),
+        reports: can("report:read"),
+      }),
+      [can],
+    ),
+    branchId,
+  );
 
   // ⌘K / Ctrl+K opens the palette anywhere (docs/DESIGN.md §16). Guarded so
   // it never fires while someone is typing into a field: a technician

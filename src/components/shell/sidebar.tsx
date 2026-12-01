@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ChevronDown, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 
 import { appConfig } from "@/config/app";
-import { isActive, NAV_GROUPS } from "./nav-items";
+import { isActive, isVisible, NAV_GROUPS } from "./nav-items";
 import type { NavItem } from "./nav-items";
 
 /**
@@ -124,7 +124,7 @@ export function Sidebar({
 
   const groups = NAV_GROUPS.map((group) => ({
     ...group,
-    items: group.items.filter((item) => can(item.permission)),
+    items: group.items.filter((item) => isVisible(item, can)),
   })).filter((group) => group.items.length > 0);
 
   return (

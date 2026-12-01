@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   ListChecks,
   Package,
+  PackageCheck,
   PackageOpen,
   Pill,
   Receipt,
@@ -38,7 +39,24 @@ import {
 export interface NavItem {
   href: string;
   label: string;
+  /** Required. A caller without this code never sees the entry. */
   permission: string;
+  /**
+   * An additional "and one of these" condition, for the one entry whose
+   * audience `permission` alone cannot describe.
+   *
+   * `result:read` is held by everyone who may *look* at a result, which
+   * includes a referring doctor — and a doctor has no reason to be given
+   * the laboratory's internal queue. So `Laboratory` asks for `result:read`
+   * **and** one of "you do result work" (`result:enter`, `result:verify`)
+   * or "you oversee the branch" (`dashboard:read`).
+   *
+   * This is visibility, never authority: the route still checks its own
+   * permission, and `useAuth().can(...)` authorises nothing
+   * (docs/UI_UX.md §9.1). Omitted on every other entry, because a single
+   * code describes their audience exactly.
+   */
+  anyOf?: readonly string[];
   icon: LucideIcon;
   /**
    * Which dashboard figure, if any, belongs beside this entry.
@@ -63,14 +81,39 @@ export const OPERATIONS: readonly NavItem[] = [
   { href: "/patients", label: "Patients", permission: "patient:read", icon: Users },
   { href: "/visits", label: "Visits", permission: "visit:read", icon: CalendarCheck },
   { href: "/orders", label: "Orders", permission: "order:read", icon: ClipboardList },
-  { href: "/samples", label: "Samples", permission: "sample:read", icon: TestTubes },
-  // The department worklist (docs/PHASES.md Phase 11.5). `result:read`
-  // rather than `result:enter`, because a verifier opens the same screen
-  // for a different reason (docs/DESIGN.md §64).
+  // "Collection" rather than "Samples": the entry names the work, not the
+  // table. A collector and a technologist both looked at "Samples" and had
+  // to open it to find out whose list it was
+  // (docs/UI_IMPLEMENTATION_PLAN.md §S.4).
+  { href: "/samples", label: "Collection", permission: "sample:read", icon: TestTubes },
+  // Specimen reception (Phase UI-17). Its own entry rather than a filter on
+  // Collection: receiving has a permission of its own that a collector does
+  // not hold, and the screen is a scan-accept-scan loop that keeps focus in
+  // one box — neither of which a shared screen can do (§S.6.3).
+  //
+  // `anyOf: ["sample:read"]` is "and also", not "or": the screen reads the
+  // specimen and its queue as well as receiving them, so a caller holding
+  // only `sample:receive` would meet a refusal rather than a desk. One
+  // condition, expressed with the mechanism UI-18 already built.
+  {
+    href: "/reception",
+    label: "Specimen reception",
+    permission: "sample:receive",
+    anyOf: ["sample:read"],
+    icon: PackageCheck,
+  },
+  // The department worklist (docs/PHASES.md Phase 11.5), labelled
+  // "Laboratory" because "Worklist" named neither the place nor the work
+  // and every role read it differently (§S.4).
+  //
+  // `result:read` rather than `result:enter`, because a verifier opens the
+  // same screen for a different reason (docs/DESIGN.md §64) — and `anyOf`
+  // on top, because `result:read` alone also describes a referring doctor.
   {
     href: "/worklist",
-    label: "Worklist",
+    label: "Laboratory",
     permission: "result:read",
+    anyOf: ["result:enter", "result:verify", "dashboard:read"],
     icon: ListChecks,
     badge: "worklist",
   },
@@ -87,7 +130,13 @@ export const OPERATIONS: readonly NavItem[] = [
   // Deliveries (docs/PHASES.md Phase 12.3). Its own entry rather than a tab
   // on reports: "what has failed to reach a patient today" is a question
   // somebody asks without a report already in mind.
-  { href: "/deliveries", label: "Deliveries", permission: "report:read", icon: Send },
+  //
+  // `report:deliver`, not `report:read`. Sending a released report is its
+  // own grant (Phase 12.3), and "which patients has a report failed to
+  // reach" is a question for whoever will do something about it. Gated on
+  // `report:read` this entry also appeared for a referring doctor (§S.3
+  // S-6).
+  { href: "/deliveries", label: "Deliveries", permission: "report:deliver", icon: Send },
   { href: "/billing", label: "Billing", permission: "billing:read", icon: Receipt },
 ];
 
@@ -172,9 +221,30 @@ export interface NavGroup {
 
 export const NAV_GROUPS: readonly NavGroup[] = [
   { id: "operations", label: "Operations", items: OPERATIONS, collapsible: false },
-  { id: "master-data", label: "Master data", items: MASTER_DATA, collapsible: true },
+  // "Laboratory settings", not "Master data": the people who open this group
+  // are laboratory managers, and "master data" is a word from the schema
+  // (§S.4.1). The group **id** is deliberately unchanged — it is the
+  // `localStorage` key for the collapsed-group preference, and renaming it
+  // would silently expand every rail that had been collapsed.
+  { id: "master-data", label: "Laboratory settings", items: MASTER_DATA, collapsible: true },
   { id: "administration", label: "Administration", items: ADMINISTRATION, collapsible: true },
 ];
+
+/**
+ * Whether this caller sees this entry.
+ *
+ * The one place the rule lives, so the rail and the mobile drawer cannot
+ * disagree about who sees what — which is the same reason they already read
+ * one list of entries.
+ *
+ * `can(...)` is for rendering. It hides what the server would refuse
+ * anyway and authorises nothing (docs/UI_UX.md §9.1).
+ */
+export function isVisible(item: NavItem, can: (permission: string) => boolean): boolean {
+  if (!can(item.permission)) return false;
+  if (item.anyOf === undefined) return true;
+  return item.anyOf.some((code) => can(code));
+}
 
 /**
  * Whether a nav entry is the one the current route belongs to.

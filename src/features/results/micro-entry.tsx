@@ -78,12 +78,21 @@ export function MicroEntry({
   sheet,
   amending,
   onSaved,
+  onSubmitted,
   onCancelAmend,
 }: {
   sheet: MicroSheet;
   /** Correcting a verified culture rather than reporting a new one. */
   amending: boolean;
   onSaved: (sheet: MicroSheet) => void;
+  /**
+   * A submission landed — the page offers the next job in the worklist.
+   *
+   * Fired from the server's answer, on the submit path only. Neither a
+   * saved draft nor an amendment finishes a job in the queue, so neither
+   * offers a next.
+   */
+  onSubmitted?: () => void;
   onCancelAmend: () => void;
 }) {
   const { can } = useAuth();
@@ -146,6 +155,7 @@ export function MicroEntry({
 
       onSaved(saved);
       setIsolates(seedIsolates(saved));
+      if (action === "submit") onSubmitted?.();
       if (action === "amend") {
         setReason("");
         onCancelAmend();

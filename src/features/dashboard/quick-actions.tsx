@@ -52,7 +52,8 @@ const ACTIONS: readonly QuickAction[] = [
   },
   {
     href: "/worklist",
-    label: "Open the worklist",
+    // As the rail names it (UI-18).
+    label: "Open the laboratory worklist",
     description: "Everything the laboratory still owes, oldest and most urgent first.",
     permission: "result:read",
     icon: ListChecks,

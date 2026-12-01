@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { ClipboardCheck } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -21,12 +21,12 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { StatusBadge } from "@/components/status-badge";
 import { PRIORITY_LABEL } from "@/features/orders/types";
 import { BreachMarker } from "@/features/results/breach-marker";
+import { sheetHrefWithContext } from "@/features/results/next-in-worklist";
 import {
   RESULT_TYPE_LABEL,
   STAGE_LABEL,
   STAGE_TONE,
   WORKLIST_STAGES,
-  resultHref,
 } from "@/features/results/types";
 import type { WorklistRow, WorklistStage } from "@/features/results/types";
 
@@ -90,7 +90,8 @@ function rail(row: WorklistRow): string {
  *
  * ## Every discipline, each to its own screen
  *
- * A row links through `resultHref`, which routes on `tests.result_type` —
+ * A row links through `sheetHrefWithContext`, which routes on
+ * `tests.result_type` —
  * a parameter grid, a susceptibility grid or four sections of prose. The
  * worklist itself does not care which: it lists work the laboratory owes,
  * and a list that omitted a discipline would under-report the queue.
@@ -122,10 +123,30 @@ export default function WorklistPage() {
     breached: breached === "" ? undefined : breached,
   });
 
-  /** Where a row goes — one of three screens, chosen by the test's own discipline. */
+  /**
+   * Where a row goes — one of three screens, chosen by the test's own
+   * discipline, with this list's filters carried along.
+   *
+   * The filters travel so the sheet can offer **the next job in the queue
+   * being worked**, rather than the head of an unfiltered worklist
+   * (docs/UI_UX.md §4.4, docs/UI_IMPLEMENTATION_PLAN.md §S.3 S-8). They are
+   * only ever read back as filters on the same endpoint this list calls;
+   * the branch is not among them, because that is shell context.
+   */
+  const context = useMemo(
+    () => ({
+      stage: stage === "" ? undefined : stage,
+      departmentId: departmentId === "" ? undefined : departmentId,
+      breached: breached === "" ? undefined : breached,
+      search: list.search === "" ? undefined : list.search,
+    }),
+    [stage, departmentId, breached, list.search],
+  );
+
   const hrefFor = useCallback(
-    (row: WorklistRow) => (row.test ? resultHref(row.orderItemId, row.test.resultType) : ""),
-    [],
+    (row: WorklistRow) =>
+      row.test ? sheetHrefWithContext(row.orderItemId, row.test.resultType, context) : "",
+    [context],
   );
 
   const open = useCallback(
@@ -174,7 +195,7 @@ export default function WorklistPage() {
             // The row's real link, which is what a keyboard tabs to and
             // what the row-wide click duplicates for the mouse.
             <Link
-              href={resultHref(row.orderItemId, row.test.resultType)}
+              href={sheetHrefWithContext(row.orderItemId, row.test.resultType, context)}
               className="font-medium text-primary hover:underline"
             >
               {row.test.name}
@@ -256,7 +277,9 @@ export default function WorklistPage() {
   return (
     <div className="flex flex-col gap-xl">
       <PageHeader
-        title="Worklist"
+        // The rail says "Laboratory"; the page says what the laboratory is
+        // looking at (UI-18).
+        title="Laboratory worklist"
         description="Specimens the laboratory holds, with reporting still outstanding."
       />
 

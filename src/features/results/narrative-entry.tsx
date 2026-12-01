@@ -55,12 +55,21 @@ export function NarrativeEntry({
   sheet,
   amending,
   onSaved,
+  onSubmitted,
   onCancelAmend,
 }: {
   sheet: NarrativeSheet;
   /** Correcting a verified report rather than writing a new one. */
   amending: boolean;
   onSaved: (sheet: NarrativeSheet) => void;
+  /**
+   * A submission landed — the page offers the next job in the worklist.
+   *
+   * Fired from the server's answer, on the submit path only. Neither a
+   * saved draft nor an amendment finishes a job in the queue, so neither
+   * offers a next.
+   */
+  onSubmitted?: () => void;
   onCancelAmend: () => void;
 }) {
   const { can } = useAuth();
@@ -106,6 +115,7 @@ export function NarrativeEntry({
 
       onSaved(saved);
       setSections(seedSections(saved));
+      if (action === "submit") onSubmitted?.();
       if (action === "amend") {
         setReason("");
         onCancelAmend();

@@ -89,11 +89,19 @@ const ROW_RAIL: Record<RowState, string> = {
 export function ResultEntry({
   sheet,
   onSaved,
+  onSubmitted,
   onAcknowledge,
   onAmend,
 }: {
   sheet: EntrySheet;
   onSaved: (sheet: EntrySheet) => void;
+  /**
+   * A submission landed — the page offers the next job in the worklist.
+   *
+   * Fired from the server's answer, on the submit path only. Saving a draft
+   * does not finish anything, so it does not offer a next.
+   */
+  onSubmitted?: () => void;
   onAcknowledge: (row: SheetRow) => void;
   onAmend: () => void;
 }) {
@@ -153,6 +161,7 @@ export function ResultEntry({
         action === "save" ? "Draft saved" : "Submitted for verification",
         sheet.orderItem.test?.name,
       );
+      if (action === "submit") onSubmitted?.();
     } catch (caught) {
       setError(
         caught instanceof ApiError

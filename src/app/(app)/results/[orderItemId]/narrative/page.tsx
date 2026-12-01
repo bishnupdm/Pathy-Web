@@ -12,6 +12,7 @@ import { Surface } from "@/components/ui/surface";
 import { Timeline } from "@/components/ui/timeline";
 import { StatusBadge } from "@/components/status-badge";
 import { NarrativeEntry } from "@/features/results/narrative-entry";
+import { NextInWorklist } from "@/features/results/next-in-worklist";
 import { SheetHeaderPanel } from "@/features/results/sheet-header";
 import { VerificationPanel } from "@/features/results/verification-panel";
 import { RESULT_LABEL, RESULT_TONE, VERSION_TONE } from "@/features/results/types";
@@ -39,6 +40,14 @@ export default function NarrativeResultPage({
   const [loading, setLoading] = useState(true);
   const [amending, setAmending] = useState(false);
   const [refreshToken, setRefreshToken] = useState(0);
+  /**
+   * How many times a submission has landed on this sheet.
+   *
+   * Counted rather than flagged, so submitting again after an amendment
+   * re-asks the worklist what is next instead of showing the first round's
+   * answer (docs/UI_UX.md §4.4).
+   */
+  const [submissions, setSubmissions] = useState(0);
 
   const reload = useCallback(() => setRefreshToken((token) => token + 1), []);
 
@@ -94,8 +103,13 @@ export default function NarrativeResultPage({
           setSheet(saved);
           reload();
         }}
+        onSubmitted={() => setSubmissions((count) => count + 1)}
         onCancelAmend={() => setAmending(false)}
       />
+
+      {/* Only after a submission, and only for a sheet opened from the
+          worklist — docs/UI_UX.md §4.4. */}
+      <NextInWorklist orderItemId={sheet.orderItem.id} submissions={submissions} />
 
       {correctable && !amending && can("result:enter") && can("result:submit") ? (
         <Surface

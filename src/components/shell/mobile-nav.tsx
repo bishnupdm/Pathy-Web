@@ -7,7 +7,7 @@ import { X } from "lucide-react";
 import { appConfig } from "@/config/app";
 import { IconButton } from "@/components/ui/icon-button";
 import { useDialog } from "@/components/ui/use-dialog";
-import { isActive, NAV_GROUPS } from "./nav-items";
+import { isActive, isVisible, NAV_GROUPS } from "./nav-items";
 import { ConnectionIndicator } from "./connection-indicator";
 
 /**
@@ -46,7 +46,7 @@ export function MobileNav({
 
   const groups = NAV_GROUPS.map((group) => ({
     ...group,
-    items: group.items.filter((item) => can(item.permission)),
+    items: group.items.filter((item) => isVisible(item, can)),
   })).filter((group) => group.items.length > 0);
 
   return (

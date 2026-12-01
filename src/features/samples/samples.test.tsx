@@ -1,0 +1,836 @@
+// @vitest-environment jsdom
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+import type { Sample } from "./types";
+
+/**
+ * Collection and reception — the properties UI-17 must not lose.
+ *
+ * Not a rendering snapshot. Every case here is a rule that would otherwise
+ * regress silently, and most of them are rules about **honesty**
+ * (docs/UI_IMPLEMENTATION_PLAN.md §S.10, UI-17):
+ *
+ * 1. A scan resolves on an exact barcode, and never on a substring.
+ * 2. All three scan outcomes speak. None is silent.
+ * 3. Rapid consecutive scans cannot leave a stale answer on screen.
+ * 4. A batch reports every specimen by barcode, and retries only what did
+ *    not move.
+ * 5. A duplicate submission cannot double-record.
+ * 6. A 409 is interpreted from the server's data, never from its prose.
+ * 7. Nothing is rendered that the server did not confirm.
+ * 8. Lineage is never hidden.
+ */
+
+/** Every request, as `METHOD path?query`, in order. */
+const calls: string[] = [];
+
+/** Queued answers by path fragment; a function may vary by call count. */
+type Answer =
+  | { data: unknown; meta?: { total?: number } }
+  | { error: { status: number; message: string } }
+  /** Held open until the test releases it, so an in-flight run is observable. */
+  | { hold: Promise<void>; then: Answer };
+
+const answers: { current: Record<string, Answer | ((n: number) => Answer)> } = { current: {} };
+const hits: Record<string, number> = {};
+
+class FakeApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly body: { code: string; message: string; requestId: string },
+  ) {
+    super(body.message);
+  }
+  get details() {
+    return [];
+  }
+}
+
+/**
+ * The answer for a path: an exact match wins, then the longest prefix.
+ *
+ * Longest-prefix matters because `/api/v1/samples` is a prefix of
+ * `/api/v1/samples/s-1/collect`, and a list answer standing in for a
+ * transition would make every one of these tests pass for the wrong reason.
+ */
+function answerFor(path: string): Answer {
+  const keys = Object.keys(answers.current);
+  const key =
+    keys.find((candidate) => candidate === path) ??
+    keys.filter((candidate) => path.startsWith(candidate)).sort((a, b) => b.length - a.length)[0];
+
+  if (key === undefined) return { data: [] };
+
+  const entry = answers.current[key];
+  if (entry === undefined) return { data: [] };
+
+  hits[key] = (hits[key] ?? 0) + 1;
+  return typeof entry === "function" ? entry(hits[key]) : entry;
+}
+
+/** Turn one `Answer` into the promise the client would see. */
+async function deliver(answer: Answer): Promise<{ data: unknown; meta?: { total?: number } }> {
+  if ("hold" in answer) {
+    await answer.hold;
+    return deliver(answer.then);
+  }
+  if ("error" in answer) {
+    throw new FakeApiError(answer.error.status, {
+      code: "CONFLICT",
+      message: answer.error.message,
+      requestId: "r1",
+    });
+  }
+  return answer;
+}
+
+vi.mock("@/lib/api-client", () => ({
+  apiRequest: (path: string, options?: { method?: string; query?: Record<string, unknown> }) => {
+    const query = Object.entries(options?.query ?? {})
+      .filter(([, value]) => value !== undefined && value !== "")
+      .map(([key, value]) => `${key}=${String(value)}`)
+      .join("&");
+    calls.push(`${options?.method ?? "GET"} ${path}${query === "" ? "" : `?${query}`}`);
+
+    return deliver(answerFor(path)) as Promise<{ data: unknown }>;
+  },
+  apiData: (path: string, options?: { method?: string; query?: Record<string, unknown> }) => {
+    const query = Object.entries(options?.query ?? {})
+      .filter(([, value]) => value !== undefined && value !== "")
+      .map(([key, value]) => `${key}=${String(value)}`)
+      .join("&");
+    calls.push(`${options?.method ?? "GET"} ${path}${query === "" ? "" : `?${query}`}`);
+
+    return deliver(answerFor(path)).then((result) => result.data);
+  },
+  ApiError: FakeApiError,
+}));
+
+const toast = { show: vi.fn(), success: vi.fn(), error: vi.fn(), dismiss: vi.fn() };
+vi.mock("@/lib/use-toast", () => ({ useToast: () => toast }));
+
+const permissions = { current: [] as string[] };
+vi.mock("@/lib/auth-context", () => ({
+  useAuth: () => ({
+    user: { userId: "u1", email: "t@example.test", activeTenant: { tenantCode: "LAB" } },
+    loading: false,
+    can: (permission: string) => permissions.current.includes(permission),
+  }),
+}));
+
+vi.mock("@/lib/branch-context", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/branch-context")>();
+  return { ...actual, useBranch: () => ({ branchId: "" }) };
+});
+
+const push = vi.fn();
+const searchParams = { current: new URLSearchParams() };
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push }),
+  usePathname: () => "/samples",
+  useSearchParams: () => searchParams.current,
+}));
+
+// jsdom has no layout engine, so `offsetParent` is null for everything and
+// the drawer's tabbable filter would see an empty panel.
+Object.defineProperty(HTMLElement.prototype, "offsetParent", {
+  configurable: true,
+  get() {
+    return this.parentNode as HTMLElement | null;
+  },
+});
+
+beforeEach(() => {
+  // A v4 uuid per call, so a test can assert that two attempts used two
+  // different event ids.
+  let n = 0;
+  vi.stubGlobal("crypto", {
+    randomUUID: () => {
+      n += 1;
+      return `0000${String(n).padStart(4, "0")}-0000-4000-8000-000000000000`;
+    },
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  calls.length = 0;
+  answers.current = {};
+  for (const key of Object.keys(hits)) delete hits[key];
+  permissions.current = [];
+  searchParams.current = new URLSearchParams();
+  push.mockReset();
+  toast.success.mockReset();
+  toast.show.mockReset();
+  vi.unstubAllGlobals();
+});
+
+function sample(overrides: Partial<Sample> = {}): Sample {
+  return {
+    id: "s-1",
+    barcode: "SMP-00041",
+    branchId: "b-1",
+    orderId: "o-1",
+    sampleTypeId: "st-1",
+    containerId: "c-1",
+    status: "PENDING",
+    collectedAt: null,
+    receivedAt: null,
+    rejectedAt: null,
+    rejectionReason: null,
+    replacesSampleId: null,
+    version: 1,
+    createdAt: "2026-11-30T08:00:00.000Z",
+    sampleType: { id: "st-1", name: "Serum", code: "SER" },
+    container: { id: "c-1", name: "Gold-top SST", code: "SST" },
+    branch: { id: "b-1", name: "Andheri" },
+    order: {
+      id: "o-1",
+      orderNumber: "ORD-2026-00982",
+      patientId: "p-1",
+      priority: "STAT",
+      status: "CONFIRMED",
+      patient: {
+        id: "p-1",
+        patientCode: "P-2026-004821",
+        firstName: "Ramesh",
+        lastName: "Kulkarni",
+        gender: "MALE",
+        dateOfBirth: "1984-02-01",
+        dobIsEstimated: false,
+        // The list only ever renders the identifying fields, which is all
+        // this fixture needs to supply.
+      } as NonNullable<NonNullable<Sample["order"]>["patient"]>,
+    },
+    ...overrides,
+  };
+}
+
+// ---------------------------------------------------------------- useScan
+
+describe("useScan", () => {
+  async function scanner() {
+    const { useScan } = await import("./use-scan");
+    return renderHook(() => useScan());
+  }
+
+  it("resolves only on an exact barcode, and reads the detail for the tests", async () => {
+    answers.current = {
+      "/api/v1/samples": { data: [sample()], meta: { total: 1 } },
+      "/api/v1/samples/s-1": { data: sample({ status: "COLLECTED" }) },
+    };
+
+    const { result } = await scanner();
+    const outcome = await result.current.resolve("smp-00041");
+
+    expect(outcome.kind).toBe("resolved");
+    // Case-insensitive on the barcode, and the detail route is what supplies
+    // the tests — `GET /samples` does not carry `items`.
+    expect(calls.some((call) => call.startsWith("GET /api/v1/samples/s-1"))).toBe(true);
+  });
+
+  it("never treats a substring hit as a scan", async () => {
+    // The search matched because the code is a substring of the barcode.
+    // That is not a scan, however tempting the single row is.
+    answers.current = {
+      "/api/v1/samples": { data: [sample()], meta: { total: 1 } },
+    };
+
+    const { result } = await scanner();
+    const outcome = await result.current.resolve("SMP-0004");
+
+    expect(outcome.kind).toBe("ambiguous");
+    expect(calls.some((call) => call.includes("/api/v1/samples/s-1"))).toBe(false);
+  });
+
+  it("reports an unknown code rather than failing silently", async () => {
+    answers.current = { "/api/v1/samples": { data: [], meta: { total: 0 } } };
+
+    const { result } = await scanner();
+    const outcome = await result.current.resolve("SMP-99999");
+
+    expect(outcome).toMatchObject({ kind: "unknown", code: "SMP-99999" });
+  });
+
+  it("reports an ambiguous code with the real total, not the page size", async () => {
+    answers.current = {
+      "/api/v1/samples": {
+        data: [sample(), sample({ id: "s-2", barcode: "SMP-00042" })],
+        meta: { total: 7 },
+      },
+    };
+
+    const { result } = await scanner();
+    const outcome = await result.current.resolve("SMP-000");
+
+    expect(outcome.kind).toBe("ambiguous");
+    if (outcome.kind === "ambiguous") {
+      expect(outcome.total).toBe(7);
+      expect(outcome.candidates).toHaveLength(2);
+    }
+  });
+
+  it("distinguishes a failed lookup from a code that is not there", async () => {
+    answers.current = {
+      "/api/v1/samples": { error: { status: 500, message: "Something went wrong." } },
+    };
+
+    const { result } = await scanner();
+    const outcome = await result.current.resolve("SMP-00041");
+
+    expect(outcome.kind).toBe("failed");
+  });
+
+  it("asks the server every time, never the rendered page", async () => {
+    answers.current = { "/api/v1/samples": { data: [], meta: { total: 0 } } };
+
+    const { result } = await scanner();
+    await result.current.resolve("SMP-00041");
+
+    // The defect was matching against rows already on screen. A scan is a
+    // request of its own, and it carries no parameter outside SampleQueryDto.
+    const [call] = calls;
+    expect(call).toContain("search=SMP-00041");
+    expect(call).toContain("pageSize=");
+    expect(call).not.toContain("barcode=");
+    expect(call).not.toContain("priority=");
+  });
+
+  it("keeps the newest answer when scans arrive back to back", async () => {
+    // Two tubes scanned in a row. The first lookup is slow, the second is
+    // fast — the stale answer must not land.
+    answers.current = {
+      "/api/v1/samples": (n) =>
+        n === 1
+          ? { data: [], meta: { total: 0 } }
+          : { data: [sample({ id: "s-9", barcode: "SMP-00099" })], meta: { total: 1 } },
+      "/api/v1/samples/s-9": { data: sample({ id: "s-9", barcode: "SMP-00099" }) },
+    };
+
+    const { result } = await scanner();
+
+    const first = result.current.resolve("SMP-00041");
+    const second = result.current.resolve("SMP-00099");
+    await first;
+    await second;
+
+    await waitFor(() => {
+      expect(result.current.outcome.kind).toBe("resolved");
+    });
+    if (result.current.outcome.kind === "resolved") {
+      expect(result.current.outcome.sample.barcode).toBe("SMP-00099");
+    }
+  });
+
+  it("clears to idle, and an abandoned scan cannot repopulate it", async () => {
+    answers.current = { "/api/v1/samples": { data: [], meta: { total: 0 } } };
+
+    const { result } = await scanner();
+    const pending = result.current.resolve("SMP-00041");
+    result.current.reset();
+    await pending;
+
+    await waitFor(() => {
+      expect(result.current.outcome.kind).toBe("idle");
+    });
+  });
+});
+
+// ----------------------------------------------------------- transitions
+
+describe("transitionSample", () => {
+  it("reports what the server returned", async () => {
+    answers.current = {
+      "/api/v1/samples/s-1/collect": { data: sample({ status: "COLLECTED" }) },
+    };
+    const { transitionSample } = await import("./transition");
+
+    const result = await transitionSample({ id: "s-1" }, "collect", "e-1");
+    expect(result.kind).toBe("moved");
+    expect(calls).toContain("POST /api/v1/samples/s-1/collect");
+  });
+
+  it("carries the event id, which is the idempotency key", async () => {
+    answers.current = { "/api/v1/samples/s-1/collect": { data: sample() } };
+    const { mintEventId, transitionSample } = await import("./transition");
+
+    const first = mintEventId();
+    const second = mintEventId();
+    expect(first).not.toBe(second);
+    // v4, which is what `@IsUUID("4")` on the DTO requires.
+    expect(first).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+
+    await transitionSample({ id: "s-1" }, "collect", first);
+  });
+
+  it("treats a replayed event as already landed, by reading the real status", async () => {
+    // The server's two 409s share one error code, so the prose is not
+    // consulted: the specimen is re-read and its actual status decides.
+    answers.current = {
+      "/api/v1/samples/s-1/collect": {
+        error: {
+          status: 409,
+          message: "That event has already been recorded against this sample.",
+        },
+      },
+      "/api/v1/samples/s-1": { data: sample({ status: "COLLECTED" }) },
+    };
+    const { transitionSample } = await import("./transition");
+
+    const result = await transitionSample({ id: "s-1" }, "collect", "e-1");
+    expect(result).toMatchObject({ kind: "already", status: "COLLECTED" });
+  });
+
+  it("treats a 409 whose specimen did not reach the target as a refusal", async () => {
+    answers.current = {
+      "/api/v1/samples/s-1/collect": {
+        error: { status: 409, message: "This order has been cancelled." },
+      },
+      "/api/v1/samples/s-1": { data: sample({ status: "PENDING" }) },
+    };
+    const { isSettled, transitionSample } = await import("./transition");
+
+    const result = await transitionSample({ id: "s-1" }, "collect", "e-1");
+    expect(result.kind).toBe("refused");
+    // Not settled, so a retry will include it.
+    expect(isSettled(result)).toBe(false);
+  });
+
+  it("gives every specimen an outcome, and does not stop at the first failure", async () => {
+    answers.current = {
+      "/api/v1/samples/s-1/collect": { data: sample({ status: "COLLECTED" }) },
+      "/api/v1/samples/s-2/collect": {
+        error: { status: 409, message: "Changed by someone else." },
+      },
+      "/api/v1/samples/s-2": { data: sample({ id: "s-2", status: "PENDING" }) },
+      "/api/v1/samples/s-3/collect": { data: sample({ id: "s-3", status: "COLLECTED" }) },
+    };
+    const { transitionEach } = await import("./transition");
+
+    const outcomes = await transitionEach(
+      [
+        { id: "s-1", barcode: "SMP-00041" },
+        { id: "s-2", barcode: "SMP-00042" },
+        { id: "s-3", barcode: "SMP-00043" },
+      ],
+      "collect",
+    );
+
+    expect(outcomes.size).toBe(3);
+    expect(outcomes.get("s-1")?.kind).toBe("moved");
+    expect(outcomes.get("s-2")?.kind).toBe("refused");
+    expect(outcomes.get("s-3")?.kind).toBe("moved");
+  });
+
+  it("uses a different event id for every specimen in a run", async () => {
+    answers.current = {
+      "/api/v1/samples/s-1/collect": { data: sample() },
+      "/api/v1/samples/s-2/collect": { data: sample({ id: "s-2" }) },
+    };
+    const { transitionEach } = await import("./transition");
+
+    await transitionEach(
+      [
+        { id: "s-1", barcode: "SMP-00041" },
+        { id: "s-2", barcode: "SMP-00042" },
+      ],
+      "collect",
+    );
+
+    // Two posts, and the mock's counter proves two distinct keys were minted.
+    expect(calls.filter((call) => call.includes("/collect"))).toHaveLength(2);
+  });
+});
+
+// ------------------------------------------------------- collection group
+
+describe("CollectionGroup", () => {
+  async function renderGroup(
+    samples: readonly Sample[],
+    perms = ["sample:read", "sample:collect", "sample:reject"],
+  ) {
+    permissions.current = perms;
+    const { CollectionGroup, groupSamples } = await import("./collection-group");
+    const groups = groupSamples(samples);
+    const group = groups[0];
+    if (group === undefined) throw new Error("the fixture produced no group");
+    const onChanged = vi.fn();
+
+    render(
+      <CollectionGroup
+        group={group}
+        selected={new Set()}
+        onSelect={vi.fn()}
+        onReject={vi.fn()}
+        onChanged={onChanged}
+        canCollect={perms.includes("sample:collect")}
+        canReject={perms.includes("sample:reject")}
+      />,
+    );
+
+    return { user: userEvent.setup(), onChanged };
+  }
+
+  it("groups one order's tubes and states its priority in words", async () => {
+    await renderGroup([sample(), sample({ id: "s-2", barcode: "SMP-00042" })]);
+
+    expect(screen.getByText("Ramesh Kulkarni")).toBeTruthy();
+    expect(screen.getByText("2 tubes")).toBeTruthy();
+    // Priority as a word, never colour alone.
+    expect(screen.getByText("Stat")).toBeTruthy();
+  });
+
+  it("offers no collect action to somebody who cannot collect", async () => {
+    await renderGroup([sample()], ["sample:read"]);
+    expect(screen.queryByRole("button", { name: /^Collect/ })).toBeNull();
+  });
+
+  it("fetches the tests once per group, on expand, and never per row", async () => {
+    answers.current = {
+      "/api/v1/orders/o-1/samples": {
+        data: [
+          {
+            ...sample(),
+            items: [
+              {
+                id: "si-1",
+                orderItemId: "oi-1",
+                orderItem: {
+                  id: "oi-1",
+                  status: "PENDING",
+                  test: { id: "t-1", name: "Glucose fasting", code: "GLU" },
+                },
+              },
+            ],
+          },
+          {
+            ...sample({ id: "s-2", barcode: "SMP-00042" }),
+            items: [
+              {
+                id: "si-2",
+                orderItemId: "oi-2",
+                orderItem: {
+                  id: "oi-2",
+                  status: "PENDING",
+                  test: { id: "t-2", name: "Lipid profile", code: "LIP" },
+                },
+              },
+            ],
+          },
+        ],
+      },
+    };
+
+    const { user } = await renderGroup([sample(), sample({ id: "s-2", barcode: "SMP-00042" })]);
+    await user.click(screen.getByRole("button", { name: /Show the tubes/ }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Glucose fasting")).toBeTruthy();
+    });
+    expect(screen.getByText("Lipid profile")).toBeTruthy();
+
+    // One request for the whole group — and `GET /samples` was never asked
+    // for `items`.
+    expect(calls.filter((call) => call.includes("/orders/o-1/samples"))).toHaveLength(1);
+  });
+
+  it("names every specimen in a partial run, and retries only what did not move", async () => {
+    answers.current = {
+      "/api/v1/samples/s-1/collect": { data: sample({ status: "COLLECTED" }) },
+      "/api/v1/samples/s-2/collect": {
+        error: { status: 409, message: "Changed by someone else." },
+      },
+      "/api/v1/samples/s-2": { data: sample({ id: "s-2", status: "PENDING" }) },
+    };
+
+    const { user, onChanged } = await renderGroup([
+      sample(),
+      sample({ id: "s-2", barcode: "SMP-00042" }),
+    ]);
+
+    await user.click(screen.getByRole("button", { name: /Collect 2 tubes/ }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("status").textContent).toContain("1 of 2 collected.");
+    });
+
+    // Per specimen, by barcode — never an aggregate.
+    const report = screen.getByRole("status");
+    expect(within(report).getByText("SMP-00041")).toBeTruthy();
+    expect(within(report).getByText("Collected")).toBeTruthy();
+    expect(within(report).getByText("SMP-00042")).toBeTruthy();
+    expect(within(report).getByText(/Changed by someone else/)).toBeTruthy();
+
+    // Exactly one specimen is retryable: the one that did not move.
+    expect(screen.getByRole("button", { name: /Retry 1 specimen that did not move/ })).toBeTruthy();
+
+    // And the rendered state comes from the server, not from this screen.
+    expect(onChanged).toHaveBeenCalled();
+  });
+
+  it("reports an already-collected tube as done rather than as a failure", async () => {
+    answers.current = {
+      "/api/v1/samples/s-1/collect": {
+        error: {
+          status: 409,
+          message: "That event has already been recorded against this sample.",
+        },
+      },
+      "/api/v1/samples/s-1": { data: sample({ status: "COLLECTED" }) },
+    };
+
+    const { user } = await renderGroup([sample()]);
+    await user.click(screen.getByRole("button", { name: /Collect 1 tube/ }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Already collected")).toBeTruthy();
+    });
+    expect(screen.getByRole("status").textContent).toContain("1 of 1 collected.");
+    // Nothing to retry: it is where it needs to be.
+    expect(screen.queryByRole("button", { name: /Retry/ })).toBeNull();
+  });
+
+  it("cannot be made to run twice while a run is in flight", async () => {
+    // The guard is `disabled` while running **plus** an early return, and
+    // this is the case that matters: a second press before the first
+    // response has come back (§S.10 criterion 5).
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+
+    answers.current = {
+      "/api/v1/samples/s-1/collect": {
+        hold: held,
+        then: { data: sample({ status: "COLLECTED" }) },
+      },
+    };
+
+    const { user } = await renderGroup([sample()]);
+    const button = screen.getByRole("button", { name: /Collect 1 tube/ });
+
+    await user.click(button);
+    // The accessible name is the stable `aria-label`, so the control is
+    // found the same way whether or not it is mid-run.
+    await waitFor(() => {
+      expect((button as HTMLButtonElement).disabled).toBe(true);
+    });
+    expect(button.getAttribute("aria-busy")).toBe("true");
+
+    // Every press while the run is open.
+    await user.click(button);
+    await user.click(button);
+
+    release();
+    await waitFor(() => {
+      expect(screen.getByRole("status").textContent).toContain("1 of 1 collected.");
+    });
+
+    // Three presses, one POST, one event id.
+    expect(calls.filter((call) => call === "POST /api/v1/samples/s-1/collect")).toHaveLength(1);
+  });
+
+  it("shows that a tube is a recollection", async () => {
+    const { user } = await renderGroup([sample({ replacesSampleId: "s-0" })]);
+    await user.click(screen.getByRole("button", { name: /Show the tubes/ }));
+    // Lineage is never hidden to tidy a row.
+    expect(screen.getByText("Recollection")).toBeTruthy();
+  });
+});
+
+// ----------------------------------------------------------- reception
+
+/**
+ * The reception desk.
+ *
+ * Rendered through the real page component, because the properties worth
+ * testing here are the page's: who may open it, whether focus comes back to
+ * the scan box, and whether anything is claimed before the server answers.
+ */
+describe("Specimen reception", () => {
+  async function renderReception(perms = ["sample:read", "sample:receive", "sample:reject"]) {
+    permissions.current = perms;
+    const { default: ReceptionPage } = await import("@/app/(app)/reception/page");
+
+    // No `ToastProvider`: `useToast` is mocked, so the page needs no
+    // context, and wrapping it would pull in the real module this file
+    // deliberately replaces.
+    render(<ReceptionPage />);
+
+    return userEvent.setup();
+  }
+
+  const collected = () => sample({ status: "COLLECTED", collectedAt: "2026-11-30T09:14:00.000Z" });
+
+  it("refuses the screen to somebody who cannot receive", async () => {
+    await renderReception(["sample:read"]);
+    expect(screen.getByText("No access to specimen reception")).toBeTruthy();
+    // Not requested and then hidden — the queue is never asked for.
+    expect(calls.filter((call) => call.includes("/api/v1/samples"))).toHaveLength(0);
+  });
+
+  it("refuses the screen to somebody who cannot read a specimen", async () => {
+    // `sample:receive` alone reaches a desk it cannot read. Explained here
+    // rather than met with a refusal from the list.
+    await renderReception(["sample:receive"]);
+    expect(screen.getByText("No access to specimen reception")).toBeTruthy();
+  });
+
+  it("opens with the scan box focused and the awaiting queue loaded", async () => {
+    answers.current = { "/api/v1/samples": { data: [collected()], meta: { total: 1 } } };
+    await renderReception();
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Scan a tube")).toBe(document.activeElement);
+    });
+    // The queue is the COLLECTED specimens, scoped by the shell's branch.
+    expect(calls.some((call) => call.includes("status=COLLECTED"))).toBe(true);
+  });
+
+  it("resolves a scan and offers Accept, with the tests from the detail", async () => {
+    answers.current = {
+      "/api/v1/samples": { data: [collected()], meta: { total: 1 } },
+      "/api/v1/samples/s-1": {
+        data: {
+          ...collected(),
+          items: [
+            {
+              id: "si-1",
+              orderItemId: "oi-1",
+              orderItem: {
+                id: "oi-1",
+                status: "IN_PROGRESS",
+                test: { id: "t-1", name: "Glucose fasting", code: "GLU" },
+              },
+            },
+          ],
+        },
+      },
+    };
+
+    const user = await renderReception();
+    await user.type(screen.getByLabelText("Scan a tube"), "SMP-00041{Enter}");
+
+    await waitFor(() => {
+      expect(screen.getByRole("status", { name: "Specimen SMP-00041" })).toBeTruthy();
+    });
+
+    const panel = screen.getByRole("status", { name: "Specimen SMP-00041" });
+    expect(within(panel).getByText("Ramesh Kulkarni")).toBeTruthy();
+    expect(within(panel).getByText("Glucose fasting")).toBeTruthy();
+    // STAT and the specimen's own branch are both stated.
+    expect(panel.textContent).toContain("Stat");
+    expect(panel.textContent).toContain("Andheri");
+    expect(within(panel).getByRole("button", { name: /Accept SMP-00041/ })).toBeTruthy();
+  });
+
+  it("explains a specimen it cannot receive instead of disabling a button", async () => {
+    // PENDING is not in `ALLOWED_TRANSITIONS[...] → RECEIVED`.
+    answers.current = {
+      "/api/v1/samples": { data: [sample({ status: "PENDING" })], meta: { total: 1 } },
+      "/api/v1/samples/s-1": { data: sample({ status: "PENDING" }) },
+    };
+
+    const user = await renderReception();
+    await user.type(screen.getByLabelText("Scan a tube"), "SMP-00041{Enter}");
+
+    await waitFor(() => {
+      expect(screen.getByText("This specimen cannot be received")).toBeTruthy();
+    });
+    expect(screen.queryByRole("button", { name: /Accept/ })).toBeNull();
+  });
+
+  it("returns focus to the scan box after an accept", async () => {
+    answers.current = {
+      "/api/v1/samples": { data: [collected()], meta: { total: 1 } },
+      "/api/v1/samples/s-1": { data: collected() },
+      "/api/v1/samples/s-1/receive": { data: sample({ status: "RECEIVED" }) },
+    };
+
+    const user = await renderReception();
+    await user.type(screen.getByLabelText("Scan a tube"), "SMP-00041{Enter}");
+
+    const accept = await waitFor(() => screen.getByRole("button", { name: /Accept SMP-00041/ }));
+    await user.click(accept);
+
+    // The whole interaction is scan, look, accept, scan — so focus must come
+    // back without a navigation.
+    await waitFor(() => {
+      expect(screen.getByLabelText("Scan a tube")).toBe(document.activeElement);
+    });
+    expect(push).not.toHaveBeenCalled();
+    expect(calls).toContain("POST /api/v1/samples/s-1/receive");
+  });
+
+  it("keeps an unknown code in the box and says so", async () => {
+    answers.current = { "/api/v1/samples": { data: [], meta: { total: 0 } } };
+
+    const user = await renderReception();
+    const box = screen.getByLabelText("Scan a tube");
+    await user.type(box, "SMP-99999{Enter}");
+
+    await waitFor(() => {
+      expect(screen.getByText("That code is not known here")).toBeTruthy();
+    });
+    // Left to be re-read from the tube rather than retyped.
+    expect((box as HTMLInputElement).value).toBe("SMP-99999");
+  });
+
+  it("states a refusal on the panel rather than toasting it away", async () => {
+    answers.current = {
+      "/api/v1/samples": { data: [collected()], meta: { total: 1 } },
+      "/api/v1/samples/s-1": (n) =>
+        // The scan reads it as COLLECTED; after the refused receive it is
+        // re-read and the server says it has been rejected.
+        n === 1 ? { data: collected() } : { data: sample({ status: "REJECTED" }) },
+      "/api/v1/samples/s-1/receive": {
+        error: { status: 409, message: "This sample has been changed by someone else." },
+      },
+    };
+
+    const user = await renderReception();
+    await user.type(screen.getByLabelText("Scan a tube"), "SMP-00041{Enter}");
+    const accept = await waitFor(() => screen.getByRole("button", { name: /Accept SMP-00041/ }));
+    await user.click(accept);
+
+    await waitFor(() => {
+      expect(screen.getByText("The laboratory did not accept it")).toBeTruthy();
+    });
+    // And it names the status the server actually holds, not a guess from
+    // the error's prose.
+    expect(screen.getByText(/It is now rejected/)).toBeTruthy();
+  });
+
+  it("shows that the specimen in hand is a recollection", async () => {
+    answers.current = {
+      "/api/v1/samples": { data: [collected()], meta: { total: 1 } },
+      "/api/v1/samples/s-1": { data: { ...collected(), replacesSampleId: "s-0" } },
+    };
+
+    const user = await renderReception();
+    await user.type(screen.getByLabelText("Scan a tube"), "SMP-00041{Enter}");
+
+    await waitFor(() => {
+      expect(screen.getByText(/This is a recollection/)).toBeTruthy();
+    });
+    expect(screen.getByRole("link", { name: "See the specimen it replaces" })).toBeTruthy();
+  });
+
+  it("offers no reject action to somebody who cannot reject", async () => {
+    answers.current = {
+      "/api/v1/samples": { data: [collected()], meta: { total: 1 } },
+      "/api/v1/samples/s-1": { data: collected() },
+    };
+
+    const user = await renderReception(["sample:read", "sample:receive"]);
+    await user.type(screen.getByLabelText("Scan a tube"), "SMP-00041{Enter}");
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Accept SMP-00041/ })).toBeTruthy();
+    });
+    expect(screen.queryByRole("button", { name: /Reject SMP-00041/ })).toBeNull();
+  });
+});

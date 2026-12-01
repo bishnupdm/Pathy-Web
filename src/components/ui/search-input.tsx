@@ -3,7 +3,7 @@
 import { useId } from "react";
 import { Search, X } from "lucide-react";
 
-import type { InputHTMLAttributes } from "react";
+import type { ComponentPropsWithRef } from "react";
 
 /**
  * Search — docs/DESIGN.md §39: discoverable, never behind a menu.
@@ -26,6 +26,14 @@ import type { InputHTMLAttributes } from "react";
  * element in here would nest inside that one, which is invalid and would
  * break the scan. Callers that want submit behaviour wrap it, as that screen
  * does.
+ *
+ * ## It accepts a ref
+ *
+ * Props are `ComponentPropsWithRef<"input">`, so `ref` reaches the input
+ * like any other prop — React 19 passes it to a function component without
+ * `forwardRef`. The reception desk needs it: the whole interaction is scan,
+ * look, accept, scan, and focus has to come back to this box after every
+ * accept (docs/UI_IMPLEMENTATION_PLAN.md §S.6.3).
  */
 export function SearchInput({
   label = "Search",
@@ -40,7 +48,7 @@ export function SearchInput({
    * a dense operational screen should not depend on which.
    */
   onClear?: () => void;
-} & InputHTMLAttributes<HTMLInputElement>) {
+} & ComponentPropsWithRef<"input">) {
   const id = useId();
   const hasValue = typeof props.value === "string" && props.value.length > 0;
 

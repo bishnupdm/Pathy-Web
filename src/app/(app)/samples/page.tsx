@@ -2,17 +2,17 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Printer } from "lucide-react";
+import { Printer, TestTubes } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { useAuth } from "@/lib/auth-context";
 import { branchFilter, useBranch } from "@/lib/branch-context";
 import { usePaginatedList } from "@/lib/use-paginated-list";
-import { formatDateTime, todayIso } from "@/lib/format";
+import { useToast } from "@/lib/use-toast";
+import { todayIso } from "@/lib/format";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { DataTable, EmptyState } from "@/components/ui/data-table";
-import type { Column } from "@/components/ui/data-table";
+import { EmptyState } from "@/components/ui/data-table";
 import { DateRange } from "@/components/ui/date-range";
 import { FILTER_CONTROL, FilterBar, FilterChip, FilterField } from "@/components/ui/filter-bar";
 import { PageHeader } from "@/components/ui/page-header";
@@ -20,9 +20,12 @@ import { Pagination } from "@/components/ui/pagination";
 import { SearchInput } from "@/components/ui/search-input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { SelectionToolbar } from "@/components/ui/selection-toolbar";
-import { StatusBadge } from "@/components/status-badge";
-import { patientName } from "@/features/patients/types";
-import { SAMPLE_LABEL, SAMPLE_STATUSES, SAMPLE_TONE } from "@/features/samples/types";
+import { TableSkeleton } from "@/components/ui/skeleton";
+import { CollectionGroup, groupSamples } from "@/features/samples/collection-group";
+import { RejectSampleForm } from "@/features/samples/reject-form";
+import { ScanNotice } from "@/features/samples/scan-notice";
+import { useScan } from "@/features/samples/use-scan";
+import { SAMPLE_STATUSES } from "@/features/samples/types";
 import type { Sample, SampleStatus } from "@/features/samples/types";
 
 type StatusFilter = SampleStatus | "OUTSTANDING" | "ALL";
@@ -53,38 +56,43 @@ function statusFrom(requested: string | null): StatusFilter {
 }
 
 /**
- * The collection worklist — docs/PHASES.md §16, docs/DESIGN.md §14.
+ * Collection — docs/PHASES.md §16, docs/UI_IMPLEMENTATION_PLAN.md §S.6.2.
  *
  * Opens on what is outstanding today, because "what still needs drawing" is
- * the question a collection room asks all day. Received and rejected samples
- * are a deliberate second click: they are history, and history on the
- * default screen is what makes the live work hard to see.
+ * the question a collection room asks all day. Received and rejected
+ * specimens are a deliberate second click: they are history, and history on
+ * the default screen is what makes the live work hard to see.
  *
- * ## The search box is also the scanner
+ * ## Phase UI-17 changed two things, and both were costing a working day
  *
- * A handheld barcode scanner is a keyboard: it types the code and presses
- * Enter. So submitting the search jumps straight to a sample when exactly
- * one matches, which turns "scan the tube, see the tube" into one gesture
- * with no hardware integration at all.
+ * **The work is done here, not on twenty detail pages.** Collect and Reject
+ * were reachable only from `/samples/[sampleId]`, so a phlebotomist drawing
+ * a tray of twenty navigated twenty times and back (§S.3 S-1). The list is
+ * now grouped by patient and order — which is how a specimen is actually
+ * drawn — with Collect on the row and Collect-all on the group.
  *
- * ## Selection exists to print labels
+ * **The scan works.** It used to match the typed code against the rows
+ * already rendered while the search box debounced by 250 ms, so a handheld
+ * scanner's Enter arrived before the list had refetched and the scan did
+ * nothing, silently (§S.3 S-2). `useScan` resolves a code with a request of
+ * its own, accepts only an exact unique barcode, and states all three
+ * outcomes.
  *
- * The other half of that loop is putting the code on the tube in the first
- * place (docs/PHASES.md Phase 10.1). A collection room labels a tray at a
- * time, not a tube at a time, so the rows are selectable and the selection
- * prints as one sheet.
+ * ## Selection still exists to print labels
  *
- * Selection deliberately **survives paging and filtering**: a tray is
- * assembled from more than one screenful, and a selection cleared by the
- * next page turn could not assemble one. The cost is that a selected row
- * can be out of sight, which is why the count is always visible while
- * anything is selected and carries its own Clear.
+ * A collection room labels a tray at a time, not a tube at a time
+ * (docs/PHASES.md Phase 10.1), and selection deliberately **survives paging
+ * and filtering** because a tray is assembled from more than one screenful.
+ * The cost is that a selected tube can be out of sight, which is why the
+ * count is always visible while anything is selected and carries its own
+ * Clear.
  */
 export default function SamplesPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { can } = useAuth();
   const { branchId } = useBranch();
+  const toast = useToast();
 
   /** Sample ids to print labels for. Ids, not rows: a row is a page away. */
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -102,6 +110,9 @@ export default function SamplesPage() {
   const [from, setFrom] = useState(dated ? todayIso() : "");
   const [to, setTo] = useState(dated ? todayIso() : "");
 
+  /** The specimen a rejection is being written for, if any. */
+  const [rejecting, setRejecting] = useState<Sample | null>(null);
+
   // `OUTSTANDING` is a filter the API understands, exactly as the billing
   // ledger's is. Narrowing a page client-side instead would leave the row
   // count describing a different set from the rows.
@@ -112,28 +123,46 @@ export default function SamplesPage() {
     to: to === "" ? undefined : to,
   });
 
+  /**
+   * A scan, resolved server-side.
+   *
+   * Deliberately not `list.search`: the search box narrows the list, and a
+   * scan answers "what is this tube" whatever the list is showing. They are
+   * two different questions and they used to share one control.
+   */
+  const scanner = useScan();
+  const [scanning, setScanning] = useState("");
+
   if (!can("sample:read")) {
     return (
-      <p className="text-body text-ink-secondary">You do not have permission to view samples.</p>
+      <Alert tone="info" title="No access to specimens">
+        You do not have permission to view specimens. An administrator can grant it.
+      </Alert>
     );
   }
 
+  const canCollect = can("sample:collect");
+  const canReject = can("sample:reject");
+
   /**
-   * A scan, or an Enter in the search box.
+   * A scan, or an Enter in the scan box.
    *
-   * Only navigates on an unambiguous match. A partial search that happens to
-   * return one row is not a scan, so the barcode is compared exactly.
+   * Resolves and navigates on an exact unique barcode. Anything else is
+   * stated by `ScanNotice` and the code stays in the box to be re-read
+   * (§S.10 criteria 1–2).
    */
-  function onSearchSubmit(event: React.FormEvent) {
+  async function onScan(event: React.FormEvent) {
     event.preventDefault();
-    const typed = list.search.trim().toUpperCase();
-    const scanned = list.rows.find((row) => row.barcode.toUpperCase() === typed);
-    if (scanned) router.push(`/samples/${scanned.id}`);
+    const outcome = await scanner.resolve(scanning);
+    if (outcome.kind === "resolved") {
+      setScanning("");
+      router.push(`/samples/${outcome.sample.id}`);
+    }
   }
 
+  const groups = groupSamples(list.rows);
   const pageIds = list.rows.map((row) => row.id);
   const selectedHere = pageIds.filter((id) => selected.has(id)).length;
-  const allHereSelected = pageIds.length > 0 && selectedHere === pageIds.length;
 
   function select(id: string, on: boolean) {
     setSelected((current) => {
@@ -144,149 +173,49 @@ export default function SamplesPage() {
     });
   }
 
-  /** Select-all means all *here* — never rows the operator cannot see. */
-  function selectPage(on: boolean) {
-    setSelected((current) => {
-      const next = new Set(current);
-      for (const id of pageIds) {
-        if (on) next.add(id);
-        else next.delete(id);
-      }
-      return next;
-    });
-  }
-
-  const columns: Column<Sample>[] = [
-    {
-      key: "select",
-      width: "44px",
-      header: (
-        <input
-          type="checkbox"
-          checked={allHereSelected}
-          // Partly-selected is a third state, and only the DOM property
-          // expresses it — there is no `indeterminate` attribute.
-          ref={(element) => {
-            if (element) element.indeterminate = selectedHere > 0 && !allHereSelected;
-          }}
-          onChange={(event) => selectPage(event.target.checked)}
-          aria-label="Select every sample on this page"
-        />
-      ),
-      render: (row) => (
-        <input
-          type="checkbox"
-          checked={selected.has(row.id)}
-          onChange={(event) => select(row.id, event.target.checked)}
-          // The barcode, not the row number: it is what the operator is
-          // holding, and it is unique.
-          aria-label={`Select ${row.barcode}`}
-        />
-      ),
-    },
-    {
-      key: "barcode",
-      header: "Barcode",
-      width: "170px",
-      render: (row) => (
-        <Link
-          href={`/samples/${row.id}`}
-          className="font-mono text-small text-primary hover:underline"
-        >
-          {row.barcode}
-        </Link>
-      ),
-    },
-    {
-      key: "patient",
-      header: "Patient",
-      render: (row) =>
-        row.order?.patient ? (
-          <Link href={`/patients/${row.order.patient.id}`} className="text-ink hover:underline">
-            {patientName(row.order.patient)}
-            <span className="ml-sm font-mono text-caption text-ink-muted">
-              {row.order.patient.patientCode}
-            </span>
-          </Link>
-        ) : (
-          <span className="text-ink-muted">—</span>
-        ),
-    },
-    {
-      key: "sampleType",
-      header: "Specimen",
-      width: "200px",
-      render: (row) => (
-        <span className="text-small text-ink">
-          {row.sampleType?.name ?? "—"}
-          {row.container ? (
-            <span className="block text-caption text-ink-muted">{row.container.name}</span>
-          ) : null}
-        </span>
-      ),
-    },
-    {
-      key: "order",
-      header: "Order",
-      width: "150px",
-      render: (row) =>
-        row.order ? (
-          <Link
-            href={`/orders/${row.order.id}`}
-            className="font-mono text-caption text-primary hover:underline"
-          >
-            {row.order.orderNumber}
-          </Link>
-        ) : (
-          <span className="text-ink-muted">—</span>
-        ),
-    },
-    {
-      key: "createdAt",
-      header: "Required since",
-      width: "185px",
-      render: (row) => (
-        <span className="text-small text-ink-secondary" data-numeric>
-          {formatDateTime(row.createdAt)}
-        </span>
-      ),
-    },
-    {
-      key: "status",
-      header: "Status",
-      width: "180px",
-      render: (row) => (
-        <span className="flex flex-col gap-xs">
-          <StatusBadge tone={SAMPLE_TONE[row.status]}>{SAMPLE_LABEL[row.status]}</StatusBadge>
-          {row.replacesSampleId ? (
-            <span className="text-caption text-ink-muted">Recollection</span>
-          ) : null}
-        </span>
-      ),
-    },
-  ];
+  const todayValue = todayIso();
+  const defaultRange = from === todayValue && to === todayValue;
 
   return (
     <div className="flex flex-col gap-xl">
       <PageHeader
-        title="Samples"
-        description="Specimens to draw, receive and process at the branches you work in."
+        // Headed as the rail names it (UI-18): arriving at "Samples" from
+        // an entry marked "Collection" reads as the wrong screen.
+        title="Collection"
+        description="Specimens to draw and hand to the laboratory, grouped by the patient they belong to."
+        action={
+          can("sample:receive") ? (
+            <Link href="/reception">
+              <Button
+                type="button"
+                variant="secondary"
+                icon={<TestTubes aria-hidden="true" className="size-4" />}
+              >
+                Specimen reception
+              </Button>
+            </Link>
+          ) : undefined
+        }
       />
 
       <FilterBar
         search={
-          /* The form is the scanner integration. A handheld scanner is a
-             keyboard: it types the code and presses Enter, and that Enter
-             submits this form. `SearchInput` is deliberately not a form of
-             its own, so this one is the only one — nesting would break the
-             scan (see `components/ui/search-input.tsx`). */
-          <form onSubmit={onSearchSubmit}>
+          /* Two boxes, because they answer two questions. This form is the
+             scanner: a handheld scanner is a keyboard that types a code and
+             presses Enter, and that Enter submits here and resolves against
+             the server rather than against whatever the list is showing.
+             `SearchInput` is deliberately not a form of its own, so this is
+             the only one — nesting would break the scan. */
+          <form onSubmit={(event) => void onScan(event)}>
             <SearchInput
-              label="Scan or search"
-              placeholder="Barcode, order number or patient…"
-              value={list.search}
-              onChange={(event) => list.setSearch(event.target.value)}
-              onClear={() => list.setSearch("")}
+              label="Scan a tube"
+              placeholder="Scan or type a barcode…"
+              value={scanning}
+              onChange={(event) => setScanning(event.target.value)}
+              onClear={() => {
+                setScanning("");
+                scanner.reset();
+              }}
             />
           </form>
         }
@@ -299,22 +228,30 @@ export default function SamplesPage() {
                 onRemove={() => setStatus("OUTSTANDING")}
               />
             )}
-            {from === "" && to === "" ? null : (
+            {defaultRange ? null : (
               <FilterChip
                 label="Required since"
-                value={`${from || "…"} – ${to || "…"}`}
+                value={from === "" && to === "" ? "Any date" : `${from || "…"} – ${to || "…"}`}
                 onRemove={() => {
-                  setFrom("");
-                  setTo("");
+                  setFrom(todayIso());
+                  setTo(todayIso());
                 }}
               />
             )}
           </>
         }
       >
+        <SearchInput
+          label="Filter the list"
+          placeholder="Barcode, order number or patient…"
+          value={list.search}
+          onChange={(event) => list.setSearch(event.target.value)}
+          onClear={() => list.setSearch("")}
+        />
+
         {/* Shortcuts to the three stages a collection room works through all
             day, which a `<select>` would hide behind a click.
-            
+
             The real `status` is passed through rather than coerced into one
             of these three, so when the filter is something else — Received,
             Rejected, All — **no segment is highlighted**. Showing
@@ -348,6 +285,11 @@ export default function SamplesPage() {
           </select>
         </FilterField>
 
+        {/* Priority is rendered on every group and is deliberately **not** a
+            filter: `SampleQueryDto` has no `priority`, and a control that
+            narrowed one page client-side would make the count a lie
+            (B-15, §S.10 criterion 9). */}
+
         <DateRange
           label="Required since"
           from={from}
@@ -359,10 +301,16 @@ export default function SamplesPage() {
         />
       </FilterBar>
 
+      <ScanNotice
+        outcome={scanner.outcome}
+        onOpen={(candidate) => router.push(`/samples/${candidate.id}`)}
+      />
+
       <SelectionToolbar
         count={selected.size}
         visibleCount={selectedHere}
-        noun="sample"
+        noun="specimen"
+        pluralNoun="specimens"
         onClear={() => setSelected(new Set())}
       >
         <Link href={`/samples/labels?ids=${[...selected].join(",")}`}>
@@ -383,25 +331,36 @@ export default function SamplesPage() {
 
       {list.error ? <Alert tone="error">{list.error}</Alert> : null}
 
-      <DataTable
-        columns={columns}
-        rows={list.rows}
-        rowKey={(row) => row.id}
-        caption="Samples at the branches you work in"
-        loading={list.loading}
-        loadingLabel="Loading samples"
-        density="compact"
-        emptyState={
+      {list.loading ? (
+        <TableSkeleton columns={5} label="Loading specimens" />
+      ) : groups.length === 0 ? (
+        <div className="rounded-xl border border-border bg-surface px-xxl py-huge">
           <EmptyState
+            icon={<TestTubes aria-hidden="true" className="size-5" />}
             title={
               status === "OUTSTANDING"
                 ? "Nothing is waiting to be drawn or received."
-                : "No samples match these filters."
+                : "No specimens match these filters."
             }
             description="Specimens are planned when an order is placed — they are never created by hand."
           />
-        }
-      />
+        </div>
+      ) : (
+        <ul className="flex flex-col gap-md">
+          {groups.map((group) => (
+            <CollectionGroup
+              key={group.orderId}
+              group={group}
+              selected={selected}
+              onSelect={select}
+              onReject={setRejecting}
+              onChanged={list.reload}
+              canCollect={canCollect}
+              canReject={canReject}
+            />
+          ))}
+        </ul>
+      )}
 
       <Pagination
         page={list.meta.page ?? 1}
@@ -409,6 +368,25 @@ export default function SamplesPage() {
         total={list.meta.total ?? 0}
         onPageChange={list.setPage}
       />
+
+      {/* Unchanged from the detail screen: a reason is required and a
+          CHECK constraint refuses a blank one beneath it, and `recollect`
+          creates the replacement in the same transaction. */}
+      {rejecting ? (
+        <RejectSampleForm
+          open
+          sample={rejecting}
+          onClose={() => setRejecting(null)}
+          onRejected={(rejected) => {
+            setRejecting(null);
+            // Only what the response actually says. Whether a replacement
+            // was drawn is the server's decision and shows up in the
+            // reloaded list; claiming it here would sometimes be wrong.
+            toast.success("Specimen rejected", rejected.barcode);
+            list.reload();
+          }}
+        />
+      ) : null}
     </div>
   );
 }

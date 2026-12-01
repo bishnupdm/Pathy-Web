@@ -7,6 +7,7 @@ import { formatDateTime } from "@/lib/format";
 import { Alert } from "@/components/ui/alert";
 import { DetailSkeleton } from "@/components/ui/skeleton";
 import { CriticalCallForm } from "@/features/results/critical-call-form";
+import { NextInWorklist } from "@/features/results/next-in-worklist";
 import { ResultEntry } from "@/features/results/result-entry";
 import { SheetHeaderPanel } from "@/features/results/sheet-header";
 import { AmendForm, VerificationPanel } from "@/features/results/verification-panel";
@@ -49,6 +50,14 @@ export default function ResultEntryPage({ params }: { params: Promise<{ orderIte
   const [amending, setAmending] = useState(false);
   /** Bumped to refetch after the critical-value call is recorded. */
   const [refreshToken, setRefreshToken] = useState(0);
+  /**
+   * How many times a submission has landed on this sheet.
+   *
+   * Counted rather than flagged, so submitting a second time after an
+   * amendment re-asks the worklist what is next instead of showing the
+   * answer from the first round.
+   */
+  const [submissions, setSubmissions] = useState(0);
 
   const reload = useCallback(() => setRefreshToken((token) => token + 1), []);
 
@@ -113,9 +122,14 @@ export default function ResultEntryPage({ params }: { params: Promise<{ orderIte
       <ResultEntry
         sheet={sheet}
         onSaved={setSheet}
+        onSubmitted={() => setSubmissions((count) => count + 1)}
         onAcknowledge={setAcknowledging}
         onAmend={() => setAmending(true)}
       />
+
+      {/* Only after a submission, and only for a sheet opened from the
+          worklist — docs/UI_UX.md §4.4. */}
+      <NextInWorklist orderItemId={orderItem.id} submissions={submissions} />
 
       <VerificationPanel<EntrySheet>
         orderItemId={orderItem.id}
