@@ -384,7 +384,7 @@ export default function TestDetailPage({ params }: { params: Promise<{ testId: s
                   // server then refuses a formula on a non-calculated
                   // parameter. Clearing it here is what makes unchecking undo
                   // checking.
-                  formula: event.target.checked ? form.formula ?? "" : "",
+                  formula: event.target.checked ? (form.formula ?? "") : "",
                 })
               }
               className="mt-xs size-4 shrink-0 accent-primary"

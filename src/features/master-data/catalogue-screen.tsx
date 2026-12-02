@@ -93,6 +93,7 @@ export function CatalogueScreen<T extends CatalogueRecord>({
   columns,
   extraFields = [],
   hasCode = true,
+  secondaryAction,
 }: {
   resource: string;
   title: string;
@@ -102,6 +103,14 @@ export function CatalogueScreen<T extends CatalogueRecord>({
   columns?: readonly Column<T>[];
   extraFields?: readonly ExtraField[];
   hasCode?: boolean;
+  /**
+   * An extra header action, shown only to someone who may manage the
+   * resource — tests link to their bulk import this way.
+   *
+   * Nine routes render this component, so it is additive and optional: the
+   * eight that pass nothing are unchanged by its existence.
+   */
+  secondaryAction?: React.ReactNode;
 }) {
   const { can } = useAuth();
   const toast = useToast();
@@ -296,6 +305,7 @@ export function CatalogueScreen<T extends CatalogueRecord>({
       <PageHeader
         title={title}
         description={description}
+        secondaryAction={canManage ? secondaryAction : undefined}
         action={
           canManage ? (
             <Button

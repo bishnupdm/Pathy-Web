@@ -2,6 +2,9 @@
 
 import Link from "next/link";
 
+import { Upload } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
 import { CatalogueScreen } from "@/features/master-data/catalogue-screen";
 
 /**
@@ -34,6 +37,13 @@ export default function TestsPage() {
       description="Diagnostic tests this laboratory offers, and what they measure."
       readPermission="masterdata:read"
       managePermission="masterdata:manage"
+      secondaryAction={
+        <Link href="/master-data/tests/import">
+          <Button type="button" icon={<Upload aria-hidden="true" className="size-4" />}>
+            Bulk import
+          </Button>
+        </Link>
+      }
       extraFields={[
         {
           name: "resultType",
