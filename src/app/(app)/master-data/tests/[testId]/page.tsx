@@ -379,6 +379,12 @@ export default function TestDetailPage({ params }: { params: Promise<{ testId: s
                   // A calculated parameter is arithmetic, so it can only be
                   // numeric — the database enforces the same rule.
                   dataType: event.target.checked ? "NUMERIC" : (form.dataType ?? "NUMERIC"),
+                  // Unchecking hides the field but left the typed formula in
+                  // state, where `submit` still sends it as non-empty — the
+                  // server then refuses a formula on a non-calculated
+                  // parameter. Clearing it here is what makes unchecking undo
+                  // checking.
+                  formula: event.target.checked ? form.formula ?? "" : "",
                 })
               }
               className="mt-xs size-4 shrink-0 accent-primary"
