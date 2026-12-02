@@ -4,6 +4,7 @@ import {
   Bug,
   CalendarCheck,
   ClipboardList,
+  ClipboardPlus,
   FileCheck2,
   FileText,
   FlaskConical,
@@ -77,6 +78,21 @@ export const OPERATIONS: readonly NavItem[] = [
     label: "Dashboard",
     permission: "dashboard:read",
     icon: LayoutDashboard,
+  },
+  // The front desk's own screen (Phase UI-13). Before Patients because it
+  // is where a receptionist's day starts: registering a walk-in, ordering
+  // their tests and taking their money without leaving the page.
+  //
+  // `anyOf: ["visit:create"]` is "and also", as on Specimen reception: the
+  // workspace registers a patient *and* opens their visit, so somebody who
+  // may do only the first is better served by `/patients` than by a
+  // workspace that stops at step ②.
+  {
+    href: "/registration",
+    label: "Registration",
+    permission: "patient:create",
+    anyOf: ["visit:create"],
+    icon: ClipboardPlus,
   },
   { href: "/patients", label: "Patients", permission: "patient:read", icon: Users },
   { href: "/visits", label: "Visits", permission: "visit:read", icon: CalendarCheck },

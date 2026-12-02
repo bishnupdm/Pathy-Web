@@ -439,3 +439,119 @@
     page-break-after: auto;
   }
 }
+
+/* ----------------------------------------------------------- the receipt
+ *
+ * A counter receipt for an invoice (docs/UI_IMPLEMENTATION_PLAN.md §S.9
+ * D-1, Phase UI-13). Its own block rather than more rules in the label
+ * sheet's: the two share nothing but the printer. A label is a physical
+ * artifact measured against die-cut stock; this is a page of text.
+ *
+ * It is **not** a document the laboratory issues — no letterhead, no stored
+ * file, no number of its own (R-8). A server-rendered receipt PDF is B-18.
+ *
+ * The sheet is rendered on the invoice screen and on the registration
+ * workspace and is invisible on both; printing is what reveals it. The
+ * screen content beside it carries `.no-print`, which the label block
+ * already defines.
+ */
+.receipt-sheet {
+  display: none;
+}
+
+@media print {
+  .receipt-sheet {
+    display: block;
+    /* `@page` is set to zero margin by the label sheet, whose grid is
+     * positioned by the stock itself. The receipt supplies its own margin
+     * instead of fighting over that rule. */
+    padding: 14mm;
+    color: #000000;
+    background: #ffffff;
+    font-size: 10pt;
+    line-height: 1.45;
+    break-inside: avoid;
+  }
+
+  .receipt-head {
+    border-bottom: 1px solid #000000;
+    padding-bottom: 3mm;
+    margin-bottom: 4mm;
+  }
+
+  .receipt-lab {
+    font-size: 13pt;
+    font-weight: 700;
+  }
+
+  .receipt-branch {
+    font-size: 10pt;
+  }
+
+  /* Named as a receipt, every time it prints. Nobody should be able to
+   * file this as a clinical document. */
+  .receipt-title {
+    margin-top: 2mm;
+    font-size: 11pt;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .receipt-facts {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2mm 6mm;
+    margin-bottom: 5mm;
+  }
+
+  .receipt-facts dt {
+    font-size: 8pt;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .receipt-facts dd {
+    margin: 0;
+    font-size: 10pt;
+  }
+
+  .receipt-lines {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 5mm;
+  }
+
+  .receipt-lines caption {
+    text-align: left;
+    font-size: 8pt;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding-bottom: 1.5mm;
+  }
+
+  .receipt-lines th,
+  .receipt-lines td {
+    border-bottom: 0.4pt solid #666666;
+    padding: 1.5mm 0;
+    text-align: left;
+  }
+
+  /* Money is right-aligned and tabular so a column of it can be scanned
+   * rather than read (docs/DESIGN.md §68). */
+  .receipt-amount {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .receipt-total td {
+    font-weight: 700;
+    border-bottom: none;
+  }
+
+  .receipt-foot {
+    margin-top: 6mm;
+    font-size: 8.5pt;
+  }
+}

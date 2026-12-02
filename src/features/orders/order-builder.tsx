@@ -5,6 +5,7 @@ import { Plus, X } from "lucide-react";
 
 import { ApiError, apiData, apiRequest } from "@/lib/api-client";
 import { formatMoney, subtractMoney, sumMoney } from "@/lib/money";
+import { useCatalogueOptions } from "@/features/master-data/use-catalogue-options";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/field";
@@ -13,15 +14,40 @@ import { SearchInput } from "@/components/ui/search-input";
 import { Surface } from "@/components/ui/surface";
 import { patientName } from "@/features/patients/types";
 import type { Patient, Visit } from "@/features/patients/types";
+import { SpecimenPlanPanel } from "./specimen-plan";
 import { ORDER_PRIORITIES, PRIORITY_LABEL } from "./types";
-import type { Order, OrderPriority, Orderable } from "./types";
+import type { Order, OrderPriority, Orderable, OrderableTest } from "./types";
+
+/**
+ * One catalogue entry, with what it is.
+ *
+ * A discriminated union rather than a `kind` beside a shared shape, because
+ * only the test branch carries the specimen fields the plan reads — and a
+ * cast at the point of use would be a cast at the one place that must not
+ * be wrong about which tube a test needs.
+ */
+type Choice = { kind: "test"; item: OrderableTest } | { kind: "package"; item: Orderable };
 
 /** One thing the user has chosen to order. */
-interface Selection {
-  kind: "test" | "package";
-  item: Orderable;
+type Selection = Choice & {
   /** Decimal string. Empty means none. */
   discount: string;
+};
+
+/**
+ * The tests of one department, as the catalogue renders them.
+ *
+ * Grouping only. `CatalogueQueryDto` offers `search` and `status` and no
+ * `departmentId`, so a category *filter* would mean either a server change
+ * (registered as B-20) or paging the whole catalogue to fake one — and
+ * `MAX_PAGE_SIZE` is 100. The rows already fetched are grouped and labelled
+ * instead (§S.9 D-3).
+ */
+interface TestGroup {
+  /** Null for the tests that name no department. */
+  departmentId: string | null;
+  label: string;
+  rows: OrderableTest[];
 }
 
 const SEARCH_DEBOUNCE_MS = 200;
@@ -66,7 +92,7 @@ export function OrderBuilder({
 }) {
   const [search, setSearch] = useState("");
   const [debounced, setDebounced] = useState("");
-  const [tests, setTests] = useState<Orderable[]>([]);
+  const [tests, setTests] = useState<OrderableTest[]>([]);
   const [packages, setPackages] = useState<Orderable[]>([]);
   const [selected, setSelected] = useState<Selection[]>([]);
   const [priority, setPriority] = useState<OrderPriority>("ROUTINE");
@@ -91,7 +117,7 @@ export function OrderBuilder({
     let active = true;
 
     Promise.all([
-      apiRequest<Orderable[]>("/api/v1/tests", {
+      apiRequest<OrderableTest[]>("/api/v1/tests", {
         query: { search: debounced, status: "ACTIVE", pageSize: RESULT_LIMIT },
       }),
       apiRequest<Orderable[]>("/api/v1/packages", {
@@ -124,15 +150,61 @@ export function OrderBuilder({
   }, [selected]);
 
   /**
+   * The department each test belongs to, by name.
+   *
+   * The same picker every configuration screen uses, so the builder does not
+   * write a second fetch for a list it already knows how to read. It lists
+   * `ACTIVE` departments only, which is why an unmatched id is labelled as
+   * retired rather than as absent — the test is still orderable, and saying
+   * "No department" about it would be untrue.
+   */
+  const departments = useCatalogueOptions("departments");
+
+  const groupedTests = useMemo<TestGroup[]>(() => {
+    const named = new Map(departments.map((option) => [option.value, option.label]));
+    const groups = new Map<string, TestGroup>();
+    const none: TestGroup = { departmentId: null, label: "No department", rows: [] };
+
+    for (const test of tests) {
+      if (test.departmentId === null) {
+        none.rows.push(test);
+        continue;
+      }
+
+      const existing = groups.get(test.departmentId);
+      if (existing) {
+        existing.rows.push(test);
+        continue;
+      }
+
+      groups.set(test.departmentId, {
+        departmentId: test.departmentId,
+        label: named.get(test.departmentId) ?? "Retired department",
+        rows: [test],
+      });
+    }
+
+    // Departments by name, then the ones that name none — which is a real
+    // group and is stated as one rather than left out (acceptance 7).
+    const ordered = [...groups.values()].sort((a, b) => a.label.localeCompare(b.label));
+    return none.rows.length > 0 ? [...ordered, none] : ordered;
+  }, [tests, departments]);
+
+  /**
    * Packages first, then tests — the order they are rendered in, so the
-   * keyboard cursor and the eye agree.
+   * keyboard cursor and the eye agree. The tests follow their **grouped**
+   * order for the same reason: grouping them for the eye and leaving the
+   * cursor on the flat list would move the highlight somewhere nobody is
+   * looking.
    */
   const flattened = useMemo(
     () => [
       ...packages.map((item) => ({ kind: "package" as const, item })),
-      ...tests.map((item) => ({ kind: "test" as const, item })),
+      ...groupedTests.flatMap((group) =>
+        group.rows.map((item) => ({ kind: "test" as const, item })),
+      ),
     ],
-    [packages, tests],
+    [packages, groupedTests],
   );
 
   /**
@@ -147,9 +219,9 @@ export function OrderBuilder({
     setCursor(0);
   }
 
-  function add(kind: "test" | "package", item: Orderable) {
-    if (chosenIds.has(item.id)) return;
-    setSelected((current) => [...current, { kind, item, discount: "" }]);
+  function add(choice: Choice) {
+    if (chosenIds.has(choice.item.id)) return;
+    setSelected((current) => [...current, { ...choice, discount: "" }]);
     setError(null);
   }
 
@@ -175,7 +247,7 @@ export function OrderBuilder({
     } else if (event.key === "Enter") {
       event.preventDefault();
       const target = flattened[cursor];
-      if (target) add(target.kind, target.item);
+      if (target) add(target);
     }
   }
 
@@ -264,18 +336,40 @@ export function OrderBuilder({
               title="Packages"
               rows={packages}
               chosen={chosenIds}
-              onAdd={(item) => add("package", item)}
+              onAdd={(item) => add({ kind: "package", item })}
               emptyLabel="No packages match."
               cursorId={flattened[cursor]?.item.id}
             />
-            <Catalogue
-              title="Tests"
-              rows={tests}
-              chosen={chosenIds}
-              onAdd={(item) => add("test", item)}
-              emptyLabel="No tests match."
-              cursorId={flattened[cursor]?.item.id}
-            />
+
+            {/* Grouped, never filtered: the rows are the ones already
+                fetched, labelled from the departments catalogue (§S.9 D-3).
+                A category filter would need a parameter `GET /tests` does
+                not accept. */}
+            <div className="flex flex-col gap-md">
+              <p className="text-label text-ink-secondary">Tests, by department</p>
+
+              {groupedTests.length === 0 ? (
+                <Catalogue
+                  title="Tests"
+                  rows={[]}
+                  chosen={chosenIds}
+                  onAdd={(item) => add({ kind: "test", item })}
+                  emptyLabel="No tests match."
+                />
+              ) : (
+                groupedTests.map((group) => (
+                  <Catalogue
+                    key={group.departmentId ?? "none"}
+                    title={group.label}
+                    rows={group.rows}
+                    chosen={chosenIds}
+                    onAdd={(item) => add({ kind: "test", item })}
+                    emptyLabel="No tests match."
+                    cursorId={flattened[cursor]?.item.id}
+                  />
+                ))
+              )}
+            </div>
           </div>
         </section>
 
@@ -338,6 +432,14 @@ export function OrderBuilder({
             </Surface>
           )}
 
+          {/* Which tubes this order will need, before it is placed — the
+              last moment a receptionist can still ask the patient
+              (§R.2 A-9). It renders nothing until something is chosen. */}
+          <SpecimenPlanPanel
+            tests={selected.flatMap((row) => (row.kind === "test" ? [row.item] : []))}
+            packages={selected.flatMap((row) => (row.kind === "package" ? [row.item] : []))}
+          />
+
           {/* Every figure here is a decimal string from `lib/money.ts`,
               handed to `Intl` untouched. `MoneySummary` has nowhere to put
               arithmetic even if somebody wanted to add some. */}
@@ -384,7 +486,14 @@ export function OrderBuilder({
   );
 }
 
-function Catalogue({
+/**
+ * One titled group of catalogue rows.
+ *
+ * Generic over the row so a department group keeps the test's own shape all
+ * the way to `onAdd` — the specimen plan reads `sampleTypeId` off it, and a
+ * widened parameter here would need a cast there.
+ */
+function Catalogue<T extends Orderable>({
   title,
   rows,
   chosen,
@@ -393,9 +502,9 @@ function Catalogue({
   cursorId,
 }: {
   title: string;
-  rows: readonly Orderable[];
+  rows: readonly T[];
   chosen: ReadonlySet<string>;
-  onAdd: (item: Orderable) => void;
+  onAdd: (item: T) => void;
   emptyLabel: string;
   /** The row the keyboard is on, if it is in this group. */
   cursorId?: string;

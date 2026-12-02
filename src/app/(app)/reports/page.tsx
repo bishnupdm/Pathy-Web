@@ -1,13 +1,12 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { FileCheck } from "lucide-react";
-import { useSearchParams } from "next/navigation";
 
 import { useAuth } from "@/lib/auth-context";
 import { branchFilter, useBranch } from "@/lib/branch-context";
 import { usePaginatedList } from "@/lib/use-paginated-list";
+import { useUrlFilter } from "@/lib/use-url-filter";
 import { formatDateTime } from "@/lib/format";
 import { Alert } from "@/components/ui/alert";
 import { DataTable, EmptyState } from "@/components/ui/data-table";
@@ -18,6 +17,8 @@ import { Pagination } from "@/components/ui/pagination";
 import { SearchInput } from "@/components/ui/search-input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { StatusBadge } from "@/components/status-badge";
+import { AwaitingGeneration } from "@/features/worklists/awaiting-generation";
+import { WorklistSurface } from "@/features/worklists/worklist-surface";
 import {
   REPORT_LABEL,
   REPORT_STATUSES,
@@ -44,6 +45,21 @@ function statusFrom(requested: string | null): StatusFilter {
 }
 
 /**
+ * Which list this screen is showing.
+ *
+ * Two lists, not one filter: the reports list reads `GET /reports`, and
+ * `awaiting-generation` reads `GET /orders?status=COMPLETED` because nothing
+ * answers "completed orders with no report" (§S.9 D-2). A mode rather than a
+ * status value, so neither list can be mistaken for a filter position on the
+ * other.
+ */
+type ViewMode = "reports" | "awaiting-generation";
+
+function viewFrom(requested: string | null): ViewMode {
+  return requested === "awaiting-generation" ? requested : "reports";
+}
+
+/**
  * Reports — docs/PHASES.md Phase 12.2, docs/DESIGN.md §36.
  *
  * ## Opens on what is waiting to go out
@@ -65,14 +81,21 @@ function statusFrom(requested: string | null): StatusFilter {
 export default function ReportsPage() {
   const { can } = useAuth();
   const { branchId } = useBranch();
-  const searchParams = useSearchParams();
 
-  const [status, setStatus] = useState<StatusFilter>(() => statusFrom(searchParams.get("status")));
+  // Both live in the URL, so every queue the strip names is a place to come
+  // back to and a link to hand somebody (UI-15 acceptance 1). Choosing a
+  // status stands the generation view down — it is a different list.
+  const [view, setView] = useUrlFilter<ViewMode>("view", viewFrom);
+  const [status, setStatus] = useUrlFilter<StatusFilter>("status", statusFrom, {
+    clears: ["view"],
+  });
 
   const list = usePaginatedList<Report>("reports", {
     status,
     branchId: branchFilter(branchId),
   });
+
+  const generating = view === "awaiting-generation";
 
   if (!can("report:read")) {
     return (
@@ -168,99 +191,117 @@ export default function ReportsPage() {
     <div className="flex flex-col gap-xl">
       <PageHeader title="Reports" description="Documents generated from verified results." />
 
-      <FilterBar
-        search={
-          <SearchInput
-            label="Search reports"
-            placeholder="Report number or patient…"
-            value={list.search}
-            onChange={(event) => list.setSearch(event.target.value)}
-            onClear={() => list.setSearch("")}
-          />
-        }
-        chips={
-          <>
-            {/* A narrowed list says why — which matters most when the
+      <WorklistSurface />
+
+      {generating ? (
+        <AwaitingGeneration
+          chips={
+            <FilterChip
+              label="View"
+              value="Awaiting generation"
+              onRemove={() => setView("reports")}
+            />
+          }
+        />
+      ) : (
+        <>
+          <FilterBar
+            search={
+              <SearchInput
+                label="Search reports"
+                placeholder="Report number or patient…"
+                value={list.search}
+                onChange={(event) => list.setSearch(event.target.value)}
+                onClear={() => list.setSearch("")}
+              />
+            }
+            chips={
+              <>
+                {/* A narrowed list says why — which matters most when the
                 dashboard's release tile set the filter on the way in
                 (docs/UI_UX.md §5.3). */}
-            {status === "AWAITING_RELEASE" ? null : (
-              <FilterChip
-                label="Status"
-                value={STATUS_FILTER_LABEL[status]}
-                onRemove={() => setStatus("AWAITING_RELEASE")}
-              />
-            )}
-          </>
-        }
-      >
-        {/* The two questions this screen is opened to answer, one gesture
+                {status === "AWAITING_RELEASE" ? null : (
+                  <FilterChip
+                    label="Status"
+                    value={STATUS_FILTER_LABEL[status]}
+                    onRemove={() => setStatus("AWAITING_RELEASE")}
+                  />
+                )}
+              </>
+            }
+          >
+            {/* The two questions this screen is opened to answer, one gesture
             each. `AWAITING_RELEASE` is a server-side filter spanning
             `GENERATED` and `AMENDED`, so it is not the same as either. */}
-        <SegmentedControl<StatusFilter>
-          label="Status"
-          value={status}
-          onChange={setStatus}
-          segments={[
-            { value: "AWAITING_RELEASE", label: "Awaiting release" },
-            { value: "AMENDED", label: "Amended" },
-            { value: "RELEASED", label: "Released" },
-          ]}
-        />
+            <SegmentedControl<StatusFilter>
+              label="Status"
+              value={status}
+              onChange={setStatus}
+              segments={[
+                { value: "AWAITING_RELEASE", label: "Awaiting release" },
+                { value: "AMENDED", label: "Amended" },
+                { value: "RELEASED", label: "Released" },
+              ]}
+            />
 
-        <FilterField label="Status">
-          <select
-            aria-label="Status"
-            value={status}
-            onChange={(event) => setStatus(event.target.value as StatusFilter)}
-            className={FILTER_CONTROL}
-          >
-            <option value="AWAITING_RELEASE">Awaiting release</option>
-            {REPORT_STATUSES.map((value) => (
-              <option key={value} value={value}>
-                {REPORT_LABEL[value]}
-              </option>
-            ))}
-            <option value="ALL">All</option>
-          </select>
-        </FilterField>
-      </FilterBar>
+            <FilterField label="Status">
+              <select
+                aria-label="Status"
+                value={status}
+                onChange={(event) => setStatus(event.target.value as StatusFilter)}
+                className={FILTER_CONTROL}
+              >
+                <option value="AWAITING_RELEASE">Awaiting release</option>
+                {REPORT_STATUSES.map((value) => (
+                  <option key={value} value={value}>
+                    {REPORT_LABEL[value]}
+                  </option>
+                ))}
+                <option value="ALL">All</option>
+              </select>
+            </FilterField>
+          </FilterBar>
 
-      {list.error ? <Alert tone="error">{list.error}</Alert> : null}
+          {list.error ? <Alert tone="error">{list.error}</Alert> : null}
 
-      <DataTable
-        columns={columns}
-        rows={list.rows}
-        rowKey={(row) => row.id}
-        rowHref={(row) => `/reports/${row.id}`}
-        rowClassName={(row) =>
-          row.status === "AMENDED" ? "border-l-4 border-l-error" : "border-l-4 border-l-transparent"
-        }
-        caption="Laboratory reports"
-        loading={list.loading}
-        loadingLabel="Loading reports"
-        emptyState={
-          <EmptyState
-            icon={<FileCheck aria-hidden="true" className="size-5" />}
-            title={
-              status === "AWAITING_RELEASE"
-                ? "Nothing is waiting to go out."
-                : "No reports match these filters."
+          <DataTable
+            columns={columns}
+            rows={list.rows}
+            rowKey={(row) => row.id}
+            rowHref={(row) => `/reports/${row.id}`}
+            rowClassName={(row) =>
+              row.status === "AMENDED"
+                ? "border-l-4 border-l-error"
+                : "border-l-4 border-l-transparent"
             }
-            description={
-              status === "AWAITING_RELEASE"
-                ? "A report appears here once it has been generated from verified results."
-                : "A report is generated from an order whose results are verified."
+            caption="Laboratory reports"
+            loading={list.loading}
+            loadingLabel="Loading reports"
+            emptyState={
+              <EmptyState
+                icon={<FileCheck aria-hidden="true" className="size-5" />}
+                title={
+                  status === "AWAITING_RELEASE"
+                    ? "Nothing is waiting to go out."
+                    : "No reports match these filters."
+                }
+                description={
+                  status === "AWAITING_RELEASE"
+                    ? "A report appears here once it has been generated from verified results."
+                    : "A report is generated from an order whose results are verified."
+                }
+              />
             }
           />
-        }
-      />
 
-      <Pagination
-        page={list.meta.page ?? 1}
-        pageSize={list.meta.pageSize ?? 25}
-        total={list.meta.total ?? 0}
-        onPageChange={list.setPage}
-      />
+          <Pagination
+            page={list.meta.page ?? 1}
+            pageSize={list.meta.pageSize ?? 25}
+            total={list.meta.total ?? 0}
+            onPageChange={list.setPage}
+          />
+        </>
+      )}
     </div>
   );
 }

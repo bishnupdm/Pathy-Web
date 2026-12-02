@@ -3,12 +3,13 @@
 import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { ClipboardCheck } from "lucide-react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 
 import { useAuth } from "@/lib/auth-context";
 import { branchFilter, useBranch } from "@/lib/branch-context";
 import { usePaginatedList } from "@/lib/use-paginated-list";
 import { useRowCursor } from "@/lib/use-row-cursor";
+import { useUrlFilter } from "@/lib/use-url-filter";
 import { useCatalogueOptions } from "@/features/master-data/use-catalogue-options";
 import { Alert } from "@/components/ui/alert";
 import { DataTable, EmptyState } from "@/components/ui/data-table";
@@ -20,6 +21,7 @@ import { SearchInput } from "@/components/ui/search-input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { StatusBadge } from "@/components/status-badge";
 import { PRIORITY_LABEL } from "@/features/orders/types";
+import { WorklistSurface } from "@/features/worklists/worklist-surface";
 import { BreachMarker } from "@/features/results/breach-marker";
 import { sheetHrefWithContext } from "@/features/results/next-in-worklist";
 import {
@@ -105,11 +107,12 @@ function rail(row: WorklistRow): string {
  */
 export default function WorklistPage() {
   const router = useRouter();
-  const searchParams = useSearchParams();
   const { can } = useAuth();
   const { branchId } = useBranch();
 
-  const [stage, setStage] = useState<StageFilter>(() => stageFrom(searchParams.get("stage")));
+  // The stage lives in the URL: three of the queue strip's entries are
+  // stages of this list, and each has to be a place to come back to (UI-15).
+  const [stage, setStage] = useUrlFilter<StageFilter>("stage", stageFrom);
   const [departmentId, setDepartmentId] = useState("");
   const [breached, setBreached] = useState("");
   // The same picker every configuration screen uses for a master-data
@@ -282,6 +285,8 @@ export default function WorklistPage() {
         title="Laboratory worklist"
         description="Specimens the laboratory holds, with reporting still outstanding."
       />
+
+      <WorklistSurface />
 
       <FilterBar
         search={

@@ -25,6 +25,18 @@ export interface Tab<T extends string> {
   label: string;
   /** A count beside the label — "Samples 3". Omit rather than show zero. */
   count?: number;
+  /**
+   * Present but not yet openable — added for the registration workspace's
+   * step rail (Phase UI-13), where step ③ exists from the start and cannot
+   * be reached until a visit does.
+   *
+   * It is deliberately rendered rather than hidden: the shape of a task
+   * should be visible before the task is done. Arrow keys skip it, so the
+   * roving tabindex never lands on something that cannot be selected, and
+   * `aria-disabled` says so rather than `disabled`, which would take it out
+   * of the tab list entirely.
+   */
+  disabled?: boolean;
 }
 
 export function Tabs<T extends string>({
@@ -45,25 +57,36 @@ export function Tabs<T extends string>({
     const index = tabs.findIndex((tab) => tab.value === value);
     if (index < 0) return;
 
-    /** Wraps at both ends. */
-    const select = (position: number) => {
-      const wrapped = ((position % tabs.length) + tabs.length) % tabs.length;
-      const next = tabs[wrapped];
-      if (next) onChange(next.value);
+    /**
+     * Wraps at both ends, and steps over anything disabled.
+     *
+     * `step` is the direction, so a sweep from either end cannot settle on
+     * a tab that refuses selection. A row with nothing selectable but the
+     * current tab leaves it where it is.
+     */
+    const select = (position: number, step: number) => {
+      for (let attempt = 0; attempt < tabs.length; attempt += 1) {
+        const wrapped = (((position + attempt * step) % tabs.length) + tabs.length) % tabs.length;
+        const next = tabs[wrapped];
+        if (next && next.disabled !== true) {
+          onChange(next.value);
+          return;
+        }
+      }
     };
 
     if (event.key === "ArrowRight") {
       event.preventDefault();
-      select(index + 1);
+      select(index + 1, 1);
     } else if (event.key === "ArrowLeft") {
       event.preventDefault();
-      select(index - 1);
+      select(index - 1, -1);
     } else if (event.key === "Home") {
       event.preventDefault();
-      select(0);
+      select(0, 1);
     } else if (event.key === "End") {
       event.preventDefault();
-      select(tabs.length - 1);
+      select(tabs.length - 1, -1);
     }
   }
 
@@ -76,22 +99,26 @@ export function Tabs<T extends string>({
     >
       {tabs.map((tab) => {
         const selected = tab.value === value;
+        const unavailable = tab.disabled === true && !selected;
         return (
           <button
             key={tab.value}
             type="button"
             role="tab"
             aria-selected={selected}
+            aria-disabled={unavailable ? true : undefined}
             // Roving tabindex: one tab stop for the whole list, arrows move
             // within it. That is the ARIA pattern, and it keeps a six-tab
             // row from costing six presses to get past.
             tabIndex={selected ? 0 : -1}
-            onClick={() => onChange(tab.value)}
+            onClick={unavailable ? undefined : () => onChange(tab.value)}
             className={
               "flex items-center gap-xs border-b-2 px-md py-sm text-body whitespace-nowrap transition-colors duration-fast " +
               (selected
                 ? "border-primary font-semibold text-primary"
-                : "border-transparent text-ink-secondary hover:border-border-strong hover:text-ink")
+                : unavailable
+                  ? "cursor-not-allowed border-transparent text-ink-disabled"
+                  : "border-transparent text-ink-secondary hover:border-border-strong hover:text-ink")
             }
           >
             {tab.label}

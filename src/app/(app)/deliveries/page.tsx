@@ -2,12 +2,12 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 
 import { ApiError, apiData } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
 import { branchFilter, useBranch } from "@/lib/branch-context";
 import { usePaginatedList } from "@/lib/use-paginated-list";
+import { useUrlFilter } from "@/lib/use-url-filter";
 import { useToast } from "@/lib/use-toast";
 import { Alert } from "@/components/ui/alert";
 import { EmptyState } from "@/components/ui/data-table";
@@ -18,6 +18,7 @@ import { SearchInput } from "@/components/ui/search-input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton, SkeletonRegion } from "@/components/ui/skeleton";
 import { Surface } from "@/components/ui/surface";
+import { WorklistSurface } from "@/features/worklists/worklist-surface";
 import { DeliveryRow } from "@/features/reports/delivery-panel";
 import {
   CHANNEL_LABEL,
@@ -72,10 +73,11 @@ function statusFrom(requested: string | null): StatusFilter {
 export default function DeliveriesPage() {
   const { can } = useAuth();
   const { branchId } = useBranch();
-  const searchParams = useSearchParams();
   const toast = useToast();
 
-  const [status, setStatus] = useState<StatusFilter>(() => statusFrom(searchParams.get("status")));
+  // Queued and Failed are two of the queue strip's entries, so the status
+  // is the URL's rather than this screen's alone (UI-15).
+  const [status, setStatus] = useUrlFilter<StatusFilter>("status", statusFrom);
   const [channel, setChannel] = useState<DeliveryChannel | "">("");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -130,6 +132,8 @@ export default function DeliveriesPage() {
         title="Deliveries"
         description="Reports on their way to patients, and the ones that did not arrive."
       />
+
+      <WorklistSurface />
 
       <FilterBar
         search={

@@ -1,7 +1,15 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import type { Sample } from "./types";
@@ -832,5 +840,117 @@ describe("Specimen reception", () => {
       expect(screen.getByRole("button", { name: /Accept SMP-00041/ })).toBeTruthy();
     });
     expect(screen.queryByRole("button", { name: /Reject SMP-00041/ })).toBeNull();
+  });
+});
+
+// ------------------------------------------------------ the collection list
+
+/**
+ * What the collection list asks for, and what it must not hide.
+ *
+ * The screen used to default its date range to today over
+ * `samples.created_at` — the day the *order* planned the specimen, which is
+ * the only date `GET /samples` can bound. So a tube ordered yesterday
+ * evening and drawn this morning, which is the most ordinary outstanding
+ * specimen a collection room has, was not on the list that exists to show
+ * it. `DashboardService` counts those same specimens with no date bound at
+ * all, so the tile linking here disagreed with the screen as well.
+ *
+ * These cases pin the request, not the layout: filtering is the server's,
+ * and the row count has to describe the rows (docs/UI_UX.md §5.1).
+ */
+describe("the collection list", () => {
+  async function renderList() {
+    permissions.current = ["sample:read", "sample:collect"];
+    const { default: SamplesPage } = await import("@/app/(app)/samples/page");
+    const view = render(<SamplesPage />);
+    await waitFor(() => {
+      expect(calls.length).toBeGreaterThan(0);
+    });
+    return view;
+  }
+
+  /** Every list request, in order. */
+  const listCalls = () => calls.filter((call) => call.startsWith("GET /api/v1/samples?"));
+
+  it("opens on outstanding work with no date bound at all", async () => {
+    answers.current["/api/v1/samples"] = { data: [sample()], meta: { total: 1 } };
+    await renderList();
+
+    expect(listCalls()[0]).toBe("GET /api/v1/samples?page=1&pageSize=25&status=OUTSTANDING");
+    for (const call of listCalls()) {
+      expect(call).not.toContain("from=");
+      expect(call).not.toContain("to=");
+    }
+  });
+
+  it("lists a tube planned yesterday, which is the ordinary outstanding one", async () => {
+    const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    answers.current["/api/v1/samples"] = {
+      data: [sample({ createdAt: yesterday })],
+      meta: { total: 1 },
+    };
+
+    await renderList();
+
+    // Rendered, because nothing was narrowed in the browser and nothing in
+    // the request asked the server to narrow it either.
+    expect(await screen.findByText("ORD-2026-00982")).toBeTruthy();
+    expect(listCalls()[0]).not.toContain("from=");
+  });
+
+  it("still narrows to a planned day when one is asked for, and says which", async () => {
+    answers.current["/api/v1/samples"] = { data: [sample()], meta: { total: 1 } };
+    await renderList();
+
+    fireEvent.change(screen.getByLabelText("Planned from"), { target: { value: "2026-11-30" } });
+    fireEvent.change(screen.getByLabelText("Planned to"), { target: { value: "2026-11-30" } });
+
+    await waitFor(() => {
+      expect(listCalls().at(-1)).toContain("from=2026-11-30");
+    });
+    expect(listCalls().at(-1)).toContain("to=2026-11-30");
+
+    // The chip names the column it bounds, because "required since" implied
+    // a due date the domain model does not have.
+    expect(screen.getByText("Planned:")).toBeTruthy();
+  });
+
+  it("goes back to unbounded when the date chip is removed, not back to today", async () => {
+    answers.current["/api/v1/samples"] = { data: [sample()], meta: { total: 1 } };
+    await renderList();
+
+    fireEvent.change(screen.getByLabelText("Planned from"), { target: { value: "2026-11-30" } });
+    await waitFor(() => {
+      expect(listCalls().at(-1)).toContain("from=2026-11-30");
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: "Remove the planned filter" }));
+
+    await waitFor(() => {
+      expect(listCalls().at(-1)).not.toContain("from=");
+    });
+    expect(listCalls().at(-1)).toBe("GET /api/v1/samples?page=1&pageSize=25&status=OUTSTANDING");
+  });
+
+  it("keeps honouring a status a link preset, and asks for no date for it", async () => {
+    // Unchanged from before: a dashboard tile lands here already filtered,
+    // and the figure clicked has to agree with the rows shown (§5.3).
+    searchParams.current = new URLSearchParams("status=RECEIVED");
+    answers.current["/api/v1/samples"] = { data: [], meta: { total: 0 } };
+
+    await renderList();
+
+    expect(listCalls()[0]).toBe("GET /api/v1/samples?page=1&pageSize=25&status=RECEIVED");
+    // And the chip still says why the list is narrowed.
+    expect(screen.getByRole("button", { name: "Remove the status filter" })).toBeTruthy();
+  });
+
+  it("refuses the screen to somebody who cannot read a specimen", async () => {
+    const { default: SamplesPage } = await import("@/app/(app)/samples/page");
+    permissions.current = [];
+    render(<SamplesPage />);
+
+    expect(screen.getByText("No access to specimens")).toBeTruthy();
   });
 });

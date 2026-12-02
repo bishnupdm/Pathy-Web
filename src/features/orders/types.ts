@@ -1,5 +1,8 @@
 import type { Patient } from "@/features/patients/types";
 
+/** Which discipline a test reports in — re-exported from the result feature. */
+type ResultType = "QUANTITATIVE" | "MICROBIOLOGY" | "NARRATIVE";
+
 export type OrderStatus = "CONFIRMED" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
 export type OrderItemStatus = "PENDING" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
 export type OrderPriority = "ROUTINE" | "URGENT" | "STAT";
@@ -14,8 +17,40 @@ export interface Orderable {
   price: string;
 }
 
-/** Which discipline a test reports in — re-exported from the result feature. */
-type ResultType = "QUANTITATIVE" | "MICROBIOLOGY" | "NARRATIVE";
+/**
+ * A test from the catalogue, with the four fields the order screen reads
+ * beyond name, code and price.
+ *
+ * `GET /api/v1/tests` returns the whole entity — `CatalogueService.list`
+ * selects no column list — so these arrive on every row already. That is
+ * what lets the builder say which tubes an order will plan *before* it is
+ * placed, which is the last moment a receptionist can still ask the patient
+ * (docs/UI_IMPLEMENTATION_PLAN.md §R.2 A-9).
+ *
+ * `sampleTypeId` is nullable and means it: a test with no specimen type
+ * needs no tube, and `SamplesService.planForOrder` skips it rather than
+ * refusing it.
+ */
+export interface OrderableTest extends Orderable {
+  departmentId: string | null;
+  sampleTypeId: string | null;
+  containerId: string | null;
+  resultType: ResultType;
+  /** Minutes. Null where the test states no target. */
+  turnaroundTime: number | null;
+}
+
+/**
+ * What `GET /api/v1/packages/:id` returns: the package, plus the tests it
+ * contains.
+ *
+ * The list endpoint does not carry them, which is why a package's
+ * contribution to the specimen plan needs this detail call — one per
+ * package, once (`PackagesService.detail`).
+ */
+export interface PackageDetail extends Orderable {
+  tests: OrderableTest[];
+}
 
 export interface OrderItem {
   id: string;

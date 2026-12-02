@@ -3,13 +3,13 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Printer, TestTubes } from "lucide-react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 
 import { useAuth } from "@/lib/auth-context";
 import { branchFilter, useBranch } from "@/lib/branch-context";
 import { usePaginatedList } from "@/lib/use-paginated-list";
+import { useUrlFilter } from "@/lib/use-url-filter";
 import { useToast } from "@/lib/use-toast";
-import { todayIso } from "@/lib/format";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/data-table";
@@ -25,6 +25,7 @@ import { CollectionGroup, groupSamples } from "@/features/samples/collection-gro
 import { RejectSampleForm } from "@/features/samples/reject-form";
 import { ScanNotice } from "@/features/samples/scan-notice";
 import { useScan } from "@/features/samples/use-scan";
+import { WorklistSurface } from "@/features/worklists/worklist-surface";
 import { SAMPLE_STATUSES } from "@/features/samples/types";
 import type { Sample, SampleStatus } from "@/features/samples/types";
 
@@ -58,10 +59,15 @@ function statusFrom(requested: string | null): StatusFilter {
 /**
  * Collection — docs/PHASES.md §16, docs/UI_IMPLEMENTATION_PLAN.md §S.6.2.
  *
- * Opens on what is outstanding today, because "what still needs drawing" is
- * the question a collection room asks all day. Received and rejected
- * specimens are a deliberate second click: they are history, and history on
- * the default screen is what makes the live work hard to see.
+ * Opens on what is outstanding, because "what still needs drawing" is the
+ * question a collection room asks all day. Received and rejected specimens
+ * are a deliberate second click: they are history, and history on the
+ * default screen is what makes the live work hard to see.
+ *
+ * **Outstanding, not outstanding today.** The status filter is what keeps
+ * history off this screen; a date default did it a second time and got it
+ * wrong, because the only date the API can bound is the day the specimen
+ * was planned — see the range's own note below.
  *
  * ## Phase UI-17 changed two things, and both were costing a working day
  *
@@ -89,7 +95,6 @@ function statusFrom(requested: string | null): StatusFilter {
  */
 export default function SamplesPage() {
   const router = useRouter();
-  const searchParams = useSearchParams();
   const { can } = useAuth();
   const { branchId } = useBranch();
   const toast = useToast();
@@ -97,18 +102,41 @@ export default function SamplesPage() {
   /** Sample ids to print labels for. Ids, not rows: a row is a page away. */
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
 
-  const [status, setStatus] = useState<StatusFilter>(() => statusFrom(searchParams.get("status")));
+  // The filter is the URL's, so "To draw" and "Awaiting reception" are
+  // places this screen can be linked into and come back to (UI-15).
+  const [status, setStatus] = useUrlFilter<StatusFilter>("status", statusFrom);
   /**
-   * The date range opens on today, except when a link asked for a status.
+   * The date range starts **empty**, and the date it filters is the day the
+   * specimen was *planned*.
    *
-   * The dashboard's counts are not date-bounded, so a tile reading "6
-   * awaiting results" that landed on a list showing two — because four of
-   * those specimens were drawn yesterday — would be read as a bug in the
-   * figure rather than a filter on the screen.
+   * `GET /samples` bounds `from`/`to` on `samples.created_at`, which is
+   * stamped when `OrdersService` plans the specimen inside the transaction
+   * that writes the order — so it is the order's date, not a collection
+   * date. Nothing in the schema carries a date a specimen is *due*: a
+   * sample has `collected_at`, `received_at` and `rejected_at`, all of
+   * which are stamped by the event, and none of which exists while the tube
+   * is still waiting.
+   *
+   * This screen used to open on today anyway, which hid a tube ordered
+   * yesterday evening and drawn this morning — the single most normal
+   * outstanding specimen there is. Outstanding work is not a calendar
+   * question, and "what still needs drawing" has to mean all of it.
+   *
+   * Empty is also what makes the list agree with the dashboard tile that
+   * links here: `DashboardService.samplesSection` counts every `PENDING`
+   * and `COLLECTED` specimen on a live order with no date bound at all, so
+   * a tile reading 6 landing on a list of 2 would be read as a bug in the
+   * figure rather than a filter on the screen. The same reasoning used to
+   * be written here as an exception for links carrying `?status=`; it
+   * applies to the default too, which is what this fixes.
+   *
+   * The opposite default — today — is still right for visits and orders,
+   * which ask "what is happening now" about a record that is complete when
+   * it is written. This is the billing ledger's reasoning, on specimens
+   * (docs/DESIGN.md §39, §79).
    */
-  const dated = searchParams.get("status") === null;
-  const [from, setFrom] = useState(dated ? todayIso() : "");
-  const [to, setTo] = useState(dated ? todayIso() : "");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
 
   /** The specimen a rejection is being written for, if any. */
   const [rejecting, setRejecting] = useState<Sample | null>(null);
@@ -173,8 +201,7 @@ export default function SamplesPage() {
     });
   }
 
-  const todayValue = todayIso();
-  const defaultRange = from === todayValue && to === todayValue;
+  const dated = from !== "" || to !== "";
 
   return (
     <div className="flex flex-col gap-xl">
@@ -197,6 +224,8 @@ export default function SamplesPage() {
           ) : undefined
         }
       />
+
+      <WorklistSurface />
 
       <FilterBar
         search={
@@ -228,16 +257,19 @@ export default function SamplesPage() {
                 onRemove={() => setStatus("OUTSTANDING")}
               />
             )}
-            {defaultRange ? null : (
+            {/* As on the billing ledger, the default is **no** date bound,
+                so a chip appears only once one has been added — and removing
+                it goes back to unbounded rather than to today. */}
+            {dated ? (
               <FilterChip
-                label="Required since"
-                value={from === "" && to === "" ? "Any date" : `${from || "…"} – ${to || "…"}`}
+                label="Planned"
+                value={`${from || "…"} – ${to || "…"}`}
                 onRemove={() => {
-                  setFrom(todayIso());
-                  setTo(todayIso());
+                  setFrom("");
+                  setTo("");
                 }}
               />
-            )}
+            ) : null}
           </>
         }
       >
@@ -290,8 +322,12 @@ export default function SamplesPage() {
             narrowed one page client-side would make the count a lie
             (B-15, §S.10 criterion 9). */}
 
+        {/* "Planned", because that is the column the API bounds — the day
+            the order was placed and the specimen became required. Labelling
+            it "Required since" implied a due date the domain model does not
+            have. */}
         <DateRange
-          label="Required since"
+          label="Planned"
           from={from}
           to={to}
           onChange={(range) => {

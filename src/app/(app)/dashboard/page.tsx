@@ -7,6 +7,7 @@ import { ApiError, apiData } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
 import { branchFilter, useBranch } from "@/lib/branch-context";
 import { formatMoney } from "@/lib/money";
+import { landingPath } from "@/components/shell/landing";
 import { Alert } from "@/components/ui/alert";
 import { PageHeader } from "@/components/ui/page-header";
 import { DetailSkeleton } from "@/components/ui/skeleton";
@@ -93,17 +94,28 @@ export default function DashboardPage() {
   const persona = useMemo(() => derivePersona(can), [can]);
 
   /**
-   * Somebody without `dashboard:read` is sent to the start of the workflow.
+   * Somebody without `dashboard:read` is sent on to their own first screen.
    *
    * A receptionist holds no dashboard grant in the default roles, and the
    * root route lands here — so without this redirect the first thing they
    * would see each morning is a refusal. Decided in the browser because
    * that is the only place the session is known; the server component at
    * `/` cannot read a token held in memory.
+   *
+   * It used to be `/patients` outright, which is only right for the two
+   * roles that register patients; `landingPath` asks the permissions
+   * instead (docs/UI_UX.md §4.2).
+   *
+   * **It cannot bounce back here.** `/dashboard` is a candidate only for a
+   * caller who may read it, and this runs only when they may not — so the
+   * answer is either another screen or `null`, and `null` is rendered
+   * below rather than redirected.
    */
+  const onward = useMemo(() => (canRead ? null : landingPath(can)), [canRead, can]);
+
   useEffect(() => {
-    if (user && !canRead) router.replace("/patients");
-  }, [user, canRead, router]);
+    if (user && !canRead && onward !== null) router.replace(onward);
+  }, [user, canRead, onward, router]);
 
   useEffect(() => {
     if (!canRead) return;
@@ -130,7 +142,18 @@ export default function DashboardPage() {
     };
   }, [canRead, branchId]);
 
-  if (!canRead) return null;
+  // Nothing is rendered while the redirect above is in flight. When there
+  // is nowhere to send them, this screen is the one that says so — an empty
+  // membership is a thing an administrator has to fix, not a blank page.
+  if (!canRead) {
+    return onward === null ? (
+      <Alert tone="info" title="No screens available">
+        Your role includes none of this laboratory&rsquo;s screens. An administrator can grant
+        access.
+      </Alert>
+    ) : null;
+  }
+
   if (loading) return <DetailSkeleton label="Loading the dashboard" />;
 
   if (error) {

@@ -309,7 +309,11 @@ describe("isVisible", () => {
 
 describe("navigation for the default roles", () => {
   it("shows a receptionist the front-desk entries and no laboratory queue", () => {
+    // `Registration` arrived with UI-13 and is gated on `patient:create`
+    // **and** `visit:create` — the two acts the workspace performs. It is
+    // first because that is where the front desk's day starts.
     expect(operationsFor(DEFAULT_ROLES.receptionist)).toEqual([
+      "Registration",
       "Patients",
       "Visits",
       "Orders",
@@ -317,6 +321,22 @@ describe("navigation for the default roles", () => {
       "Deliveries",
       "Billing",
     ]);
+  });
+
+  it("shows no registration workspace to a role that cannot open a visit", () => {
+    // Every other default role lacks `patient:create`, `visit:create` or
+    // both, and a workspace that stopped at step ② would be worse than the
+    // patient list they already have.
+    for (const role of [
+      DEFAULT_ROLES.technician,
+      DEFAULT_ROLES.verifier,
+      DEFAULT_ROLES.sampleCollector,
+      DEFAULT_ROLES.branchManager,
+      DEFAULT_ROLES.accountant,
+      DEFAULT_ROLES.doctor,
+    ]) {
+      expect(operationsFor(role)).not.toContain("Registration");
+    }
   });
 
   it("shows a sample collector only collection and its context", () => {
@@ -384,12 +404,15 @@ describe("navigation for the default roles", () => {
 
   it("never offers an entry for a route that does not exist", () => {
     // §84: a navigation entry is never added for a module that is not
-    // built. `Specimen reception` joined the rail with UI-17, which built
-    // `/reception`. `Registration` waits for UI-13 to build
-    // `/registration` — it must not appear before then.
+    // built. `Specimen reception` joined the rail with UI-17 and
+    // `Registration` with UI-13, each when its route was built. Inventory
+    // and audit have no module at all — `audit:read` has no controller
+    // behind it — so neither may appear until one exists.
     const labels = NAV_GROUPS.flatMap((group) => group.items.map((item) => item.label));
     expect(labels).toContain("Specimen reception");
-    expect(labels).not.toContain("Registration");
+    expect(labels).toContain("Registration");
+    expect(labels).not.toContain("Inventory");
+    expect(labels).not.toContain("Audit");
   });
 
   it("labels the configuration group for the people who open it", () => {
