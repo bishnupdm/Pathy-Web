@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 
+import { Suspense } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -13,6 +15,7 @@ import {
 import userEvent from "@testing-library/user-event";
 
 import type { Sample } from "./types";
+import type { SpecimenSituation } from "./lineage";
 
 /**
  * Collection and reception — the properties UI-17 must not lose.
@@ -952,5 +955,371 @@ describe("the collection list", () => {
     render(<SamplesPage />);
 
     expect(screen.getByText("No access to specimens")).toBeTruthy();
+  });
+});
+
+// ------------------------------------------------------- specimen lineage
+
+/**
+ * The recollection chain on `/samples/[sampleId]` — §R.2 A-3 (UI-16).
+ *
+ * Rendered through the real page, because the properties worth holding are
+ * the page's: that the forward link is derived from an endpoint that already
+ * exists, that an ordinary tube grows no empty slot, and that a rejection is
+ * stated as a fact rather than as a fault.
+ */
+describe("Specimen lineage", () => {
+  async function renderDetail(perms = ["sample:read", "result:read"]) {
+    permissions.current = perms;
+    const { default: SampleDetailPage } = await import("@/app/(app)/samples/[sampleId]/page");
+
+    // `use(params)` suspends until the route's promise settles. `act` has to
+    // wrap the render and be awaited, or the suspension never resolves and
+    // the boundary's fallback is all there is to assert against.
+    await act(async () => {
+      render(
+        <Suspense fallback={null}>
+          <SampleDetailPage params={Promise.resolve({ sampleId: "s-1" })} />
+        </Suspense>,
+      );
+    });
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { level: 1 })).toBeTruthy();
+    });
+  }
+
+  const rejected = () =>
+    sample({
+      id: "s-1",
+      barcode: "SMP-00041",
+      status: "REJECTED",
+      rejectionReason: "Haemolysed",
+      rejectedAt: "2026-11-30T09:30:00.000Z",
+    });
+
+  const redrawn = () =>
+    sample({
+      id: "s-2",
+      barcode: "SMP-00042",
+      status: "COLLECTED",
+      replacesSampleId: "s-1",
+      collectedAt: "2026-11-30T10:00:00.000Z",
+    });
+
+  it("derives the forward link from the order's specimens, with no new endpoint", async () => {
+    answers.current = {
+      "/api/v1/samples/s-1": { data: rejected() },
+      "/api/v1/samples/s-1/events": { data: [] },
+      "/api/v1/orders/o-1/samples": { data: [rejected(), redrawn()] },
+    };
+
+    await renderDetail();
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Recollection chain" })).toBeTruthy();
+    });
+
+    // The replacement is reachable, which it was not before: the column
+    // points backwards only and no endpoint filters on it.
+    const chain = screen.getByRole("list", { name: "Recollection chain" });
+    expect(within(chain).getByRole("link", { name: "SMP-00042" })).toBeTruthy();
+
+    // And it came from the endpoint that already answers this, unparameterised.
+    expect(calls).toContain("GET /api/v1/orders/o-1/samples");
+    expect(calls.filter((call) => call.includes("?"))).toEqual([]);
+  });
+
+  it("states a rejection as a fact, not as an error", async () => {
+    answers.current = {
+      "/api/v1/samples/s-1": { data: rejected() },
+      "/api/v1/samples/s-1/events": { data: [] },
+      "/api/v1/orders/o-1/samples": { data: [rejected(), redrawn()] },
+    };
+
+    await renderDetail();
+
+    const statement = await waitFor(() => screen.getByText("This specimen was rejected"));
+    const block = statement.closest("[role]");
+
+    // `role="status"`, never `role="alert"`: a rejected tube is operational
+    // state, and the feedback palette would read as a software fault (task 6).
+    expect(block?.getAttribute("role")).toBe("status");
+    // The business-status palette, not the error one.
+    expect(block?.className).toContain("bg-status-rejected-bg");
+    expect(block?.className).not.toContain("bg-error-soft");
+  });
+
+  it("says what has to happen next when nothing has been redrawn", async () => {
+    answers.current = {
+      "/api/v1/samples/s-1": { data: rejected() },
+      "/api/v1/samples/s-1/events": { data: [] },
+      "/api/v1/orders/o-1/samples": { data: [rejected()] },
+    };
+
+    await renderDetail();
+
+    await waitFor(() => {
+      expect(screen.getByText(/No replacement has been drawn/)).toBeTruthy();
+    });
+    // A-4: refusing without saying what to do is the gap this closes.
+    expect(screen.getByText(/until one is drawn and received/)).toBeTruthy();
+  });
+
+  it("does not claim a tube was never redrawn while it is still reading", async () => {
+    // "No replacement has been drawn" is a claim about the order, and until
+    // the order's specimens have been read this screen cannot make it. A
+    // failed read is not evidence of absence either.
+    answers.current = {
+      "/api/v1/samples/s-1": { data: rejected() },
+      "/api/v1/samples/s-1/events": { data: [] },
+      "/api/v1/orders/o-1/samples": { error: { status: 500, message: "nope" } },
+    };
+
+    await renderDetail();
+
+    // The rejection and its reason are stated — that much is on the sample.
+    await waitFor(() => {
+      expect(screen.getByText("This specimen was rejected")).toBeTruthy();
+    });
+    expect(screen.getByText(/Haemolysed/)).toBeTruthy();
+    // The half it cannot know is simply not said.
+    expect(screen.queryByText(/No replacement has been drawn/)).toBeNull();
+  });
+
+  it("grows no empty forward slot on an ordinary tube", async () => {
+    answers.current = {
+      "/api/v1/samples/s-1": { data: sample() },
+      "/api/v1/samples/s-1/events": { data: [] },
+      "/api/v1/orders/o-1/samples": { data: [sample()] },
+    };
+
+    await renderDetail();
+
+    // The acceptance criterion, stated as the page: no panel, no heading,
+    // no placeholder.
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "History" })).toBeTruthy();
+    });
+    expect(screen.queryByRole("heading", { name: "Recollection chain" })).toBeNull();
+  });
+
+  it("reads two consecutive recollections as one chain", async () => {
+    const second = sample({
+      id: "s-2",
+      barcode: "SMP-00042",
+      status: "REJECTED",
+      rejectionReason: "Clotted",
+      replacesSampleId: "s-1",
+    });
+    const third = sample({ id: "s-3", barcode: "SMP-00043", replacesSampleId: "s-2" });
+
+    answers.current = {
+      "/api/v1/samples/s-1": { data: rejected() },
+      "/api/v1/samples/s-1/events": { data: [] },
+      "/api/v1/orders/o-1/samples": { data: [rejected(), second, third] },
+    };
+
+    await renderDetail();
+
+    const chain = await waitFor(() => screen.getByRole("list", { name: "Recollection chain" }));
+
+    // Three links in draw order, and the one on screen marked rather than
+    // linked to itself.
+    const rows = within(chain).getAllByRole("listitem");
+    expect(rows).toHaveLength(3);
+    expect(rows[0]?.textContent).toContain("SMP-00041");
+    expect(rows[0]?.textContent).toContain("this specimen");
+    expect(within(chain).queryByRole("link", { name: "SMP-00041" })).toBeNull();
+    expect(within(chain).getByRole("link", { name: "SMP-00042" })).toBeTruthy();
+    expect(within(chain).getByRole("link", { name: "SMP-00043" })).toBeTruthy();
+    // The chain says where the specimen actually is now, which in a
+    // three-link chain is on the last link and not the one being read.
+    expect(screen.getByText(/Specimen 1 of 3 in this chain/)).toBeTruthy();
+  });
+
+  it("keeps the backward link when the order's specimens cannot be read", async () => {
+    answers.current = {
+      "/api/v1/samples/s-1": { data: { ...redrawn(), id: "s-1" } },
+      "/api/v1/samples/s-1/events": { data: [] },
+      "/api/v1/orders/o-1/samples": { error: { status: 500, message: "nope" } },
+    };
+
+    await renderDetail();
+
+    // A chain that cannot be drawn must not put an error over the tube in
+    // somebody's hand, and the link the sample's own column supplies stands.
+    await waitFor(() => {
+      expect(screen.getByRole("link", { name: "See the original" })).toBeTruthy();
+    });
+    expect(screen.queryByRole("heading", { name: "Recollection chain" })).toBeNull();
+  });
+});
+
+// ------------------------------------------------------- the order's line
+
+/**
+ * A rejected specimen, said on the ordered test it is holding up —
+ * §R.2 A-4 (UI-16 task 4).
+ *
+ * The order is where somebody asks "why is this test not back yet". Until
+ * now the Samples section listed the tubes and their statuses and nothing
+ * connected a rejected tube to the test waiting on it, which on a panel of
+ * six tests sharing three tubes is not a connection to leave to the reader.
+ */
+describe("SpecimenNote", () => {
+  async function note(situation: SpecimenSituation) {
+    const { SpecimenNote } = await import("./specimen-note");
+    render(<SpecimenNote situation={situation} />);
+  }
+
+  const rejectedLink = { id: "s-1", barcode: "SMP-00041", status: "REJECTED" as const };
+
+  it("says nothing when the specimen is not the problem", async () => {
+    await note(null);
+    // No empty row, no placeholder: the money columns are what this table
+    // is, and a note on every line would be noise on all of them.
+    expect(screen.queryByRole("paragraph")).toBeNull();
+    expect(document.body.textContent).toBe("");
+  });
+
+  it("names the tube and says no result can come until one is redrawn", async () => {
+    await note({
+      kind: "awaiting-recollection",
+      rejected: { ...rejectedLink, rejectionReason: "Haemolysed", current: false },
+    });
+
+    const link = screen.getByRole("link", { name: "SMP-00041" });
+    expect(link.getAttribute("href")).toBe("/samples/s-1");
+    expect(screen.getByText(/was rejected and not yet redrawn/)).toBeTruthy();
+    expect(screen.getByText(/No result can be reported/)).toBeTruthy();
+  });
+
+  it("states it in the business-status palette, not the feedback one", async () => {
+    await note({
+      kind: "awaiting-recollection",
+      rejected: { ...rejectedLink, rejectionReason: null, current: false },
+    });
+
+    const line = screen.getByText(/was rejected and not yet redrawn/).closest("p");
+    // A rejection is a fact about a tube (task 6).
+    expect(line?.className).toContain("text-status-rejected-fg");
+    expect(line?.className).not.toContain("text-error");
+  });
+
+  it("does not raise an alarm once a replacement is on its way", async () => {
+    await note({
+      kind: "recollected",
+      rejected: { ...rejectedLink, rejectionReason: "Haemolysed", current: false },
+      replacement: {
+        id: "s-2",
+        barcode: "SMP-00042",
+        status: "COLLECTED",
+        rejectionReason: null,
+        current: false,
+      },
+    });
+
+    expect(screen.getByRole("link", { name: "SMP-00042" })).toBeTruthy();
+    // Names the live tube and its state, so the reader learns nobody has to
+    // do anything — and in ordinary ink, because nothing is outstanding.
+    expect(screen.getByText(/collected/)).toBeTruthy();
+    const line = screen.getByText(/was rejected; redrawn as/).closest("p");
+    expect(line?.className).not.toContain("text-status-rejected-fg");
+  });
+});
+
+/**
+ * And the order screen actually wires it up.
+ *
+ * The derivation and the statement are asserted above; this is the join
+ * between them, and the acceptance criterion it carries is the one about
+ * requests: the forward link comes from a response the screen **already
+ * fetched**, with no new endpoint and no new query parameter.
+ */
+describe("the order's test lines", () => {
+  const line = (over: Record<string, unknown> = {}) => ({
+    id: "oi-1",
+    testId: "t-1",
+    packageId: null,
+    price: "100.00",
+    discount: "0.00",
+    netAmount: "100.00",
+    status: "PENDING",
+    test: { id: "t-1", name: "Serum sodium", code: "NA", resultType: "QUANTITATIVE" },
+    package: null,
+    ...over,
+  });
+
+  const order = (items: unknown[]) => ({
+    id: "o-1",
+    orderNumber: "ORD-2026-00982",
+    branchId: "b-1",
+    patientId: "p-1",
+    visitId: "v-1",
+    status: "IN_PROGRESS",
+    priority: "ROUTINE",
+    totalAmount: "100.00",
+    discountAmount: "0.00",
+    netAmount: "100.00",
+    version: 1,
+    createdAt: "2026-12-01T09:00:00.000Z",
+    items,
+  });
+
+  const carrying = (over: Partial<Sample>) => ({
+    ...sample(over),
+    items: [{ id: `si-${String(over.id ?? "s-1")}`, orderItemId: "oi-1", orderItem: null }],
+  });
+
+  async function renderOrder(perms = ["sample:read", "order:read"]) {
+    permissions.current = perms;
+    const { default: OrderDetailPage } = await import("@/app/(app)/orders/[orderId]/page");
+
+    await act(async () => {
+      render(
+        <Suspense fallback={null}>
+          <OrderDetailPage params={Promise.resolve({ orderId: "o-1" })} />
+        </Suspense>,
+      );
+    });
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { level: 1 })).toBeTruthy();
+    });
+  }
+
+  it("says on the line which specimen is holding it up", async () => {
+    answers.current = {
+      "/api/v1/orders/o-1": { data: order([line()]) },
+      "/api/v1/orders/o-1/samples": {
+        data: [carrying({ id: "s-1", status: "REJECTED", rejectionReason: "Haemolysed" })],
+      },
+    };
+
+    await renderOrder();
+
+    await waitFor(() => {
+      expect(screen.getByText(/was rejected and not yet redrawn/)).toBeTruthy();
+    });
+
+    // From the specimens the screen already fetched for its Samples section
+    // — one request, unparameterised, and no second endpoint.
+    expect(calls.filter((call) => call === "GET /api/v1/orders/o-1/samples")).toHaveLength(1);
+    expect(calls.filter((call) => call.includes("replaces"))).toEqual([]);
+  });
+
+  it("claims nothing about specimens to somebody who may not see them", async () => {
+    answers.current = {
+      "/api/v1/orders/o-1": { data: order([line()]) },
+      "/api/v1/orders/o-1/samples": {
+        data: [carrying({ id: "s-1", status: "REJECTED", rejectionReason: "Haemolysed" })],
+      },
+    };
+
+    await renderOrder(["order:read"]);
+
+    // Not fetched, so not stated. A line saying nothing is wrong because the
+    // reader may not see tubes would be the dishonest version of this.
+    expect(calls.filter((call) => call.includes("/samples"))).toEqual([]);
+    expect(screen.queryByText(/was rejected and not yet redrawn/)).toBeNull();
   });
 });

@@ -24,6 +24,7 @@ import {
   measurementInput,
   rowState,
 } from "./types";
+import { BlockedNotice } from "./blocked-notice";
 import type { EntrySheet, RowState, SheetRow } from "./types";
 
 /**
@@ -181,7 +182,7 @@ export function ResultEntry({
     <section className="flex flex-col gap-lg">
       {error ? <Alert tone="error">{error}</Alert> : null}
 
-      {sheet.blockedReason ? <Alert tone="info">{sheet.blockedReason}</Alert> : null}
+      <BlockedNotice sheet={sheet} />
 
       {/* A critical value is a telephone call, not a bold number. The alert
           stays until the call has been recorded, because Phase 12 refuses to

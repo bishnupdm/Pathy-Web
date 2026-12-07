@@ -29,14 +29,24 @@ interface ImportReport {
   counts: { tests: number; parameters: number; options: number; referenceRanges: number };
   tests: { code: string; name: string; parameters: number; referenceRanges: number }[];
   issues: ImportIssue[];
+  /**
+   * Imported, but needing configuration before it can be used — currently
+   * only "this test has no specimen type".
+   *
+   * Separate from `issues` because these do not stop the file being written,
+   * and rendering them in the error treatment would say the import failed
+   * when it succeeded. They still have to be shown: a test with no specimen
+   * type cannot be ordered, and the operator is the person who can fix it.
+   */
+  warnings?: ImportIssue[];
 }
 
 /** Shown in the help block, and loaded into the box by "Use this example". */
 const CSV_EXAMPLE = [
-  "testName,testCode,resultType,price,TAT,departmentCode,parameterName,parameterCode,unit,gender,lowValue,highValue,criticalLow,criticalHigh",
-  "Complete Blood Count,CBC,QUANTITATIVE,300.00,60,BIO,Haemoglobin,HGB,g/dL,MALE,13,17,7,20",
-  "Complete Blood Count,CBC,,,,,Haemoglobin,HGB,,FEMALE,12,15,7,20",
-  "Complete Blood Count,CBC,,,,,Platelet Count,PLT,10^3/uL,ANY,150,410,20,",
+  "testName,testCode,resultType,price,TAT,departmentCode,sampleType,container,parameterName,parameterCode,unit,gender,lowValue,highValue,criticalLow,criticalHigh",
+  "Complete Blood Count,CBC,QUANTITATIVE,300.00,60,BIO,EDTA,LAVENDER,Haemoglobin,HGB,g/dL,MALE,13,17,7,20",
+  "Complete Blood Count,CBC,,,,,,,Haemoglobin,HGB,,FEMALE,12,15,7,20",
+  "Complete Blood Count,CBC,,,,,,,Platelet Count,PLT,10^3/uL,ANY,150,410,20,",
 ].join("\n");
 
 const JSON_EXAMPLE = JSON.stringify(
@@ -48,6 +58,7 @@ const JSON_EXAMPLE = JSON.stringify(
       price: "450.00",
       turnaroundTime: 240,
       departmentCode: "BIO",
+      sampleTypeCode: "SERUM",
       parameters: [
         {
           name: "Albumin",
@@ -281,7 +292,7 @@ export default function ImportTestsPage() {
                 <dt className="inline font-semibold text-ink">Test</dt>{" "}
                 <dd className="inline font-mono">
                   testName*, testCode*, resultType, method, price, turnaroundTime, departmentCode,
-                  sampleTypeCode, containerCode, description, status
+                  sampleType, container, requiresSpecimen, description, status
                 </dd>
               </div>
               <div>
@@ -344,6 +355,7 @@ export default function ImportTestsPage() {
  */
 function Report({ report }: { report: ImportReport }) {
   const failed = report.issues.length > 0;
+  const warnings = report.warnings ?? [];
 
   return (
     <Surface level="outline" padding="md" className="flex flex-col gap-lg">
@@ -363,6 +375,27 @@ function Report({ report }: { report: ImportReport }) {
           </span>
         </Alert>
       )}
+
+      {/* Shown whether the file failed or not: a warning survives a
+          successful import and is the next thing to do about it. */}
+      {warnings.length > 0 ? (
+        <Alert
+          tone="warning"
+          title={`${String(warnings.length)} ${warnings.length === 1 ? "test" : "tests"} cannot be ordered yet`}
+        >
+          {report.applied
+            ? "These were imported, but no specimen type is set on them, so an order containing one will be refused. Set a specimen type on each under Tests."
+            : "No specimen type is set on these, so once imported an order containing one will be refused until you set one under Tests."}
+          <ul className="mt-xs flex flex-col gap-xs">
+            {warnings.map((issue, index) => (
+              <li key={`${String(issue.line)}-${issue.at ?? ""}-${String(index)}`}>
+                <span className="font-mono text-caption">{issue.at ?? "the file"}</span>
+                {issue.line === null ? "" : ` (line ${String(issue.line)})`} — {issue.message}
+              </li>
+            ))}
+          </ul>
+        </Alert>
+      ) : null}
 
       {failed ? (
         <div className="overflow-x-auto">

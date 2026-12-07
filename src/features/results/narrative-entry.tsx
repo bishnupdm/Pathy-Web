@@ -9,6 +9,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { CONTROL_BASE, TextAreaField, controlBorder } from "@/components/ui/field";
 import { Surface } from "@/components/ui/surface";
+import { BlockedNotice } from "./blocked-notice";
 import { NARRATIVE_SECTIONS } from "./types";
 import type { NarrativeSection, NarrativeSheet } from "./types";
 
@@ -167,7 +168,7 @@ export function NarrativeEntry({
     <section className="flex flex-col gap-lg">
       {error ? <Alert tone="error">{error}</Alert> : null}
 
-      {sheet.blockedReason ? <Alert tone="info">{sheet.blockedReason}</Alert> : null}
+      <BlockedNotice sheet={sheet} />
 
       {/* Applying a template overwrites what it has text for and leaves the
           rest alone, so the warning is about overwriting rather than losing

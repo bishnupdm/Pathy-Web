@@ -7,7 +7,8 @@ import { useCallback, useState } from "react";
 
 import { useRowCursor } from "@/lib/use-row-cursor";
 import { ROW_STATE_TONE, rowState } from "./types";
-import type { Result, ResultStatus, SheetRow } from "./types";
+import type { Result, ResultStatus, SheetHeader, SheetRow } from "./types";
+import type { Sample } from "@/features/samples/types";
 import { VerificationPanel } from "./verification-panel";
 
 /**
@@ -27,10 +28,22 @@ const toast = { show: vi.fn(), success: vi.fn(), error: vi.fn(), dismiss: vi.fn(
 vi.mock("@/lib/use-toast", () => ({ useToast: () => toast }));
 
 const post = vi.fn();
+/**
+ * What a GET answers with, by path fragment.
+ *
+ * `BlockedNotice` reads the order's specimens, so the mock has to be able to
+ * serve a real body rather than `{}`. A rejected answer is expressed as an
+ * `Error`, which is how the component's own `catch` is exercised.
+ */
+const bodies = { current: {} as Record<string, unknown> };
 vi.mock("@/lib/api-client", () => ({
   apiData: (path: string, options?: unknown) => {
     post(path, options);
-    return Promise.resolve({});
+    const key = Object.keys(bodies.current)
+      .filter((candidate) => path.startsWith(candidate))
+      .sort((a, b) => b.length - a.length)[0];
+    const body = key === undefined ? {} : bodies.current[key];
+    return body instanceof Error ? Promise.reject(body) : Promise.resolve(body);
   },
   apiRequest: () => Promise.resolve({ data: [] }),
   ApiError: class extends Error {},
@@ -54,6 +67,7 @@ Object.defineProperty(HTMLElement.prototype, "offsetParent", {
 
 afterEach(() => {
   cleanup();
+  bodies.current = {};
   post.mockReset();
   toast.success.mockReset();
   permissions.current = ["result:read", "result:enter", "result:verify"];
@@ -381,5 +395,182 @@ describe("VerificationPanel", () => {
     );
 
     expect(screen.queryByRole("button", { name: "Verify results" })).toBeNull();
+  });
+});
+
+// ------------------------------------------------------- BlockedNotice
+
+/**
+ * Why a sheet is closed, and what has to happen before it opens —
+ * §R.2 A-4 (UI-16 task 3).
+ *
+ * The rules:
+ *
+ * 1. The server's own sentence is always rendered, verbatim. It is the
+ *    sentence `assertEnterable` refuses the write with, so the screen and
+ *    the 409 cannot say different things.
+ * 2. A rejected specimen is stated in the business-status palette. The
+ *    feedback palette reads as a software fault, and the response to a
+ *    software fault is to try again rather than to draw another tube.
+ * 3. It names the tube, and whose move it is.
+ * 4. Without `sample:read` it still says why the screen is closed.
+ */
+describe("BlockedNotice", () => {
+  async function notice(
+    blockedReason: string | null,
+    over: Partial<SheetHeader["orderItem"]> = {},
+  ) {
+    const { BlockedNotice } = await import("./blocked-notice");
+    const sheet: SheetHeader = {
+      orderItem: {
+        id: "oi-1",
+        orderId: "o-1",
+        status: "PENDING",
+        test: { id: "t-1", name: "Serum sodium", code: "NA", method: null },
+        order: {
+          id: "o-1",
+          orderNumber: "ORD-2026-00982",
+          status: "IN_PROGRESS",
+          priority: "ROUTINE",
+        },
+        ...over,
+      },
+      sample: null,
+      drawnAt: "2026-12-01T09:00:00.000Z",
+      enterable: blockedReason === null,
+      blockedReason,
+    };
+
+    render(<BlockedNotice sheet={sheet} />);
+  }
+
+  /** A tube carrying `oi-1`, as `GET /orders/:id/samples` returns it. */
+  const tube = (over: Partial<Sample>): Sample => ({
+    id: "s-1",
+    barcode: "SMP-00041",
+    branchId: "b-1",
+    orderId: "o-1",
+    sampleTypeId: "st-1",
+    containerId: null,
+    status: "PENDING",
+    collectedAt: null,
+    receivedAt: null,
+    rejectedAt: null,
+    rejectionReason: null,
+    replacesSampleId: null,
+    version: 1,
+    createdAt: "2026-12-01T09:00:00.000Z",
+    items: [{ id: "si-1", orderItemId: "oi-1", orderItem: null }],
+    ...over,
+  });
+
+  it("says nothing at all while the sheet is open for entry", async () => {
+    await notice(null);
+    expect(screen.queryByRole("status")).toBeNull();
+    // And asks for nothing: there is no situation to elaborate on.
+    expect(post.mock.calls).toEqual([]);
+  });
+
+  it("keeps the server's sentence verbatim", async () => {
+    const reason =
+      "The specimen has not reached the laboratory yet. Results can be entered once it has been received.";
+    await notice(reason);
+    expect(screen.getByText(new RegExp(reason.slice(0, 40)))).toBeTruthy();
+  });
+
+  it("names the rejected tube and asks for a recollection", async () => {
+    permissions.current = ["result:read", "result:enter", "sample:read"];
+    bodies.current = {
+      "/api/v1/orders/o-1/samples": [
+        tube({
+          status: "REJECTED",
+          rejectionReason: "Haemolysed",
+          rejectedAt: "2026-12-01T10:00:00.000Z",
+        }),
+      ],
+    };
+
+    await notice("The specimen for this test was rejected.");
+
+    const link = await screen.findByRole("link", { name: "SMP-00041" });
+    expect(link.getAttribute("href")).toBe("/samples/s-1");
+    expect(screen.getByText(/no replacement has been drawn yet/)).toBeTruthy();
+    // Whose move it is — the gap A-4 names is refusing without saying.
+    expect(screen.getByText(/Somebody has to draw one/)).toBeTruthy();
+  });
+
+  it("states a rejection in the business-status palette, never the feedback one", async () => {
+    permissions.current = ["result:read", "result:enter", "sample:read"];
+    bodies.current = {
+      "/api/v1/orders/o-1/samples": [tube({ status: "REJECTED", rejectionReason: "Clotted" })],
+    };
+
+    await notice("The specimen for this test was rejected.");
+    await screen.findByRole("link", { name: "SMP-00041" });
+
+    const block = screen.getByRole("status");
+    expect(block.className).toContain("bg-status-rejected-bg");
+    expect(block.className).not.toContain("bg-error-soft");
+    expect(block.className).not.toContain("bg-info-soft");
+  });
+
+  it("says the replacement is on its way rather than asking for another", async () => {
+    permissions.current = ["result:read", "result:enter", "sample:read"];
+    bodies.current = {
+      "/api/v1/orders/o-1/samples": [
+        tube({ id: "s-1", status: "REJECTED", rejectionReason: "Haemolysed" }),
+        tube({ id: "s-2", barcode: "SMP-00042", status: "COLLECTED", replacesSampleId: "s-1" }),
+      ],
+    };
+
+    await notice("The specimen has not reached the laboratory yet.");
+
+    await screen.findByText(/has been redrawn as/);
+    // The useful half: nobody has to do anything, so it does not ask.
+    expect(screen.queryByText(/Somebody has to draw one/)).toBeNull();
+    expect(screen.getByRole("link", { name: "SMP-00042" })).toBeTruthy();
+    expect(screen.getByText(/once that tube has been received/)).toBeTruthy();
+  });
+
+  it("promises nothing about a withdrawn order", async () => {
+    bodies.current = {
+      "/api/v1/orders/o-1/samples": [tube({ status: "REJECTED", rejectionReason: "Haemolysed" })],
+    };
+
+    await notice("This order has been cancelled, so its tests are no longer to be reported.", {
+      order: {
+        id: "o-1",
+        orderNumber: "ORD-2026-00982",
+        status: "CANCELLED",
+        priority: "ROUTINE",
+      },
+    });
+
+    expect(screen.getByText(/no longer to be reported/)).toBeTruthy();
+    // "Draw a replacement" on an order nobody will work is a false errand.
+    expect(screen.queryByText(/Somebody has to draw one/)).toBeNull();
+    expect(screen.getByRole("status").className).toContain("bg-status-cancelled-bg");
+  });
+
+  it("still says why the screen is closed without sample:read", async () => {
+    permissions.current = ["result:read", "result:enter"];
+    bodies.current = {
+      "/api/v1/orders/o-1/samples": [tube({ status: "REJECTED", rejectionReason: "Haemolysed" })],
+    };
+
+    await notice("The specimen for this test was rejected.");
+
+    expect(screen.getByText(/The specimen for this test was rejected/)).toBeTruthy();
+    // Never requested and then hidden — the grant is AND-ed, so it is not asked for.
+    expect(post.mock.calls.filter((call) => String(call[0]).includes("/samples"))).toEqual([]);
+  });
+
+  it("falls back to the server's sentence when the specimens cannot be read", async () => {
+    bodies.current = { "/api/v1/orders/o-1/samples": new Error("boom") };
+
+    await notice("The specimen for this test was rejected.");
+
+    expect(screen.getByText(/The specimen for this test was rejected/)).toBeTruthy();
+    expect(screen.queryByRole("link")).toBeNull();
   });
 });

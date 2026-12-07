@@ -31,6 +31,9 @@ import type { Order, OrderItem } from "@/features/orders/types";
 import { INVOICE_LABEL, INVOICE_TONE } from "@/features/billing/types";
 import type { Invoice } from "@/features/billing/types";
 import { SAMPLE_LABEL, SAMPLE_TONE } from "@/features/samples/types";
+import { specimenSituation } from "@/features/samples/lineage";
+import { SpecimenNote } from "@/features/samples/specimen-note";
+import type { SpecimenSituation } from "@/features/samples/lineage";
 import type { Sample } from "@/features/samples/types";
 
 /**
@@ -217,6 +220,22 @@ export default function OrderDetailPage({ params }: { params: Promise<{ orderId:
    * Package charges first, then the tests each one paid for, then standalone
    * tests — the grouping the API already orders rows into.
    */
+  /**
+   * Whether a line's specimen is what is standing between it and a result —
+   * §R.2 A-4.
+   *
+   * Derived from the specimens already fetched above, not a second request:
+   * `GET /orders/:id/samples` carries each tube's `sample_items`, which is
+   * the explicit link from a specimen to the ordered test riding on it.
+   *
+   * Says nothing at all without `sample:read`, because then `samples` is an
+   * empty array rather than a known-empty one — and a line that claimed
+   * nothing was wrong because the reader may not see tubes would be the
+   * dishonest version of this.
+   */
+  const situationFor = (item: OrderItem): SpecimenSituation =>
+    canSeeSamples ? specimenSituation(samples, item.id) : null;
+
   const charges = order.items.filter(isPackageCharge);
   const standalone = order.items.filter((item) => item.testId !== null && item.packageId === null);
   const containedBy = (packageId: string) =>
@@ -366,10 +385,11 @@ export default function OrderDetailPage({ params }: { params: Promise<{ orderId:
                     key={charge.id}
                     charge={charge}
                     contained={containedBy(charge.packageId ?? "")}
+                    situationFor={situationFor}
                   />
                 ))}
                 {standalone.map((item) => (
-                  <LineRow key={item.id} item={item} />
+                  <LineRow key={item.id} item={item} situation={situationFor(item)} />
                 ))}
               </tbody>
             </table>
@@ -468,15 +488,24 @@ export default function OrderDetailPage({ params }: { params: Promise<{ orderId:
 }
 
 /** A package's charge, followed by the tests it paid for. */
-function PackageBlock({ charge, contained }: { charge: OrderItem; contained: OrderItem[] }) {
+function PackageBlock({
+  charge,
+  contained,
+  situationFor,
+}: {
+  charge: OrderItem;
+  contained: OrderItem[];
+  situationFor: (item: OrderItem) => SpecimenSituation;
+}) {
   return (
     <>
-      <LineRow item={charge} />
+      <LineRow item={charge} situation={situationFor(charge)} />
       {contained.map((item) => (
         <tr key={item.id} className="border-b border-border last:border-b-0">
           <td className="py-sm pr-lg pl-xxl align-middle">
             <span className="text-small text-ink-secondary">{itemLabel(item)}</span>
             <ResultsLink item={item} />
+            <SpecimenNote situation={situationFor(item)} />
           </td>
           <td className="px-lg py-sm align-middle">
             <ItemStatus item={item} />
@@ -490,7 +519,7 @@ function PackageBlock({ charge, contained }: { charge: OrderItem; contained: Ord
   );
 }
 
-function LineRow({ item }: { item: OrderItem }) {
+function LineRow({ item, situation }: { item: OrderItem; situation: SpecimenSituation }) {
   return (
     <tr className="border-b border-border last:border-b-0">
       <td className="px-lg py-md align-middle">
@@ -499,6 +528,7 @@ function LineRow({ item }: { item: OrderItem }) {
           <span className="ml-sm text-caption text-ink-muted">package</span>
         ) : null}
         <ResultsLink item={item} />
+        <SpecimenNote situation={situation} />
       </td>
       <td className="px-lg py-md align-middle">
         <ItemStatus item={item} />

@@ -12,12 +12,15 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { DescriptionList, Fact } from "@/components/ui/description-list";
 import { DetailSkeleton } from "@/components/ui/skeleton";
+import { Statement } from "@/components/ui/statement";
 import { Surface } from "@/components/ui/surface";
 import { Timeline } from "@/components/ui/timeline";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { patientName } from "@/features/patients/types";
 import { RejectSampleForm } from "@/features/samples/reject-form";
+import { sampleLineage } from "@/features/samples/lineage";
+import { SpecimenLineage } from "@/features/samples/lineage-panel";
 import { EVENT_LABEL, SAMPLE_LABEL, SAMPLE_TONE } from "@/features/samples/types";
 import type { Sample, SampleEvent } from "@/features/samples/types";
 
@@ -48,6 +51,15 @@ export default function SampleDetailPage({ params }: { params: Promise<{ sampleI
 
   const [sample, setSample] = useState<Sample | null>(null);
   const [events, setEvents] = useState<SampleEvent[]>([]);
+  /**
+   * Every specimen on this one's order — the forward half of its lineage.
+   *
+   * `null` means **not known**, which is not the same as none: until the
+   * order's specimens have been read, this screen cannot say whether a
+   * rejected tube has been redrawn, and it must not guess. An empty array
+   * means the order genuinely has no other specimen.
+   */
+  const [siblings, setSiblings] = useState<Sample[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -86,6 +98,45 @@ export default function SampleDetailPage({ params }: { params: Promise<{ sampleI
       active = false;
     };
   }, [sampleId, refreshToken]);
+
+  /**
+   * The order's other specimens, for the forward half of the lineage
+   * (§R.2 A-3).
+   *
+   * `samples.replaces_sample_id` points backwards only and no endpoint
+   * filters on it, so "what replaced this tube" is answered by looking at
+   * the order — which is sound because a recollection is always created on
+   * the order the rejected tube belonged to.
+   *
+   * A second request rather than a field on the sample: the forward link
+   * needs the sibling's barcode and status, and the sample endpoint has no
+   * reason to carry its siblings. Its failure is swallowed — a chain that
+   * cannot be drawn must not put an error over the tube in somebody's hand,
+   * and the specimen's own backward link still renders from the id it
+   * already has.
+   *
+   * No permission gate: reading this page is `sample:read` already, which is
+   * the same grant this route needs.
+   */
+  useEffect(() => {
+    if (!sample?.orderId) return;
+
+    let active = true;
+
+    apiData<Sample[]>(`/api/v1/orders/${sample.orderId}/samples`)
+      .then((loaded) => {
+        if (active) setSiblings(loaded);
+      })
+      .catch(() => {
+        // Back to not-known rather than to empty. A failed read is not
+        // evidence that nothing replaced this tube.
+        if (active) setSiblings(null);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [sample?.orderId, refreshToken]);
 
   async function advance(action: "collect" | "receive") {
     setBusy(true);
@@ -127,6 +178,12 @@ export default function SampleDetailPage({ params }: { params: Promise<{ sampleI
   // line**, which is what `sample_items` points at. Deriving it from the
   // test would be ambiguous the moment a rejected sample has a replacement.
   const lines = (sample.items ?? []).filter((item) => item.orderItem?.test);
+
+  // Null when this tube replaced nothing and was replaced by nothing, which
+  // is the ordinary case and shows no empty forward slot.
+  const lineage = siblings === null ? null : sampleLineage(siblings, sample.id);
+  /** Whether an *absence* of a replacement means anything yet. */
+  const lineageKnown = siblings !== null;
 
   return (
     <div className="flex flex-col gap-xl">
@@ -188,14 +245,36 @@ export default function SampleDetailPage({ params }: { params: Promise<{ sampleI
 
       {actionError ? <Alert tone="error">{actionError}</Alert> : null}
 
+      {/* A rejection is a fact about a tube, not a fault in the software,
+          so it is stated in the business-status palette and never in the
+          feedback one (UI-16 task 6). What has to happen next is part of the
+          statement: refusing without saying what to do is what A-4 is. */}
       {sample.status === "REJECTED" ? (
-        <Alert tone="error" title="This specimen was rejected">
+        <Statement tone="rejected" title="This specimen was rejected">
           {sample.rejectionReason}
-        </Alert>
+          {lineage?.replacement ? (
+            <>
+              {" "}
+              It was redrawn as{" "}
+              <Link
+                href={`/samples/${lineage.replacement.id}`}
+                className="text-primary hover:underline"
+              >
+                {lineage.replacement.barcode}
+              </Link>
+              , which is the tube the laboratory will work.
+            </>
+          ) : lineageKnown ? (
+            " No replacement has been drawn. These tests cannot be reported until one is drawn and received."
+          ) : null}
+        </Statement>
       ) : null}
 
-      {sample.replacesSampleId ? (
-        <Alert tone="info" title="Recollection">
+      {/* Only when the chain could not be read: the panel below says it
+          better, in draw order and with the status of every link. This keeps
+          the backward link alive when the order's specimens did not load. */}
+      {lineage === null && sample.replacesSampleId ? (
+        <Statement tone="processing" title="Recollection">
           Drawn to replace a rejected sample.{" "}
           <Link
             href={`/samples/${sample.replacesSampleId}`}
@@ -204,7 +283,7 @@ export default function SampleDetailPage({ params }: { params: Promise<{ sampleI
             See the original
           </Link>
           .
-        </Alert>
+        </Statement>
       ) : null}
 
       <Surface level="outline" padding="lg">
@@ -274,6 +353,11 @@ export default function SampleDetailPage({ params }: { params: Promise<{ sampleI
           </Surface>
         )}
       </section>
+
+      {/* Above the history, because the chain is about *other* tubes and the
+          history is about this one. Below the tests, because the tests are
+          what the tube is for. */}
+      {lineage ? <SpecimenLineage lineage={lineage} /> : null}
 
       <section className="flex flex-col gap-md">
         <h2 className="text-section-title text-ink">History</h2>

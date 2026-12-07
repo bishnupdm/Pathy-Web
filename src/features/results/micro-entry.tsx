@@ -18,6 +18,7 @@ import {
   SUSCEPTIBILITY_LETTER,
   SUSCEPTIBILITY_TONE,
 } from "./types";
+import { BlockedNotice } from "./blocked-notice";
 import type { CultureResult, MicroSheet, Susceptibility } from "./types";
 
 /** One isolate as the screen holds it while it is being typed. */
@@ -185,7 +186,7 @@ export function MicroEntry({
     <section className="flex flex-col gap-lg">
       {error ? <Alert tone="error">{error}</Alert> : null}
 
-      {sheet.blockedReason ? <Alert tone="info">{sheet.blockedReason}</Alert> : null}
+      <BlockedNotice sheet={sheet} />
 
       <Surface level="outline" padding="md" className="grid gap-lg tablet:grid-cols-3">
         <label className="flex flex-col gap-xs">

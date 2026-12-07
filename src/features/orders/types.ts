@@ -33,6 +33,19 @@ export interface Orderable {
  */
 export interface OrderableTest extends Orderable {
   departmentId: string | null;
+  /**
+   * Whether this test needs a specimen — `tests.requires_specimen`.
+   *
+   * Read alongside `sampleTypeId`, never instead of it. The pair expresses
+   * three states and the preview says all three: configured (`true` + a
+   * type), deliberately specimen-free (`false`), and **not configured**
+   * (`true` + no type), which cannot be ordered at all.
+   *
+   * Optional on the type because a server that predates the column omits
+   * it; `specimenRequirement` treats an absent value as `true`, which is
+   * the column's own default.
+   */
+  requiresSpecimen?: boolean;
   sampleTypeId: string | null;
   containerId: string | null;
   resultType: ResultType;

@@ -23,6 +23,11 @@ const test = (overrides: Partial<OrderableTest> & { id: string; name: string }):
   code: overrides.id.toUpperCase(),
   price: "100.00",
   departmentId: null,
+  // `true` is the column's own default, so a fixture that names no sample
+  // type is **unconfigured** rather than specimen-free. That is the whole
+  // point of the split: a test says it needs no specimen, it is never
+  // inferred from the absence of one.
+  requiresSpecimen: true,
   sampleTypeId: null,
   containerId: null,
   resultType: "QUANTITATIVE",
@@ -58,18 +63,64 @@ describe("planSpecimens", () => {
     expect(plan.specimens[0]?.containerId).toBe("lavender");
   });
 
-  it("plans nothing for a test that needs no specimen, and says so", () => {
+  it("plans nothing for a test configured as needing no specimen, and says so", () => {
     const plan = planSpecimens([
-      test({ id: "t1", name: "Consultation", sampleTypeId: null }),
+      // Declared, not inferred: `requiresSpecimen: false` is somebody's
+      // statement that this line needs no tube.
+      test({ id: "t1", name: "Consultation", requiresSpecimen: false, sampleTypeId: null }),
       test({ id: "t2", name: "Lipid profile", sampleTypeId: "serum" }),
     ]);
 
     expect(plan.specimens).toHaveLength(1);
     expect(plan.noSpecimen).toEqual(["Consultation"]);
+    expect(plan.unconfigured).toEqual([]);
+  });
+
+  it("calls a test that needs a specimen and names none unconfigured, never specimen-free", () => {
+    // The defect this split exists to fix. Before it, this test was reported
+    // as needing no specimen — so nothing was drawn, nothing was received,
+    // and a result could be entered against a patient from whom nothing was
+    // taken.
+    const plan = planSpecimens([
+      test({ id: "t1", name: "CPK", requiresSpecimen: true, sampleTypeId: null }),
+      test({ id: "t2", name: "Lipid profile", sampleTypeId: "serum" }),
+    ]);
+
+    expect(plan.unconfigured).toEqual(["CPK"]);
+    expect(plan.noSpecimen).toEqual([]);
+    // And it is not silently folded into a tube with the configured test.
+    expect(plan.specimens).toHaveLength(1);
+    expect(plan.specimens[0]?.tests).toEqual(["Lipid profile"]);
+  });
+
+  it("treats an absent requiresSpecimen as true", () => {
+    // A server predating the column. The absence must not read as
+    // "needs no specimen", which would restore the silent skip.
+    const plan = planSpecimens([
+      { ...test({ id: "t1", name: "APTT" }), requiresSpecimen: undefined },
+    ]);
+
+    expect(plan.unconfigured).toEqual(["APTT"]);
+    expect(plan.noSpecimen).toEqual([]);
+  });
+
+  it("keeps the three categories separate across a mixed order", () => {
+    const plan = planSpecimens([
+      test({ id: "t1", name: "Haemoglobin", sampleTypeId: "edta" }),
+      test({ id: "t2", name: "ESR", sampleTypeId: "edta" }),
+      test({ id: "t3", name: "Lipid profile", sampleTypeId: "serum" }),
+      test({ id: "t4", name: "Consultation", requiresSpecimen: false }),
+      test({ id: "t5", name: "CPK" }),
+      test({ id: "t6", name: "APTT" }),
+    ]);
+
+    expect(plan.specimens.map((s) => s.sampleTypeId)).toEqual(["edta", "serum"]);
+    expect(plan.noSpecimen).toEqual(["Consultation"]);
+    expect(plan.unconfigured).toEqual(["CPK", "APTT"]);
   });
 
   it("plans nothing at all for an empty order", () => {
-    expect(planSpecimens([])).toEqual({ specimens: [], noSpecimen: [] });
+    expect(planSpecimens([])).toEqual({ specimens: [], noSpecimen: [], unconfigured: [] });
   });
 });
 
@@ -220,6 +271,60 @@ describe("the order builder", () => {
     expect(within(plan).getByText("2 specimens will be planned")).toBeTruthy();
     // A tube whose tests name no container says so rather than showing an id.
     expect(within(plan).getByText("no container named")).toBeTruthy();
+  });
+
+  it("refuses to place an order whose test has no specimen type configured", async () => {
+    seedCatalogue([
+      test({ id: "t1", name: "CPK", departmentId: "d-bio" }),
+      test({ id: "t2", name: "Glucose", departmentId: "d-bio", sampleTypeId: "serum" }),
+    ]);
+
+    await renderBuilder();
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /CPK/ })).toBeTruthy();
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: /CPK/ }));
+
+    // Named, and said to be unorderable — not reported as needing no tube.
+    const plan = await screen.findByRole("region", { name: /specimen/i });
+    expect(within(plan).getByText("1 test cannot be ordered yet")).toBeTruthy();
+    expect(within(plan).getByText(/No specimen type is configured for CPK/)).toBeTruthy();
+    expect(within(plan).queryByText(/No specimen needed/)).toBeNull();
+
+    // And the order cannot be submitted, so the refusal does not arrive
+    // after the receptionist has committed in front of the patient.
+    const place = screen.getByRole("button", { name: "Place order" });
+    expect(place.hasAttribute("disabled")).toBe(true);
+    expect(calls.filter((call) => call.startsWith("POST"))).toEqual([]);
+
+    // A configured test alongside it does not rescue the order.
+    await userEvent.click(screen.getByRole("button", { name: /Glucose/ }));
+    expect(screen.getByRole("button", { name: "Place order" }).hasAttribute("disabled")).toBe(true);
+    expect(within(plan).getByText("1 specimen will be planned")).toBeTruthy();
+  });
+
+  it("places an order once every test is configured", async () => {
+    seedCatalogue([
+      test({ id: "t1", name: "Glucose", departmentId: "d-bio", sampleTypeId: "serum" }),
+      test({ id: "t2", name: "Consultation", departmentId: "d-bio", requiresSpecimen: false }),
+    ]);
+
+    await renderBuilder();
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Glucose/ })).toBeTruthy();
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: /Glucose/ }));
+    // A declared specimen-free test is not an obstacle.
+    await userEvent.click(screen.getByRole("button", { name: /Consultation/ }));
+
+    const plan = await screen.findByRole("region", { name: /specimen/i });
+    expect(within(plan).getByText(/No specimen needed: Consultation/)).toBeTruthy();
+    expect(within(plan).queryByText(/cannot be ordered yet/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Place order" }).hasAttribute("disabled")).toBe(
+      false,
+    );
   });
 
   it("counts a package's tests, from the package's own detail", async () => {

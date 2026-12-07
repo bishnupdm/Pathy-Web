@@ -28,8 +28,15 @@ import type { StatusTone, SyncTone } from "@/styles/tokens";
  * because the `dot` variant needs the ink without the fill. Composing them
  * and then trying to cancel the fill with `bg-transparent` would depend on
  * which rule Tailwind happened to emit last.
+ *
+ * Exported because `Statement` is a second surface in this same palette —
+ * a business fact stated in a block rather than a pill — and two copies of
+ * the mapping would let a rejected badge and a rejected statement drift to
+ * different reds. The feedback palette (`Alert`) is deliberately not
+ * reachable from here: the two vocabularies are never merged (docs/PRD.md
+ * §16, docs/DESIGN.md §6, §7).
  */
-const TONE_FG: Record<StatusTone, string> = {
+export const TONE_FG: Record<StatusTone, string> = {
   neutral: "text-status-neutral-fg",
   pending: "text-status-pending-fg",
   processing: "text-status-processing-fg",
@@ -41,7 +48,7 @@ const TONE_FG: Record<StatusTone, string> = {
   cancelled: "text-status-cancelled-fg",
 };
 
-const TONE_BG: Record<StatusTone, string> = {
+export const TONE_BG: Record<StatusTone, string> = {
   neutral: "bg-status-neutral-bg",
   pending: "bg-status-pending-bg",
   processing: "bg-status-processing-bg",
@@ -69,7 +76,7 @@ const SYNC_BG: Record<SyncTone, string> = {
   conflict: "bg-sync-conflict-bg",
 };
 
-const TONE_GLYPH: Record<StatusTone, string> = {
+export const TONE_GLYPH: Record<StatusTone, string> = {
   neutral: "○",
   pending: "○",
   processing: "●",

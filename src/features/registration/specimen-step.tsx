@@ -216,15 +216,36 @@ function DerivedPlan({ order }: { order: Order }) {
         than the ones the laboratory has registered.
       </Alert>
 
-      {plan.specimens.length === 0 ? (
+      {/* Said before the order is placed, because the server refuses it:
+          a test that needs a tube and names no type cannot be ordered. */}
+      {plan.unconfigured.length > 0 ? (
+        <div
+          role="status"
+          className="rounded-md bg-status-rejected-bg px-md py-sm text-small text-ink"
+        >
+          <p className="font-semibold text-status-rejected-fg">
+            <span aria-hidden="true">! </span>
+            {plan.unconfigured.length === 1
+              ? "1 test cannot be ordered yet"
+              : `${String(plan.unconfigured.length)} tests cannot be ordered yet`}
+          </p>
+          <p className="mt-xs">
+            No specimen type is configured for {plan.unconfigured.join(", ")}. Somebody with
+            master-data access has to set one under Master data → Tests, or mark the test as needing
+            no specimen.
+          </p>
+        </div>
+      ) : null}
+
+      {plan.specimens.length === 0 && plan.unconfigured.length === 0 ? (
         <Surface level="outline" className="px-xxl py-huge">
           <EmptyState
             icon={<TestTubes aria-hidden="true" className="size-5" />}
             title="This order needs no specimen."
-            description="None of its tests names a specimen type."
+            description="Every test on it is configured as needing none."
           />
         </Surface>
-      ) : (
+      ) : plan.specimens.length === 0 ? null : (
         <Surface level="outline" as="ul" className="flex flex-col">
           {plan.specimens.map((specimen) => (
             <li

@@ -25,8 +25,37 @@ export interface PlannedSpecimen {
 
 export interface SpecimenPlan {
   specimens: PlannedSpecimen[];
-  /** Tests that need no tube at all — a configuration choice, not an error. */
+  /**
+   * Tests the laboratory has **said** need no tube —
+   * `requires_specimen = false`. A configuration choice, not an error.
+   */
   noSpecimen: string[];
+  /**
+   * Tests that need a tube and name no specimen type.
+   *
+   * These used to be counted in `noSpecimen`, which is the defect this
+   * split exists to fix: the preview told a receptionist no specimen was
+   * needed for a test that in fact could not be reported at all, because
+   * nothing would ever be drawn for it. They are not orderable — the server
+   * refuses the order and names them — so the screen has to say so before
+   * the order is attempted.
+   */
+  unconfigured: string[];
+}
+
+/**
+ * Which of the three states a test is in.
+ *
+ * An absent `requiresSpecimen` reads as `true`, matching the column's own
+ * default: a server that predates the column has tests that need specimens,
+ * and treating the absence as `false` would restore exactly the silent
+ * "no specimen needed" this replaced.
+ */
+export function specimenRequirement(
+  test: OrderableTest,
+): "planned" | "none-needed" | "unconfigured" {
+  if (test.requiresSpecimen === false) return "none-needed";
+  return test.sampleTypeId === null ? "unconfigured" : "planned";
 }
 
 /**
@@ -35,8 +64,14 @@ export interface SpecimenPlan {
  * `SamplesService.planForOrder` is the authority and this mirrors it
  * exactly: **one specimen per distinct `tests.sample_type_id`**, the
  * container taken from the first test that names one (`??=`, so a null does
- * not win over a later value), and a test with no sample type skipped
- * rather than refused.
+ * not win over a later value), and a test configured as needing no specimen
+ * — `requires_specimen = false` — skipped.
+ *
+ * A test that needs a specimen and names no type is **neither grouped nor
+ * skipped**: it goes to `unconfigured`, because `OrdersService.resolveLines`
+ * refuses an order containing one. That used to be the same silent skip on
+ * both sides, and it was wrong on both: the server planned no tube and the
+ * preview called it "no specimen needed".
  *
  * Mirroring a server rule in the browser is normally the thing not to do.
  * It is justified here by what the preview is *for*: the answer is needed
@@ -49,28 +84,42 @@ export interface SpecimenPlan {
 export function planSpecimens(tests: readonly OrderableTest[]): SpecimenPlan {
   const specimens = new Map<string, PlannedSpecimen>();
   const noSpecimen: string[] = [];
+  const unconfigured: string[] = [];
 
   for (const test of tests) {
-    if (test.sampleTypeId === null) {
+    const requirement = specimenRequirement(test);
+
+    if (requirement === "none-needed") {
       noSpecimen.push(test.name);
       continue;
     }
 
-    const existing = specimens.get(test.sampleTypeId);
+    if (requirement === "unconfigured") {
+      // Not grouped, not counted, not called "no specimen needed". The
+      // server will refuse the order naming this test, and the preview's
+      // job is to say so first.
+      unconfigured.push(test.name);
+      continue;
+    }
+
+    // `specimenRequirement` has established this is non-null.
+    const sampleTypeId = test.sampleTypeId as string;
+
+    const existing = specimens.get(sampleTypeId);
     if (existing) {
       existing.containerId ??= test.containerId;
       existing.tests.push(test.name);
       continue;
     }
 
-    specimens.set(test.sampleTypeId, {
-      sampleTypeId: test.sampleTypeId,
+    specimens.set(sampleTypeId, {
+      sampleTypeId,
       containerId: test.containerId,
       tests: [test.name],
     });
   }
 
-  return { specimens: [...specimens.values()], noSpecimen };
+  return { specimens: [...specimens.values()], noSpecimen, unconfigured };
 }
 
 /**
@@ -97,11 +146,21 @@ export function planSpecimens(tests: readonly OrderableTest[]): SpecimenPlan {
 export function SpecimenPlanPanel({
   tests,
   packages,
+  onPlanChange,
 }: {
   /** The individually chosen tests, in the order they were added. */
   tests: readonly OrderableTest[];
   /** The chosen packages, which contribute the tests they contain. */
   packages: readonly { id: string; name: string }[];
+  /**
+   * The plan, each time it changes — so the screen placing the order can
+   * refuse to submit one the server would reject.
+   *
+   * Reported upwards rather than computed twice. The expansion of a package
+   * into its tests is a request, and a second caller computing its own plan
+   * would issue a second one and could disagree with what is on screen.
+   */
+  onPlanChange?: (plan: SpecimenPlan) => void;
 }) {
   const sampleTypes = useCatalogueOptions("sample-types");
   const containers = useCatalogueOptions("containers");
@@ -173,6 +232,28 @@ export function SpecimenPlanPanel({
 
   const plan = useMemo(() => planSpecimens(everyTest), [everyTest]);
 
+  /**
+   * The plan reported upwards, in an effect and only when it actually
+   * changed.
+   *
+   * The content comparison is not an optimisation — it is what stops a
+   * render loop. A caller passing `tests` as an inline `flatMap` hands this
+   * component a new array on every render, which makes `everyTest` new,
+   * which makes `plan` new; reporting that to a parent who stores it in
+   * state would re-render, re-derive and report again, for ever. (It did.
+   * `order-builder` memoises its two arrays for the same reason, and this
+   * guard means the next caller does not have to remember to.)
+   *
+   * The ref is written inside the effect, never during render.
+   */
+  const reported = useRef<string | null>(null);
+  useEffect(() => {
+    const signature = JSON.stringify(plan);
+    if (reported.current === signature) return;
+    reported.current = signature;
+    onPlanChange?.(plan);
+  }, [plan, onPlanChange]);
+
   const unread = packages.filter((chosen) => contents[chosen.id] === undefined);
   const pending = unread.filter((chosen) => !failed.includes(chosen.id));
   const unreadable = unread.filter((chosen) => failed.includes(chosen.id));
@@ -206,6 +287,29 @@ export function SpecimenPlanPanel({
           </li>
         ))}
       </ul>
+
+      {/* The refusal, before the order is attempted. In the business-status
+          palette and not the feedback one: the catalogue is in a state that
+          cannot be ordered against, which is a fact about configuration
+          rather than a fault in what the receptionist just did. */}
+      {plan.unconfigured.length > 0 ? (
+        <div
+          role="status"
+          className="mt-sm rounded-md bg-status-rejected-bg px-md py-sm text-small text-ink"
+        >
+          <p className="font-semibold text-status-rejected-fg">
+            <span aria-hidden="true">! </span>
+            {plan.unconfigured.length === 1
+              ? "1 test cannot be ordered yet"
+              : `${String(plan.unconfigured.length)} tests cannot be ordered yet`}
+          </p>
+          <p className="mt-xs">
+            No specimen type is configured for {plan.unconfigured.join(", ")}. Set one under Master
+            data → Tests, or mark the test as needing no specimen. Placing this order will be
+            refused until then.
+          </p>
+        </div>
+      ) : null}
 
       {plan.noSpecimen.length > 0 ? (
         <p className="mt-sm text-caption text-ink-muted">

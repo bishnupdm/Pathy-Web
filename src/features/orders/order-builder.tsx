@@ -15,6 +15,7 @@ import { Surface } from "@/components/ui/surface";
 import { patientName } from "@/features/patients/types";
 import type { Patient, Visit } from "@/features/patients/types";
 import { SpecimenPlanPanel } from "./specimen-plan";
+import type { SpecimenPlan } from "./specimen-plan";
 import { ORDER_PRIORITIES, PRIORITY_LABEL } from "./types";
 import type { Order, OrderPriority, Orderable, OrderableTest } from "./types";
 
@@ -98,6 +99,16 @@ export function OrderBuilder({
   const [priority, setPriority] = useState<OrderPriority>("ROUTINE");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  /**
+   * The specimen plan the panel computed, so this screen can refuse to
+   * submit an order the server would reject.
+   *
+   * Null until the panel reports one, which is also the state while a
+   * package's tests are still being read — and `place` treats that as
+   * nothing-known rather than nothing-wrong, because a panel whose contents
+   * have not arrived cannot yet say whether they are configured.
+   */
+  const [plan, setPlan] = useState<SpecimenPlan | null>(null);
   /** Index into the flattened catalogue, for keyboard selection. */
   const [cursor, setCursor] = useState(0);
 
@@ -251,7 +262,41 @@ export function OrderBuilder({
     }
   }
 
+  /**
+   * The two halves of the selection, memoised.
+   *
+   * **Not** inline `flatMap` calls in the JSX, which is what these were.
+   * `SpecimenPlanPanel` now reports its plan upwards, and a prop with a new
+   * array identity on every render makes the plan new on every render too —
+   * so the report fires, the parent sets state, and the render loop never
+   * settles. `selected` is state and keeps its identity, so these do.
+   */
+  const chosenTests = useMemo(
+    () => selected.flatMap((row) => (row.kind === "test" ? [row.item] : [])),
+    [selected],
+  );
+  const chosenPackages = useMemo(
+    () => selected.flatMap((row) => (row.kind === "package" ? [row.item] : [])),
+    [selected],
+  );
+
+  /** Chosen tests that need a specimen type nobody has configured. */
+  const unconfigured = plan?.unconfigured ?? [];
+
   async function place() {
+    // Refused here as well as by the server, because the server's refusal
+    // arrives after the receptionist has committed and the patient is at the
+    // counter. The message names the same tests the server would name.
+    if (unconfigured.length > 0) {
+      setError(
+        `${unconfigured.length === 1 ? "This test has" : "These tests have"} no specimen type ` +
+          `configured, so ${unconfigured.length === 1 ? "it" : "they"} cannot be ordered: ` +
+          `${unconfigured.join(", ")}. Set one under Master data → Tests, or mark the test as ` +
+          "needing no specimen.",
+      );
+      return;
+    }
+
     setSaving(true);
     setError(null);
 
@@ -435,10 +480,7 @@ export function OrderBuilder({
           {/* Which tubes this order will need, before it is placed — the
               last moment a receptionist can still ask the patient
               (§R.2 A-9). It renders nothing until something is chosen. */}
-          <SpecimenPlanPanel
-            tests={selected.flatMap((row) => (row.kind === "test" ? [row.item] : []))}
-            packages={selected.flatMap((row) => (row.kind === "package" ? [row.item] : []))}
-          />
+          <SpecimenPlanPanel tests={chosenTests} packages={chosenPackages} onPlanChange={setPlan} />
 
           {/* Every figure here is a decimal string from `lib/money.ts`,
               handed to `Intl` untouched. `MoneySummary` has nowhere to put
@@ -474,7 +516,7 @@ export function OrderBuilder({
               size="lg"
               loading={saving}
               loadingLabel="Placing order…"
-              disabled={selected.length === 0}
+              disabled={selected.length === 0 || unconfigured.length > 0}
               onClick={() => void place()}
             >
               Place order

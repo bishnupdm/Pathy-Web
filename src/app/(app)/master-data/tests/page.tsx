@@ -6,6 +6,7 @@ import { Upload } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { CatalogueScreen } from "@/features/master-data/catalogue-screen";
+import { useCatalogueOptions } from "@/features/master-data/use-catalogue-options";
 
 /**
  * The three result shapes a test can produce (docs/PHASES.md Phase 11.1).
@@ -23,6 +24,22 @@ const RESULT_TYPES = [
 const RESULT_LABEL = new Map<string, string>(RESULT_TYPES.map((type) => [type.value, type.label]));
 
 /**
+ * Whether a test needs a specimen — `tests.requires_specimen`.
+ *
+ * A select rather than a checkbox because `CatalogueScreen` posts a form of
+ * strings and has no boolean control, and adding one to a primitive nine
+ * routes depend on is a bigger change than this field warrants. Two named
+ * options also read better than an unlabelled tick: the question is which
+ * of two states the laboratory is asserting, and both deserve words.
+ *
+ * `required`, so there is no blank option. The laboratory has to say.
+ */
+const SPECIMEN_REQUIREMENT = [
+  { value: "true", label: "Yes — a specimen is collected" },
+  { value: "false", label: "No — this test needs no specimen" },
+] as const;
+
+/**
  * Tests.
  *
  * The name links through to the test's parameters and reference ranges —
@@ -30,6 +47,13 @@ const RESULT_LABEL = new Map<string, string>(RESULT_TYPES.map((type) => [type.va
  * the edit drawer, which only covers the test's own fields.
  */
 export default function TestsPage() {
+  // The three catalogues a test references. Each is one request for a page
+  // of a hundred, shared by the drawer and the table — not a second
+  // implementation of any of them (`useCatalogueOptions`).
+  const sampleTypes = useCatalogueOptions("sample-types");
+  const containers = useCatalogueOptions("containers");
+  const departments = useCatalogueOptions("departments");
+
   return (
     <CatalogueScreen
       resource="tests"
@@ -52,6 +76,38 @@ export default function TestsPage() {
           required: true,
           options: RESULT_TYPES,
           hint: "Decides the entry screen and the report layout. Effectively fixed once results exist.",
+        },
+        {
+          name: "departmentId",
+          label: "Department",
+          type: "select",
+          options: departments,
+          clearable: true,
+          hint: "Which discipline reports it. Groups the catalogue and the worklist.",
+        },
+        {
+          name: "requiresSpecimen",
+          label: "Needs a specimen",
+          type: "select",
+          required: true,
+          options: SPECIMEN_REQUIREMENT,
+          hint: "A test that needs one cannot be ordered until a specimen type is set below.",
+        },
+        {
+          name: "sampleTypeId",
+          label: "Specimen type",
+          type: "select",
+          options: sampleTypes,
+          clearable: true,
+          hint: "Which specimen is collected. Tests sharing a type share one tube on an order.",
+        },
+        {
+          name: "containerId",
+          label: "Container",
+          type: "select",
+          options: containers,
+          clearable: true,
+          hint: "The tube it is drawn into. Printed on the specimen label.",
         },
         { name: "method", label: "Method", hint: "Printed on the report — “CLIA”, “Enzymatic”." },
         { name: "price", label: "Price", hint: "Decimal amount, e.g. 250.00" },
@@ -80,6 +136,32 @@ export default function TestsPage() {
               {RESULT_LABEL.get(row.resultType as string) ?? "Quantitative"}
             </span>
           ),
+        },
+        {
+          key: "specimen",
+          header: "Specimen",
+          width: "200px",
+          render: (row) => {
+            // The whole point of the column: an unconfigured test is called
+            // what it is, in the business-status palette, wherever somebody
+            // is looking at the catalogue. It cannot be ordered, and until
+            // this said so the only way to find out was to try.
+            if (row.requiresSpecimen === false) {
+              return <span className="text-small text-ink-muted">None needed</span>;
+            }
+
+            const named = sampleTypes.find((option) => option.value === row.sampleTypeId);
+            if (!named) {
+              return (
+                <span className="text-small text-status-rejected-fg">
+                  <span aria-hidden="true">! </span>
+                  Not configured
+                </span>
+              );
+            }
+
+            return <span className="text-small text-ink-secondary">{named.label}</span>;
+          },
         },
         {
           key: "price",
