@@ -66,22 +66,20 @@ export function TestTemplates({ testId, canManage }: { testId: string; canManage
   const reload = useCallback(() => setRefreshToken((token) => token + 1), []);
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
 
-    apiData<TestTemplate[]>(`/api/v1/tests/${testId}/templates`)
+    apiData<TestTemplate[]>(`/api/v1/tests/${testId}/templates`, { signal: controller.signal })
       .then((rows) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setTemplates(rows);
         setError(null);
       })
       .catch((caught: unknown) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setError(caught instanceof ApiError ? caught.message : "Could not load templates.");
       });
 
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [testId, refreshToken]);
 
   function openAdd() {

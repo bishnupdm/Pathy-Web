@@ -28,21 +28,21 @@ export function AuthenticatedImage({
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
     let url: string | null = null;
 
-    apiBlob(path)
+    apiBlob(path, { signal: controller.signal })
       .then((blob) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         url = URL.createObjectURL(blob);
         setSource(url);
       })
       .catch(() => {
-        if (active) setFailed(true);
+        if (!controller.signal.aborted) setFailed(true);
       });
 
     return () => {
-      active = false;
+      controller.abort();
       if (url !== null) URL.revokeObjectURL(url);
     };
   }, [path]);

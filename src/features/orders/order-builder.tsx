@@ -125,31 +125,31 @@ export function OrderBuilder({
    * (docs/DATABASE.md §43).
    */
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
 
     Promise.all([
       apiRequest<OrderableTest[]>("/api/v1/tests", {
         query: { search: debounced, status: "ACTIVE", pageSize: RESULT_LIMIT },
+        signal: controller.signal,
       }),
       apiRequest<Orderable[]>("/api/v1/packages", {
         query: { search: debounced, status: "ACTIVE", pageSize: RESULT_LIMIT },
+        signal: controller.signal,
       }),
     ])
       .then(([testResult, packageResult]) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setTests(testResult.data);
         setPackages(packageResult.data);
       })
       .catch(() => {
-        if (active) {
+        if (!controller.signal.aborted) {
           setTests([]);
           setPackages([]);
         }
       });
 
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [debounced]);
 
   const chosenIds = useMemo(() => new Set(selected.map((row) => row.item.id)), [selected]);

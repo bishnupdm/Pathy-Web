@@ -174,9 +174,10 @@ export async function apiRequest<T>(
  * made an ordinary call, so the token is fresh; duplicating the refresh
  * dance would be a second place for it to drift.
  */
-export async function apiBlob(path: string): Promise<Blob> {
+export async function apiBlob(path: string, options: { signal?: AbortSignal } = {}): Promise<Blob> {
   const response = await fetch(`${env.apiBaseUrl}${path}`, {
     credentials: "include",
+    signal: options.signal,
     headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
   });
 

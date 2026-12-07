@@ -58,10 +58,14 @@ export default function SampleLabelsPage() {
   const [startAt, setStartAt] = useState(1);
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
 
     const load = async (): Promise<Sample[]> => {
-      if (orderId) return apiData<Sample[]>(`/api/v1/orders/${orderId}/samples`);
+      if (orderId) {
+        return apiData<Sample[]>(`/api/v1/orders/${orderId}/samples`, {
+          signal: controller.signal,
+        });
+      }
       if (!ids) return [];
 
       // One request per id rather than a bulk endpoint: a label sheet is a
@@ -71,19 +75,19 @@ export default function SampleLabelsPage() {
         ids
           .split(",")
           .filter(Boolean)
-          .map((id) => apiData<Sample>(`/api/v1/samples/${id}`)),
+          .map((id) => apiData<Sample>(`/api/v1/samples/${id}`, { signal: controller.signal })),
       );
     };
 
     load()
       .then((loaded) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setSamples(loaded);
         setError(null);
         setLoading(false);
       })
       .catch((caught: unknown) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setError(
           caught instanceof ApiError && caught.status === 404
             ? "Those samples do not exist in this laboratory."
@@ -92,9 +96,7 @@ export default function SampleLabelsPage() {
         setLoading(false);
       });
 
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [orderId, ids]);
 
   if (!can("sample:read")) {

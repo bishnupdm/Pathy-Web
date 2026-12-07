@@ -64,27 +64,27 @@ export default function RolesPage() {
 
   useEffect(() => {
     if (!canRead) return;
-    let active = true;
+    const controller = new AbortController();
 
     Promise.all([
-      apiData<Role[]>("/api/v1/roles"),
-      apiData<{ permissions: PermissionDefinition[] }>("/api/v1/permissions"),
+      apiData<Role[]>("/api/v1/roles", { signal: controller.signal }),
+      apiData<{ permissions: PermissionDefinition[] }>("/api/v1/permissions", {
+        signal: controller.signal,
+      }),
     ])
       .then(([loadedRoles, loadedCatalogue]) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setRoles(loadedRoles);
         setCatalogue(loadedCatalogue.permissions);
         setError(null);
       })
       .catch((caught: unknown) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setError(caught instanceof ApiError ? caught.message : "Could not load roles.");
         setRoles([]);
       });
 
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [canRead, refreshToken]);
 
   if (!canRead) {

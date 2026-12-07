@@ -66,20 +66,18 @@ export function BlockedNotice({ sheet }: { sheet: SheetHeader }) {
     // Nothing to elaborate on while the sheet is open for entry.
     if (blockedReason === null || !canSeeSamples) return;
 
-    let active = true;
+    const controller = new AbortController();
 
-    apiData<Sample[]>(`/api/v1/orders/${orderId}/samples`)
+    apiData<Sample[]>(`/api/v1/orders/${orderId}/samples`, { signal: controller.signal })
       .then((loaded) => {
-        if (active)
+        if (!controller.signal.aborted)
           setAnswered({ id: orderItemId, situation: specimenSituation(loaded, orderItemId) });
       })
       .catch(() => {
-        if (active) setAnswered({ id: orderItemId, situation: null });
+        if (!controller.signal.aborted) setAnswered({ id: orderItemId, situation: null });
       });
 
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [orderId, orderItemId, blockedReason, canSeeSamples]);
 
   if (blockedReason === null) return null;

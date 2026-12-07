@@ -44,23 +44,23 @@ export function OrderReportButton({ orderId }: { orderId: string }) {
   const [failure, setFailure] = useState<RenderFailure | null>(null);
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
 
-    apiData<ReportDetail | null>(`/api/v1/orders/${orderId}/report`)
+    apiData<ReportDetail | null>(`/api/v1/orders/${orderId}/report`, {
+      signal: controller.signal,
+    })
       .then((loaded) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setDetail(loaded);
         setLoading(false);
       })
       .catch(() => {
         // A failure here should not break the order screen: the report is
         // one panel on it, and the rest of the page is still useful.
-        if (active) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       });
 
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [orderId]);
 
   async function generate() {

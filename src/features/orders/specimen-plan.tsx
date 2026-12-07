@@ -270,12 +270,18 @@ export function SpecimenPlanPanel({
    * never be asked for again.
    */
   const mounted = useRef(true);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    // Reset on every mount, not just set once at declaration: StrictMode's
+    // development-only mount→cleanup→mount tears this down and back up
+    // before the first request can resolve, and without resetting it here
+    // the ref would be stuck `false` from the synthetic unmount — silently
+    // dropping every `setContents`/`setFailed` for the real, mounted
+    // component for the rest of its life.
+    mounted.current = true;
+    return () => {
       mounted.current = false;
-    },
-    [],
-  );
+    };
+  }, []);
 
   const packageKey = packages.map((chosen) => chosen.id).join(",");
 

@@ -91,25 +91,26 @@ export default function PatientDetailPage({ params }: { params: Promise<{ patien
    * error for something they did not ask for.
    */
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
 
     const request = canSeeHistory
-      ? apiRequest<History>(`/api/v1/patients/${patientId}/history`).then((result) => result.data)
-      : apiData<Patient>(`/api/v1/patients/${patientId}`).then((row) => ({
-          patient: row,
-          visits: [],
-        }));
+      ? apiRequest<History>(`/api/v1/patients/${patientId}/history`, {
+          signal: controller.signal,
+        }).then((result) => result.data)
+      : apiData<Patient>(`/api/v1/patients/${patientId}`, { signal: controller.signal }).then(
+          (row) => ({ patient: row, visits: [] }),
+        );
 
     request
       .then((history) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setPatient(history.patient);
         setVisits(history.visits);
         setError(null);
         setLoading(false);
       })
       .catch((caught: unknown) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setError(
           caught instanceof ApiError && caught.status === 404
             ? "That patient does not exist in this laboratory."
@@ -118,9 +119,7 @@ export default function PatientDetailPage({ params }: { params: Promise<{ patien
         setLoading(false);
       });
 
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [patientId, canSeeHistory, refreshToken]);
 
   /**
@@ -133,23 +132,22 @@ export default function PatientDetailPage({ params }: { params: Promise<{ patien
    */
   useEffect(() => {
     if (!canSeeOrders) return;
-    let active = true;
+    const controller = new AbortController();
 
     apiRequest<OrderSummary[]>("/api/v1/orders", {
       query: { patientId, status: "ALL", pageSize: 50 },
+      signal: controller.signal,
     })
       .then((result) => {
-        if (active) setOrders(result.data);
+        if (!controller.signal.aborted) setOrders(result.data);
       })
       .catch(() => {
         // An order list that fails to load must not take the patient record
         // down with it; the section renders empty.
-        if (active) setOrders([]);
+        if (!controller.signal.aborted) setOrders([]);
       });
 
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [patientId, canSeeOrders, refreshToken]);
 
   if (loading) return <DetailSkeleton label="Loading the patient" />;

@@ -60,17 +60,19 @@ export default function MicrobiologyResultPage({
   const reload = useCallback(() => setRefreshToken((token) => token + 1), []);
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
 
-    apiData<MicroSheet>(`/api/v1/order-items/${orderItemId}/micro-result`)
+    apiData<MicroSheet>(`/api/v1/order-items/${orderItemId}/micro-result`, {
+      signal: controller.signal,
+    })
       .then((loaded) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setSheet(loaded);
         setError(null);
         setLoading(false);
       })
       .catch((caught: unknown) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setError(
           caught instanceof ApiError
             ? caught.status === 404
@@ -81,9 +83,7 @@ export default function MicrobiologyResultPage({
         setLoading(false);
       });
 
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [orderItemId, refreshToken]);
 
   if (loading) return <DetailSkeleton label="Loading the culture" />;

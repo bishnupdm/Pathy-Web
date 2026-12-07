@@ -71,21 +71,21 @@ export default function SampleDetailPage({ params }: { params: Promise<{ sampleI
   const reload = useCallback(() => setRefreshToken((token) => token + 1), []);
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
 
     Promise.all([
-      apiData<Sample>(`/api/v1/samples/${sampleId}`),
-      apiData<SampleEvent[]>(`/api/v1/samples/${sampleId}/events`),
+      apiData<Sample>(`/api/v1/samples/${sampleId}`, { signal: controller.signal }),
+      apiData<SampleEvent[]>(`/api/v1/samples/${sampleId}/events`, { signal: controller.signal }),
     ])
       .then(([loaded, history]) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setSample(loaded);
         setEvents(history);
         setError(null);
         setLoading(false);
       })
       .catch((caught: unknown) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setError(
           caught instanceof ApiError && caught.status === 404
             ? "That sample does not exist in this laboratory."
@@ -94,9 +94,7 @@ export default function SampleDetailPage({ params }: { params: Promise<{ sampleI
         setLoading(false);
       });
 
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [sampleId, refreshToken]);
 
   /**
@@ -121,21 +119,19 @@ export default function SampleDetailPage({ params }: { params: Promise<{ sampleI
   useEffect(() => {
     if (!sample?.orderId) return;
 
-    let active = true;
+    const controller = new AbortController();
 
-    apiData<Sample[]>(`/api/v1/orders/${sample.orderId}/samples`)
+    apiData<Sample[]>(`/api/v1/orders/${sample.orderId}/samples`, { signal: controller.signal })
       .then((loaded) => {
-        if (active) setSiblings(loaded);
+        if (!controller.signal.aborted) setSiblings(loaded);
       })
       .catch(() => {
         // Back to not-known rather than to empty. A failed read is not
         // evidence that nothing replaced this tube.
-        if (active) setSiblings(null);
+        if (!controller.signal.aborted) setSiblings(null);
       });
 
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [sample?.orderId, refreshToken]);
 
   async function advance(action: "collect" | "receive") {

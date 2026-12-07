@@ -61,25 +61,25 @@ export default function ReportIdentityPage() {
   useEffect(() => {
     if (branchId === "") return;
 
-    let active = true;
+    const controller = new AbortController();
 
-    apiData<ReportIdentity>(`/api/v1/branches/${branchId}/report-identity`)
+    apiData<ReportIdentity>(`/api/v1/branches/${branchId}/report-identity`, {
+      signal: controller.signal,
+    })
       .then((loaded) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setIdentity(loaded);
         setForm(seed(loaded));
         setError(null);
         setLoading(false);
       })
       .catch((caught: unknown) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setError(caught instanceof ApiError ? caught.message : "Could not load this branch.");
         setLoading(false);
       });
 
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [branchId, refreshToken]);
 
   if (!can("branch:read")) {

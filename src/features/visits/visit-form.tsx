@@ -59,23 +59,22 @@ export function VisitForm({
    */
   useEffect(() => {
     if (!open || !canReadDoctors) return;
-    let active = true;
+    const controller = new AbortController();
 
     apiRequest<DoctorOption[]>("/api/v1/doctors", {
       query: { pageSize: 100, status: "ACTIVE" },
+      signal: controller.signal,
     })
       .then((result) => {
-        if (active) setDoctors(result.data);
+        if (!controller.signal.aborted) setDoctors(result.data);
       })
       .catch(() => {
         // A missing referrer list must not block the visit: the field is
         // optional, and a walk-in has no referrer at all.
-        if (active) setDoctors([]);
+        if (!controller.signal.aborted) setDoctors([]);
       });
 
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [open, canReadDoctors]);
 
   /**

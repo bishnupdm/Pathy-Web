@@ -84,17 +84,17 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
   const canSeeOrder = can("order:read");
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
 
-    apiData<Invoice>(`/api/v1/invoices/${invoiceId}`)
+    apiData<Invoice>(`/api/v1/invoices/${invoiceId}`, { signal: controller.signal })
       .then((loaded) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setInvoice(loaded);
         setError(null);
         setLoading(false);
       })
       .catch((caught: unknown) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setError(
           caught instanceof ApiError && caught.status === 404
             ? "That invoice does not exist in this laboratory."
@@ -103,9 +103,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
         setLoading(false);
       });
 
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [invoiceId, refreshToken]);
 
   /**
@@ -118,40 +116,37 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
    */
   useEffect(() => {
     if (!canSeePayments) return;
-    let active = true;
+    const controller = new AbortController();
 
     apiRequest<Payment[]>(`/api/v1/invoices/${invoiceId}/payments`, {
       query: { status: "ALL", pageSize: 50 },
+      signal: controller.signal,
     })
       .then((result) => {
-        if (active) setPayments(result.data);
+        if (!controller.signal.aborted) setPayments(result.data);
       })
       .catch(() => {
-        if (active) setPayments([]);
+        if (!controller.signal.aborted) setPayments([]);
       });
 
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [invoiceId, canSeePayments, refreshToken]);
 
   const orderId = invoice?.orderId;
 
   useEffect(() => {
     if (!orderId || !canSeeOrder) return;
-    let active = true;
+    const controller = new AbortController();
 
-    apiData<Order>(`/api/v1/orders/${orderId}`)
+    apiData<Order>(`/api/v1/orders/${orderId}`, { signal: controller.signal })
       .then((loaded) => {
-        if (active) setOrder(loaded);
+        if (!controller.signal.aborted) setOrder(loaded);
       })
       .catch(() => {
-        if (active) setOrder(null);
+        if (!controller.signal.aborted) setOrder(null);
       });
 
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [orderId, canSeeOrder]);
 
   if (loading) return <DetailSkeleton label="Loading the invoice" />;

@@ -67,27 +67,29 @@ export function DeliveryPanel({ report }: { report: Report }) {
   const [reloads, setReloads] = useState(0);
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
 
     Promise.all([
-      apiData<ChannelOffer[]>(`/api/v1/reports/${report.id}/delivery-channels`),
-      apiData<Delivery[]>(`/api/v1/reports/${report.id}/deliveries`),
+      apiData<ChannelOffer[]>(`/api/v1/reports/${report.id}/delivery-channels`, {
+        signal: controller.signal,
+      }),
+      apiData<Delivery[]>(`/api/v1/reports/${report.id}/deliveries`, {
+        signal: controller.signal,
+      }),
     ])
       .then(([loadedOffers, loadedDeliveries]) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setOffers(loadedOffers);
         setDeliveries(loadedDeliveries);
         setLoading(false);
       })
       .catch(() => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setError("Could not load how this report can be sent.");
         setLoading(false);
       });
 
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [report.id, reloads]);
 
   async function act(label: string, path: string, done: string) {

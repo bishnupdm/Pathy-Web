@@ -87,33 +87,31 @@ export default function OrderDetailPage({ params }: { params: Promise<{ orderId:
   useEffect(() => {
     if (!canSeeSamples) return;
 
-    let active = true;
+    const controller = new AbortController();
 
-    apiData<Sample[]>(`/api/v1/orders/${orderId}/samples`)
+    apiData<Sample[]>(`/api/v1/orders/${orderId}/samples`, { signal: controller.signal })
       .then((loaded) => {
-        if (active) setSamples(loaded);
+        if (!controller.signal.aborted) setSamples(loaded);
       })
       .catch(() => {
-        if (active) setSamples([]);
+        if (!controller.signal.aborted) setSamples([]);
       });
 
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [orderId, refreshToken, canSeeSamples]);
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
 
-    apiData<Order>(`/api/v1/orders/${orderId}`)
+    apiData<Order>(`/api/v1/orders/${orderId}`, { signal: controller.signal })
       .then((loaded) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setOrder(loaded);
         setError(null);
         setLoading(false);
       })
       .catch((caught: unknown) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setError(
           caught instanceof ApiError && caught.status === 404
             ? "That order does not exist in this laboratory."
@@ -122,9 +120,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ orderId:
         setLoading(false);
       });
 
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [orderId, refreshToken]);
 
   /**
@@ -141,22 +137,21 @@ export default function OrderDetailPage({ params }: { params: Promise<{ orderId:
    */
   useEffect(() => {
     if (!canBill) return;
-    let active = true;
+    const controller = new AbortController();
 
     apiRequest<Invoice[]>("/api/v1/invoices", {
       query: { orderId, status: "ALL", pageSize: 5 },
+      signal: controller.signal,
     })
       .then((result) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setInvoice(result.data.find((row) => row.status !== "CANCELLED") ?? null);
       })
       .catch(() => {
-        if (active) setInvoice(null);
+        if (!controller.signal.aborted) setInvoice(null);
       });
 
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [orderId, canBill, refreshToken]);
 
   if (loading) return <DetailSkeleton label="Loading the order" />;

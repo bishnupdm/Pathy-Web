@@ -47,22 +47,25 @@ export default function NewOrderPage({ params }: { params: Promise<{ visitId: st
 
   useEffect(() => {
     if (!canOrder) return;
-    let active = true;
+    const controller = new AbortController();
 
-    apiData<Visit>(`/api/v1/visits/${visitId}`)
+    apiData<Visit>(`/api/v1/visits/${visitId}`, { signal: controller.signal })
       .then(async (loaded) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setVisit(loaded);
         // The visit carries its patient, but only the fields the visit list
         // needs. Ordering shows the patient's own header, so fetch the record.
         setPatient(
-          loaded.patient ?? (await apiData<Patient>(`/api/v1/patients/${loaded.patientId}`)),
+          loaded.patient ??
+            (await apiData<Patient>(`/api/v1/patients/${loaded.patientId}`, {
+              signal: controller.signal,
+            })),
         );
         setError(null);
         setLoading(false);
       })
       .catch((caught: unknown) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setError(
           caught instanceof ApiError && caught.status === 404
             ? "That visit does not exist in this laboratory."
@@ -71,9 +74,7 @@ export default function NewOrderPage({ params }: { params: Promise<{ visitId: st
         setLoading(false);
       });
 
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [visitId, canOrder]);
 
   if (!canOrder) {

@@ -43,19 +43,20 @@ export function DeliveryConsentSection({ patientId }: { patientId: string }) {
   const editable = can("patient:update");
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
 
-    apiData<DeliveryConsent[]>(`/api/v1/patients/${patientId}/delivery-consent`)
+    apiData<DeliveryConsent[]>(`/api/v1/patients/${patientId}/delivery-consent`, {
+      signal: controller.signal,
+    })
       .then((loaded) => {
-        if (active) setConsents(loaded);
+        if (!controller.signal.aborted) setConsents(loaded);
       })
       .catch(() => {
-        if (active) setError("Could not load this patient's delivery preferences.");
+        if (!controller.signal.aborted)
+          setError("Could not load this patient's delivery preferences.");
       });
 
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [patientId]);
 
   async function set(channel: DeliveryChannel, granted: boolean) {

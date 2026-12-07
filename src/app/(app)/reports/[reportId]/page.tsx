@@ -63,11 +63,11 @@ export default function ReportPage({ params }: { params: Promise<{ reportId: str
   const [openError, setOpenError] = useState<string | null>(null);
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
 
-    apiData<ReportDetail>(`/api/v1/reports/${reportId}`)
+    apiData<ReportDetail>(`/api/v1/reports/${reportId}`, { signal: controller.signal })
       .then((loaded) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setDetail(loaded);
         setError(null);
         setLoading(false);
@@ -81,14 +81,16 @@ export default function ReportPage({ params }: { params: Promise<{ reportId: str
         // `void`, not returned: chained into the promise above, a failure
         // to count would land in the report's own error state and claim the
         // report could not be loaded when it had been.
-        void apiData<Order>(`/api/v1/orders/${loaded.report.orderId}`)
+        void apiData<Order>(`/api/v1/orders/${loaded.report.orderId}`, {
+          signal: controller.signal,
+        })
           .then((order) => {
-            if (active) setCoverage(reportCoverage(order.items));
+            if (!controller.signal.aborted) setCoverage(reportCoverage(order.items));
           })
           .catch(() => undefined);
       })
       .catch((caught: unknown) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setError(
           caught instanceof ApiError
             ? caught.status === 404
@@ -99,9 +101,7 @@ export default function ReportPage({ params }: { params: Promise<{ reportId: str
         setLoading(false);
       });
 
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [reportId]);
 
   if (loading) return <DetailSkeleton label="Loading the report" />;

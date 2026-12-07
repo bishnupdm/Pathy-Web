@@ -134,24 +134,22 @@ export default function TestDetailPage({ params }: { params: Promise<{ testId: s
    * after the component moved on.
    */
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
 
-    apiData<TestDetail>(`/api/v1/tests/${testId}`)
+    apiData<TestDetail>(`/api/v1/tests/${testId}`, { signal: controller.signal })
       .then((detail) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setTest(detail);
         setError(null);
         setLoading(false);
       })
       .catch((caught: unknown) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setError(caught instanceof ApiError ? caught.message : "Could not load this test.");
         setLoading(false);
       });
 
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [testId, refreshToken]);
 
   /**
@@ -596,22 +594,20 @@ function ParameterDetail({
   const [showSuperseded, setShowSuperseded] = useState(false);
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
 
     apiData<ReferenceRange[]>(
       `/api/v1/tests/${testId}/parameters/${parameter.id}/reference-ranges`,
-      { query: { history: "true" } },
+      { query: { history: "true" }, signal: controller.signal },
     )
       .then((rows) => {
-        if (active) setHistory(rows);
+        if (!controller.signal.aborted) setHistory(rows);
       })
       // A failure leaves the in-force ranges from the test payload on
       // screen. The history is context; the current ranges are the answer.
       .catch(() => undefined);
 
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [testId, parameter.id]);
 
   const inForce = parameter.referenceRanges;

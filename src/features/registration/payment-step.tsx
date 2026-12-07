@@ -77,21 +77,20 @@ export function PaymentStep({
    */
   useEffect(() => {
     if (invoice === null || !canSeePayments) return;
-    let active = true;
+    const controller = new AbortController();
 
     apiRequest<Payment[]>(`/api/v1/invoices/${invoice.id}/payments`, {
       query: { status: "ALL", pageSize: 50 },
+      signal: controller.signal,
     })
       .then((result) => {
-        if (active) setPayments(result.data);
+        if (!controller.signal.aborted) setPayments(result.data);
       })
       .catch(() => {
-        if (active) setPayments([]);
+        if (!controller.signal.aborted) setPayments([]);
       });
 
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [invoice, canSeePayments]);
 
   async function raise() {

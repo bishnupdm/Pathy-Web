@@ -54,19 +54,17 @@ function PlannedSpecimens({ order }: { order: Order }) {
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
 
-    apiData<Sample[]>(`/api/v1/orders/${order.id}/samples`)
+    apiData<Sample[]>(`/api/v1/orders/${order.id}/samples`, { signal: controller.signal })
       .then((loaded) => {
-        if (active) setSamples(loaded);
+        if (!controller.signal.aborted) setSamples(loaded);
       })
       .catch(() => {
-        if (active) setFailed(true);
+        if (!controller.signal.aborted) setFailed(true);
       });
 
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [order.id]);
 
   if (failed) {
@@ -173,19 +171,21 @@ function DerivedPlan({ order }: { order: Order }) {
   useEffect(() => {
     if (key === "") return;
 
-    let active = true;
+    const controller = new AbortController();
 
-    Promise.all(key.split(",").map((id) => apiData<OrderableTest>(`/api/v1/tests/${id}`)))
+    Promise.all(
+      key
+        .split(",")
+        .map((id) => apiData<OrderableTest>(`/api/v1/tests/${id}`, { signal: controller.signal })),
+    )
       .then((loaded) => {
-        if (active) setAnswer({ key, tests: loaded });
+        if (!controller.signal.aborted) setAnswer({ key, tests: loaded });
       })
       .catch(() => {
-        if (active) setAnswer({ key, tests: null });
+        if (!controller.signal.aborted) setAnswer({ key, tests: null });
       });
 
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [key]);
 
   const current = answer?.key === key ? answer : null;

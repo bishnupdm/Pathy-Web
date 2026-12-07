@@ -44,15 +44,15 @@ export function useRecord<T>(resource: string, id: string, token = 0): LoadedRec
   useEffect(() => {
     if (id === "") return;
 
-    let active = true;
+    const controller = new AbortController();
     const asked = `${id}:${String(token)}`;
 
-    apiData<T>(`/api/v1/${resource}/${id}`)
+    apiData<T>(`/api/v1/${resource}/${id}`, { signal: controller.signal })
       .then((record) => {
-        if (active) setAnswer({ key: asked, record, message: null });
+        if (!controller.signal.aborted) setAnswer({ key: asked, record, message: null });
       })
       .catch((caught: unknown) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setAnswer({
           key: asked,
           record: null,
@@ -63,9 +63,7 @@ export function useRecord<T>(resource: string, id: string, token = 0): LoadedRec
         });
       });
 
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [resource, id, token]);
 
   if (id === "") return { record: null, failed: false, message: null };

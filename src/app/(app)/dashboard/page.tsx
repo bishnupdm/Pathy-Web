@@ -120,26 +120,25 @@ export default function DashboardPage() {
   useEffect(() => {
     if (!canRead) return;
 
-    let active = true;
+    const controller = new AbortController();
 
     apiData<DashboardSummary>("/api/v1/dashboard", {
       query: { date: today(), branchId: branchFilter(branchId) },
+      signal: controller.signal,
     })
       .then((data) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setSummary(data);
         setError(null);
         setLoading(false);
       })
       .catch((caught: unknown) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setError(caught instanceof ApiError ? caught.message : "Could not load the dashboard.");
         setLoading(false);
       });
 
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [canRead, branchId]);
 
   // Nothing is rendered while the redirect above is in flight. When there

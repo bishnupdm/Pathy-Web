@@ -25,13 +25,14 @@ export function useCatalogueOptions(resource: string): CatalogueOption[] {
   const [options, setOptions] = useState<CatalogueOption[]>([]);
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
 
     apiData<{ id: string; name: string; code?: string }[]>(`/api/v1/${resource}`, {
       query: { status: "ACTIVE", pageSize: 100 },
+      signal: controller.signal,
     })
       .then((rows) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setOptions(
           rows.map((row) => ({
             value: row.id,
@@ -40,12 +41,10 @@ export function useCatalogueOptions(resource: string): CatalogueOption[] {
         );
       })
       .catch(() => {
-        if (active) setOptions([]);
+        if (!controller.signal.aborted) setOptions([]);
       });
 
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [resource]);
 
   return options;

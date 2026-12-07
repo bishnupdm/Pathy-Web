@@ -62,17 +62,19 @@ export default function ResultEntryPage({ params }: { params: Promise<{ orderIte
   const reload = useCallback(() => setRefreshToken((token) => token + 1), []);
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
 
-    apiData<EntrySheet>(`/api/v1/order-items/${orderItemId}/results`)
+    apiData<EntrySheet>(`/api/v1/order-items/${orderItemId}/results`, {
+      signal: controller.signal,
+    })
       .then((loaded) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setSheet(loaded);
         setError(null);
         setLoading(false);
       })
       .catch((caught: unknown) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setError(
           caught instanceof ApiError
             ? caught.status === 404
@@ -83,9 +85,7 @@ export default function ResultEntryPage({ params }: { params: Promise<{ orderIte
         setLoading(false);
       });
 
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [orderItemId, refreshToken]);
 
   if (loading) return <DetailSkeleton label="Loading the result sheet" />;

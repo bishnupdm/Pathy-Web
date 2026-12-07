@@ -68,32 +68,34 @@ export function useCatalogue<T extends CatalogueRecord>(resource: string) {
    * while a debounced search refines, rather than the table blanking on every
    * keystroke. `loading` is therefore true only until the first response.
    *
-   * `active` guards against a slow earlier request resolving after a newer
-   * one and overwriting fresher rows.
+   * The `AbortController` guards against a slow earlier request resolving
+   * after a newer one and overwriting fresher rows — and, unlike a boolean
+   * flag, it actually cancels the superseded request instead of merely
+   * ignoring its answer, which is what stops React's development-mode
+   * double-invoke of this effect from sending the request twice.
    */
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
 
     apiRequest<T[]>(`/api/v1/${resource}`, {
       query: { page, pageSize: PAGE_SIZE, search: debouncedSearch, status },
+      signal: controller.signal,
     })
       .then((result) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setRows(result.data);
         setMeta(result.meta ?? {});
         setError(null);
         setLoading(false);
       })
       .catch((caught: unknown) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setError(caught instanceof ApiError ? caught.message : "Could not load records.");
         setRows([]);
         setLoading(false);
       });
 
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [resource, page, debouncedSearch, status, refreshToken]);
 
   return {
