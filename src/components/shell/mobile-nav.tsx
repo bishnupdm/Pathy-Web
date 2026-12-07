@@ -24,7 +24,9 @@ import { ConnectionIndicator } from "./connection-indicator";
  *
  * It is a proper off-canvas drawer: grouped like the rail, closing on
  * navigation and on Escape, with focus trapped while open and restored to
- * the menu button on close.
+ * the menu button on close. It wears the rail's own surface,
+ * `.bg-sidebar-gradient` — the drawer *is* the rail at this breakpoint, so
+ * the two share one class rather than two copies of the same stops.
  */
 export function MobileNav({
   open,
@@ -59,7 +61,7 @@ export function MobileNav({
         aria-modal="true"
         aria-label="Navigation"
         tabIndex={-1}
-        className="relative flex h-full w-[280px] max-w-[85vw] flex-col bg-sidebar shadow-dialog outline-none"
+        className="relative flex h-full w-[280px] max-w-[85vw] flex-col bg-sidebar-gradient shadow-dialog outline-none"
       >
         <div className="flex shrink-0 items-center justify-between gap-sm border-b border-sidebar-border px-lg py-lg">
           <div className="min-w-0">
@@ -97,10 +99,10 @@ export function MobileNav({
                     onClick={onClose}
                     aria-current={active ? "page" : undefined}
                     className={
-                      "flex min-h-[44px] items-center gap-sm rounded-md border-l-2 px-md py-sm text-body transition-colors duration-fast " +
+                      "flex min-h-[44px] items-center gap-sm rounded-md px-md py-sm text-body transition-colors duration-fast " +
                       (active
-                        ? "border-accent bg-sidebar-active-bg font-medium text-sidebar-ink"
-                        : "border-transparent text-sidebar-ink-muted hover:bg-sidebar-active-bg hover:text-sidebar-ink")
+                        ? "bg-sidebar-active-bg font-medium text-sidebar-ink"
+                        : "text-sidebar-ink-muted hover:bg-sidebar-active-bg hover:text-sidebar-ink")
                     }
                   >
                     <Icon aria-hidden="true" className="size-4 shrink-0" />

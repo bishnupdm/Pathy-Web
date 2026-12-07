@@ -17,6 +17,14 @@ import type { NavItem } from "./nav-items";
  * the light rail it replaces — white on the rail is 11.61:1 against the
  * 4.6:1 the old muted labels managed.
  *
+ * Its surface is `.bg-sidebar-gradient` — `sidebar` descending to
+ * `sidebar-deep`, the one gradient §5 allows and the only one in the
+ * application. It deepens downward on purpose: contrast against both ink
+ * tokens can then only improve from the figures §14 publishes, which are
+ * measured at the head. The stops live in `globals.css` with every other
+ * literal, and `mobile-nav.tsx` wears the same class — if one moves, both
+ * do.
+ *
  * Everything the previous inline sidebar guaranteed is preserved: the
  * permission filter, `aria-current="page"`, the 72px collapsed state, and
  * the collapse preference in `localStorage`.
@@ -130,7 +138,7 @@ export function Sidebar({
   return (
     <aside
       className={
-        "no-print hidden shrink-0 flex-col overflow-hidden bg-sidebar " +
+        "no-print hidden shrink-0 flex-col overflow-hidden bg-sidebar-gradient " +
         "transition-[width] duration-default tablet:flex " +
         (collapsed ? "w-[72px]" : "w-[232px]")
       }
@@ -255,14 +263,14 @@ function SidebarLink({
       aria-current={active ? "page" : undefined}
       title={collapsed ? item.label : undefined}
       className={
-        "flex items-center gap-sm rounded-md border-l-2 py-sm text-body transition-colors duration-fast " +
+        "flex items-center gap-sm rounded-md py-sm text-body transition-colors duration-fast " +
         (collapsed ? "justify-center px-sm" : "px-md") +
         " " +
         (active
-          ? // The active rail is the sage accent, which clears 3:1 against
-            // the dark rail as a graphical object (DESIGN.md §5).
-            "border-accent bg-sidebar-active-bg font-medium text-sidebar-ink"
-          : "border-transparent text-sidebar-ink-muted hover:bg-sidebar-active-bg hover:text-sidebar-ink")
+          ? // Active state is the fill plus `aria-current` (DESIGN.md §14) —
+            // no left rule.
+            "bg-sidebar-active-bg font-medium text-sidebar-ink"
+          : "text-sidebar-ink-muted hover:bg-sidebar-active-bg hover:text-sidebar-ink")
       }
     >
       <Icon aria-hidden="true" className="size-4 shrink-0" />

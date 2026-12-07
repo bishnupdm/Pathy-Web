@@ -37,8 +37,10 @@
   --color-primary-pressed: #0f2e2a;
   --color-primary-soft: #dde9e2;
 
-  /* Sage accent — 3.57:1. Rules, markers, the active-rail stripe, chart
-   * strokes. NEVER text: it does not clear the 4.5:1 floor. */
+  /* Sage accent — 3.57:1. Rules, markers, chart strokes. NEVER text: it
+   * does not clear the 4.5:1 floor. The sidebar's active item no longer
+   * uses it — fill plus `aria-current` carries that signal alone
+   * (DESIGN.md §14). */
   --color-accent: #6e8f7c;
 
   /* --- Surfaces ---------------------------------------------------------- */
@@ -98,8 +100,29 @@
    *   sidebar-ink        11.61:1 on the rail
    *   sidebar-ink-muted   5.40:1 on the rail
    *
+   * The rail is not flat: it descends from `sidebar` at the head to
+   * `sidebar-deep` at the foot — `.bg-sidebar-gradient` below, and the one
+   * gradient the application has (DESIGN.md §5, §14). The two ratios above
+   * are measured at the TOP of that descent and are therefore the rail's
+   * floor, not its average: against `sidebar-deep`, white is 16.81:1 and
+   * `sidebar-ink-muted` 7.82:1. Contrast only improves down the rail, so
+   * every figure this block states holds everywhere on it. Deepening is
+   * the only direction this token may move; a lighter foot would spend
+   * the muted label's 0.9 of headroom.
+   *
+   * `sidebar-deep` is its own token rather than a reuse of
+   * `primary-pressed` — the two happen to share a neighbourhood of the
+   * palette, but `primary-pressed` is tuned for a pressed *button*, a small
+   * area seen at arm's length, where #0f2e2a's 24-unit step off `primary`
+   * reads clearly. Stretched across a whole rail it was too close to
+   * `sidebar` to read as a gradient at all; this value steps further.
+   *
+   * `viewport.themeColor` and `manifest.theme_color` track `sidebar` and
+   * not `sidebar-deep`: the browser chrome sits above the head of the rail.
+   *
    * This is not dark mode (DESIGN.md §83). */
   --color-sidebar: #173f3a;
+  --color-sidebar-deep: #0a211e;
   --color-sidebar-ink: #ffffff;
   --color-sidebar-ink-muted: #9fb6ad;
   --color-sidebar-active-bg: rgba(255, 255, 255, 0.1);
@@ -315,6 +338,31 @@
 }
 
 @layer utilities {
+  /* The navigation rail's surface (DESIGN.md §5, §14) — the rail and the
+   * off-canvas drawer it becomes below the tablet breakpoint, and nothing
+   * else. One class rather than Tailwind's gradient utilities so the stops
+   * stay in this file with every other literal, and so the two components
+   * cannot drift apart.
+   *
+   * `background-color` as well as `background-image`: forced-colours mode
+   * and a printed page drop the image and must still find the rail's green
+   * underneath rather than whatever is behind it.
+   *
+   * The head holds its colour for the first 40% — the identity block and
+   * the first entries of Operations sit on exactly the green the contrast
+   * figures were measured against — and the descent is weighted into the
+   * foot, so it reads as depth under the rail rather than as a wash across
+   * it (DESIGN.md §3: considered, not decorated). */
+  .bg-sidebar-gradient {
+    background-color: var(--color-sidebar);
+    background-image: linear-gradient(
+      to bottom,
+      var(--color-sidebar) 0%,
+      var(--color-sidebar) 40%,
+      var(--color-sidebar-deep) 100%
+    );
+  }
+
   /* Visually hidden but available to screen readers — used for table
    * captions, icon-only button labels and status text. */
   .sr-only-label {

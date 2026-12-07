@@ -23,7 +23,7 @@ export const color = {
   /**
    * Sage accent — 3.57:1 against the surface.
    *
-   * Rules, markers, the sidebar's active stripe, chart strokes. It clears
+   * Rules, markers, chart strokes. It clears
    * the 3:1 floor for a graphical object and does **not** clear the 4.5:1
    * floor for text, so it is never a text colour (DESIGN.md §5, §94.1).
    */
@@ -74,10 +74,15 @@ export const color = {
  * the framing that justifies it (DESIGN.md §83).
  */
 export const sidebarColor = {
+  /** The head of the rail's descent, and the colour every ratio below is
+   * measured against. */
   background: "var(--color-sidebar)",
-  /** 11.61:1 on the rail. */
+  /** The foot of it. Consumers want `.bg-sidebar-gradient`, which pairs the
+   * two; this is here so the pair has no literal outside `globals.css`. */
+  deepBackground: "var(--color-sidebar-deep)",
+  /** 11.61:1 at the head of the rail, 16.81:1 at its foot. */
   ink: "var(--color-sidebar-ink)",
-  /** 5.40:1 on the rail. */
+  /** 5.40:1 at the head of the rail, 7.82:1 at its foot. */
   inkMuted: "var(--color-sidebar-ink-muted)",
   activeBackground: "var(--color-sidebar-active-bg)",
   border: "var(--color-sidebar-border)",
