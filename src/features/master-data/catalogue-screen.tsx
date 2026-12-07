@@ -58,6 +58,25 @@ export interface ExtraField {
    * so, and omitting it makes the control one-way.
    */
   clearable?: boolean;
+  /**
+   * Required only in some states of the form — read from the whole form
+   * rather than declared up front.
+   *
+   * A test's specimen type is the case this exists for: it is mandatory when
+   * the test says it needs a specimen and meaningless when it says it does
+   * not, and the two are a sibling field away. The server refuses the
+   * incomplete pair either way (`assertSpecimenStated`); this is what puts
+   * the requirement on screen while somebody is still filling the drawer in,
+   * instead of after a refused save.
+   *
+   * Unlike `required`, it does **not** remove the blank option. A select with
+   * no blank option shows its first value, so removing it here would silently
+   * adopt a specimen type nobody chose — the opposite of asking for one. The
+   * field is marked, and said to be missing, and left unset.
+   */
+  requiredWhen?: (form: Record<string, string>) => boolean;
+  /** The message shown under a `requiredWhen` field that is still blank. */
+  requiredMessage?: string;
 }
 
 /**
@@ -495,6 +514,7 @@ export function CatalogueScreen<T extends CatalogueRecord>({
             <ExtraFieldControl
               key={field.name}
               field={field}
+              form={form}
               value={form[field.name] ?? ""}
               onChange={(value) => setForm({ ...form, [field.name]: value })}
             />
@@ -529,22 +549,35 @@ export function CatalogueScreen<T extends CatalogueRecord>({
  */
 function ExtraFieldControl({
   field,
+  form,
   value,
   onChange,
 }: {
   field: ExtraField;
+  /**
+   * The whole form, for `requiredWhen` — the only thing that reads a sibling
+   * field. Passed rather than lifted into a context: one field type needs it
+   * and the drawer is a single component away.
+   */
+  form: Record<string, string>;
   value: string;
   onChange: (value: string) => void;
 }) {
   if (field.type === "select") {
+    const conditionallyRequired = field.requiredWhen?.(form) ?? false;
+
     return (
       <SelectField
         label={field.label}
         hint={field.hint}
-        required={field.required}
+        required={field.required ?? conditionallyRequired}
+        // Stated while the drawer is still open, so the save is not the
+        // first time anybody hears about it.
+        error={conditionallyRequired && value === "" ? field.requiredMessage : undefined}
         value={value}
         onChange={(event) => onChange(event.target.value)}
       >
+        {/* Keyed on the static `required` alone — see `requiredWhen`. */}
         {field.required ? null : <option value="">—</option>}
         {(field.options ?? []).map((option) => (
           <option key={option.value} value={option.value}>

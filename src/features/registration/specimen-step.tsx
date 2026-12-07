@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/data-table";
 import { Surface } from "@/components/ui/surface";
 import { useCatalogueOptions } from "@/features/master-data/use-catalogue-options";
-import { planSpecimens } from "@/features/orders/specimen-plan";
+import { planSpecimens, specimenKey } from "@/features/orders/specimen-plan";
 import type { OrderableTest } from "@/features/orders/types";
 import type { Order } from "@/features/orders/types";
 import { sampleTests } from "@/features/samples/types";
@@ -84,10 +84,18 @@ function PlannedSpecimens({ order }: { order: Order }) {
   if (samples.length === 0) {
     return (
       <Surface level="outline" className="px-xxl py-huge">
+        {/* Said as the fact it is, rather than as a diagnosis. An order
+            reaches zero tubes when every test on it is declared
+            specimen-free — but an order placed before `requires_specimen`
+            existed could also have been planned no tubes by the silent skip
+            that column replaced, and this path cannot tell the two apart. It
+            is reading the sample records, not the catalogue. Claiming "a
+            configuration choice" asserted the one of the two it does not
+            know. */}
         <EmptyState
           icon={<TestTubes aria-hidden="true" className="size-5" />}
-          title="This order needs no specimen."
-          description="None of its tests names a specimen type, which is a configuration choice rather than an omission."
+          title="No specimen was planned for this order."
+          description="Nothing is waiting to be drawn. If a test on it should have needed one, check its specimen configuration under Master data → Tests."
         />
       </Surface>
     );
@@ -249,7 +257,7 @@ function DerivedPlan({ order }: { order: Order }) {
         <Surface level="outline" as="ul" className="flex flex-col">
           {plan.specimens.map((specimen) => (
             <li
-              key={specimen.sampleTypeId}
+              key={specimenKey(specimen)}
               className="border-b border-border px-lg py-md last:border-b-0"
             >
               <p className="text-body text-ink">
@@ -259,7 +267,12 @@ function DerivedPlan({ order }: { order: Order }) {
                   {label(specimen.containerId) ?? "no container named"}
                 </span>
               </p>
-              <p className="mt-xs text-caption text-ink-muted">{specimen.tests.join(", ")}</p>
+              {/* Which tests share this tube, named rather than counted. */}
+              <p className="mt-xs text-caption text-ink-muted">
+                {specimen.tests.length === 1
+                  ? specimen.tests[0]
+                  : `Shared by ${String(specimen.tests.length)}: ${specimen.tests.join(", ")}`}
+              </p>
             </li>
           ))}
         </Surface>

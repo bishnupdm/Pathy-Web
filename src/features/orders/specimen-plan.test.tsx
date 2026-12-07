@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { planSpecimens } from "./specimen-plan";
+import { planSpecimens, specimenKey } from "./specimen-plan";
 import type { OrderableTest } from "./types";
 
 /**
@@ -50,17 +50,83 @@ describe("planSpecimens", () => {
     expect(plan.specimens[1]?.tests).toEqual(["Lipid profile"]);
   });
 
-  it("takes the container from the first test that names one", () => {
-    // `planForOrder` uses `??=`, so a null container on the first test does
-    // not win over a later test's real one.
+  it("lets a test naming no container join the one its type does name", () => {
+    // A null container is "unspecified", not "a different tube" — keying
+    // strictly on the pair would over-draw in the ordinary case, where only
+    // some of a laboratory's tests have had a container configured.
     const plan = planSpecimens([
       test({ id: "t1", name: "Haemoglobin", sampleTypeId: "edta", containerId: null }),
       test({ id: "t2", name: "ESR", sampleTypeId: "edta", containerId: "lavender" }),
-      test({ id: "t3", name: "Reticulocytes", sampleTypeId: "edta", containerId: "other" }),
     ]);
 
     expect(plan.specimens).toHaveLength(1);
     expect(plan.specimens[0]?.containerId).toBe("lavender");
+    expect(plan.specimens[0]?.tests).toEqual(["Haemoglobin", "ESR"]);
+  });
+
+  it("plans a tube each when one sample type names two different containers", () => {
+    // The defect this rule exists to fix. `??=` on a single
+    // sample-type-keyed group merged these into one tube carrying
+    // whichever container came first, and one of the two tests then could
+    // not be run — with nothing downstream saying so.
+    const plan = planSpecimens([
+      test({ id: "t1", name: "Haemoglobin", sampleTypeId: "edta", containerId: "lavender" }),
+      test({ id: "t2", name: "Prothrombin Time", sampleTypeId: "edta", containerId: "citrate" }),
+    ]);
+
+    expect(plan.specimens).toHaveLength(2);
+    expect(plan.specimens.map((specimen) => specimen.containerId)).toEqual(["lavender", "citrate"]);
+    expect(plan.specimens.map((specimen) => specimen.tests)).toEqual([
+      ["Haemoglobin"],
+      ["Prothrombin Time"],
+    ]);
+  });
+
+  it("gives an unspecified test its own tube when its type names two containers", () => {
+    // With two candidates there is no obvious tube to absorb it into, so it
+    // is drawn separately rather than guessed at.
+    const plan = planSpecimens([
+      test({ id: "t1", name: "Haemoglobin", sampleTypeId: "edta", containerId: "lavender" }),
+      test({ id: "t2", name: "Prothrombin Time", sampleTypeId: "edta", containerId: "citrate" }),
+      test({ id: "t3", name: "Reticulocytes", sampleTypeId: "edta", containerId: null }),
+    ]);
+
+    expect(plan.specimens).toHaveLength(3);
+    expect(plan.specimens[2]?.containerId).toBeNull();
+    expect(plan.specimens[2]?.tests).toEqual(["Reticulocytes"]);
+  });
+
+  it("keeps two sample types apart even when their containers agree", () => {
+    const plan = planSpecimens([
+      test({ id: "t1", name: "Haemoglobin", sampleTypeId: "edta", containerId: "lavender" }),
+      test({ id: "t2", name: "HBV DNA", sampleTypeId: "edta-plasma", containerId: "lavender" }),
+    ]);
+
+    expect(plan.specimens).toHaveLength(2);
+  });
+
+  it("lists the tubes in the order the tests were chosen", () => {
+    const plan = planSpecimens([
+      test({ id: "t1", name: "Prothrombin Time", sampleTypeId: "edta", containerId: "citrate" }),
+      test({ id: "t2", name: "Lipid profile", sampleTypeId: "serum", containerId: "gold" }),
+      test({ id: "t3", name: "Haemoglobin", sampleTypeId: "edta", containerId: "lavender" }),
+    ]);
+
+    expect(plan.specimens.map((specimen) => specimen.containerId)).toEqual([
+      "citrate",
+      "gold",
+      "lavender",
+    ]);
+  });
+
+  it("gives each tube a key of its own, so one type needing two does not collapse", () => {
+    const plan = planSpecimens([
+      test({ id: "t1", name: "Haemoglobin", sampleTypeId: "edta", containerId: "lavender" }),
+      test({ id: "t2", name: "Prothrombin Time", sampleTypeId: "edta", containerId: "citrate" }),
+    ]);
+
+    const keys = plan.specimens.map((specimen) => specimenKey(specimen));
+    expect(new Set(keys).size).toBe(2);
   });
 
   it("plans nothing for a test configured as needing no specimen, and says so", () => {
@@ -325,6 +391,61 @@ describe("the order builder", () => {
     expect(screen.getByRole("button", { name: "Place order" }).hasAttribute("disabled")).toBe(
       false,
     );
+  });
+
+  it("names which tests share a tube, and splits a type whose containers differ", async () => {
+    answers.current["/api/v1/containers"] = [
+      { id: "gold", name: "Gold-top SST", code: "SST" },
+      { id: "lavender", name: "Lavender-top", code: "LAV" },
+      { id: "citrate", name: "Blue-top", code: "BLUE" },
+    ];
+    answers.current["/api/v1/tests"] = [
+      test({
+        id: "t1",
+        name: "Haemoglobin",
+        departmentId: "d-haem",
+        sampleTypeId: "edta",
+        containerId: "lavender",
+      }),
+      test({
+        id: "t2",
+        name: "Platelet count",
+        departmentId: "d-haem",
+        sampleTypeId: "edta",
+        containerId: "lavender",
+      }),
+      test({
+        id: "t3",
+        name: "Prothrombin Time",
+        departmentId: "d-haem",
+        sampleTypeId: "edta",
+        containerId: "citrate",
+      }),
+    ];
+    answers.current["/api/v1/packages"] = [];
+    answers.current["/api/v1/departments"] = [{ id: "d-haem", name: "Haematology", code: "HAEM" }];
+    answers.current["/api/v1/sample-types"] = [
+      { id: "edta", name: "EDTA Whole Blood", code: "EDTA" },
+    ];
+
+    await renderBuilder();
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Haemoglobin/ })).toBeTruthy();
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: /Haemoglobin/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Platelet count/ }));
+
+    const plan = await screen.findByRole("region", { name: /specimen/i });
+    expect(within(plan).getByText("1 specimen will be planned")).toBeTruthy();
+    // Which tests share it, named rather than counted.
+    expect(within(plan).getByText("Shared by 2: Haemoglobin, Platelet count")).toBeTruthy();
+
+    // Same specimen type, different container: a second tube, not a merge.
+    await userEvent.click(screen.getByRole("button", { name: /Prothrombin Time/ }));
+    expect(within(plan).getByText("2 specimens will be planned")).toBeTruthy();
+    expect(within(plan).getByText("Blue-top (BLUE)")).toBeTruthy();
+    expect(within(plan).getByText("Lavender-top (LAV)")).toBeTruthy();
   });
 
   it("counts a package's tests, from the package's own detail", async () => {

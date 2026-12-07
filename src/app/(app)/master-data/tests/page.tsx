@@ -99,7 +99,18 @@ export default function TestsPage() {
           type: "select",
           options: sampleTypes,
           clearable: true,
-          hint: "Which specimen is collected. Tests sharing a type share one tube on an order.",
+          // Mandatory exactly when the test says it needs a specimen, which
+          // is the sibling field above. The server refuses the incomplete
+          // pair (`assertSpecimenStated`); this is what says so before the
+          // save rather than after it.
+          requiredWhen: (form) => form.requiresSpecimen !== "false",
+          requiredMessage:
+            "This test needs a specimen, so it has to name which one. " +
+            "Choose a specimen type, or set “Needs a specimen” to no.",
+          hint:
+            sampleTypes.length === 0
+              ? "No specimen types exist yet. Add them under Master data → Specimen types first — until one does, no test can be configured and none can be ordered."
+              : "Which specimen is collected. Tests sharing a specimen type and a container share one tube on an order.",
         },
         {
           name: "containerId",
@@ -107,7 +118,12 @@ export default function TestsPage() {
           type: "select",
           options: containers,
           clearable: true,
-          hint: "The tube it is drawn into. Printed on the specimen label.",
+          // Optional, deliberately: a laboratory may draw a specimen type
+          // without naming a tube, and a null is read as "unspecified"
+          // rather than as a reason to plan a second draw. It is not
+          // decoration, though — two tests sharing a specimen type and
+          // naming *different* containers are drawn into different tubes.
+          hint: "The tube it is drawn into, printed on the label. Two tests sharing a specimen type are drawn together only if their containers agree.",
         },
         { name: "method", label: "Method", hint: "Printed on the report — “CLIA”, “Enzymatic”." },
         { name: "price", label: "Price", hint: "Decimal amount, e.g. 250.00" },
@@ -140,7 +156,7 @@ export default function TestsPage() {
         {
           key: "specimen",
           header: "Specimen",
-          width: "200px",
+          width: "240px",
           render: (row) => {
             // The whole point of the column: an unconfigured test is called
             // what it is, in the business-status palette, wherever somebody
@@ -160,7 +176,19 @@ export default function TestsPage() {
               );
             }
 
-            return <span className="text-small text-ink-secondary">{named.label}</span>;
+            // The container too, because it is half of what decides which
+            // tube this test is drawn into — two tests can agree on the
+            // specimen type and still need separate draws.
+            const tube = containers.find((option) => option.value === row.containerId);
+
+            return (
+              <span className="text-small text-ink-secondary">
+                {named.label}
+                <span className="block text-caption text-ink-muted">
+                  {tube ? tube.label : "no container named"}
+                </span>
+              </span>
+            );
           },
         },
         {

@@ -17,10 +17,21 @@ import type { OrderableTest, PackageDetail } from "./types";
  */
 export interface PlannedSpecimen {
   sampleTypeId: string;
-  /** The first container named among the tests on this tube. */
+  /** The container every test on this tube is drawn into; null when none names one. */
   containerId: string | null;
   /** Test names, in the order they were chosen. */
   tests: string[];
+}
+
+/**
+ * A stable identity for one planned tube.
+ *
+ * The sample type alone is no longer unique — one type can need two tubes
+ * when its tests name different containers — so a list keyed on it would
+ * collapse two rows into one.
+ */
+export function specimenKey(specimen: PlannedSpecimen): string {
+  return `${specimen.sampleTypeId}:${specimen.containerId ?? ""}`;
 }
 
 export interface SpecimenPlan {
@@ -61,11 +72,21 @@ export function specimenRequirement(
 /**
  * Which specimens an order will plan, computed the way the server will.
  *
- * `SamplesService.planForOrder` is the authority and this mirrors it
- * exactly: **one specimen per distinct `tests.sample_type_id`**, the
- * container taken from the first test that names one (`??=`, so a null does
- * not win over a later value), and a test configured as needing no specimen
- * — `requires_specimen = false` — skipped.
+ * `groupForCollection` in the server's
+ * `master-data/specimen-configuration.ts` is the authority and this mirrors
+ * it exactly:
+ *
+ * - **One specimen per distinct `(sample_type_id, container_id)`.** Not per
+ *   sample type: two tests agreeing on "whole blood" and naming different
+ *   tubes cannot share a draw, and merging them — which is what this and the
+ *   planner both used to do — produced one tube in which one of the two
+ *   tests could not be run.
+ * - **A null container is "unspecified", not a different tube.** It joins
+ *   the named container of its sample type when that type asks for exactly
+ *   one, and forms its own group when the type asks for two or more, where
+ *   there is no longer an obvious tube to put it in.
+ * - A test configured as needing no specimen — `requires_specimen = false`
+ *   — is skipped.
  *
  * A test that needs a specimen and names no type is **neither grouped nor
  * skipped**: it goes to `unconfigured`, because `OrdersService.resolveLines`
@@ -82,9 +103,10 @@ export function specimenRequirement(
  * is why the rule is quoted here rather than paraphrased.
  */
 export function planSpecimens(tests: readonly OrderableTest[]): SpecimenPlan {
-  const specimens = new Map<string, PlannedSpecimen>();
   const noSpecimen: string[] = [];
   const unconfigured: string[] = [];
+  /** The tests that will be drawn, in the order they were chosen. */
+  const collectable: { name: string; sampleTypeId: string; containerId: string | null }[] = [];
 
   for (const test of tests) {
     const requirement = specimenRequirement(test);
@@ -102,24 +124,85 @@ export function planSpecimens(tests: readonly OrderableTest[]): SpecimenPlan {
       continue;
     }
 
-    // `specimenRequirement` has established this is non-null.
-    const sampleTypeId = test.sampleTypeId as string;
-
-    const existing = specimens.get(sampleTypeId);
-    if (existing) {
-      existing.containerId ??= test.containerId;
-      existing.tests.push(test.name);
-      continue;
-    }
-
-    specimens.set(sampleTypeId, {
-      sampleTypeId,
+    collectable.push({
+      name: test.name,
+      // `specimenRequirement` has established this is non-null.
+      sampleTypeId: test.sampleTypeId as string,
       containerId: test.containerId,
-      tests: [test.name],
     });
   }
 
-  return { specimens: [...specimens.values()], noSpecimen, unconfigured };
+  /**
+   * A member carries where it was chosen, so both the tubes and the tests
+   * within each can be put back into selection order at the end.
+   *
+   * The position, not the name: two tests in a catalogue may share a name,
+   * and resolving an order by looking a name back up would put both of them
+   * wherever the first one sits.
+   */
+  interface Member {
+    name: string;
+    at: number;
+  }
+
+  // Pass one: by sample type, keeping the distinct named containers each
+  // one asks for separate from the tests that name none.
+  const byType = new Map<string, { named: Map<string, Member[]>; unspecified: Member[] }>();
+
+  collectable.forEach((test, at) => {
+    let bucket = byType.get(test.sampleTypeId);
+    if (bucket === undefined) {
+      bucket = { named: new Map(), unspecified: [] };
+      byType.set(test.sampleTypeId, bucket);
+    }
+
+    const member = { name: test.name, at };
+
+    if (test.containerId === null) {
+      bucket.unspecified.push(member);
+      return;
+    }
+
+    const named = bucket.named.get(test.containerId);
+    if (named === undefined) bucket.named.set(test.containerId, [member]);
+    else named.push(member);
+  });
+
+  // Pass two: resolve the unspecified ones, per the rule above.
+  const grouped: { sampleTypeId: string; containerId: string | null; members: Member[] }[] = [];
+
+  for (const [sampleTypeId, bucket] of byType) {
+    const named = [...bucket.named];
+
+    if (named.length === 1 && bucket.unspecified.length > 0) {
+      const [containerId, members] = named[0] as [string, Member[]];
+      grouped.push({ sampleTypeId, containerId, members: [...members, ...bucket.unspecified] });
+      continue;
+    }
+
+    for (const [containerId, members] of named) {
+      grouped.push({ sampleTypeId, containerId, members });
+    }
+
+    if (bucket.unspecified.length > 0) {
+      grouped.push({ sampleTypeId, containerId: null, members: bucket.unspecified });
+    }
+  }
+
+  // Selection order, so the tubes — and the tests listed on each — read in
+  // the order somebody built the order rather than in whichever order the
+  // two passes happened to produce.
+  const first = (members: readonly Member[]) => Math.min(...members.map((member) => member.at));
+
+  const specimens = grouped
+    .sort((a, b) => first(a.members) - first(b.members))
+    .map((group) => ({
+      sampleTypeId: group.sampleTypeId,
+      containerId: group.containerId,
+      tests: [...group.members].sort((a, b) => a.at - b.at).map((member) => member.name),
+    }));
+
+  return { specimens, noSpecimen, unconfigured };
 }
 
 /**
@@ -275,7 +358,7 @@ export function SpecimenPlanPanel({
 
       <ul className="mt-sm flex flex-col gap-xs">
         {plan.specimens.map((specimen) => (
-          <li key={specimen.sampleTypeId} className="text-small text-ink">
+          <li key={specimenKey(specimen)} className="text-small text-ink">
             <span className="font-medium">
               {label(specimen.sampleTypeId) ?? "Specimen type not listed"}
             </span>
@@ -283,7 +366,14 @@ export function SpecimenPlanPanel({
             <span className="text-ink-secondary">
               {label(specimen.containerId) ?? "no container named"}
             </span>
-            <span className="block text-caption text-ink-muted">{specimen.tests.join(", ")}</span>
+            {/* Which tests share this tube — the question a receptionist is
+                actually asked, and the reason the names are listed rather
+                than counted. */}
+            <span className="block text-caption text-ink-muted">
+              {specimen.tests.length === 1
+                ? specimen.tests[0]
+                : `Shared by ${String(specimen.tests.length)}: ${specimen.tests.join(", ")}`}
+            </span>
           </li>
         ))}
       </ul>

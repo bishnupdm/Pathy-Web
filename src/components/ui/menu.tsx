@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import Link from "next/link";
 
 /**
  * A dropdown menu — docs/DESIGN.md §58.
@@ -22,6 +23,17 @@ import type { ReactNode } from "react";
  * links — so a mouse, a keyboard and a screen reader all operate the same
  * elements.
  */
+/**
+ * How a `MenuLink` dismisses the menu it was clicked in.
+ *
+ * `MenuItem` deliberately does not consume it. An action item leaves the
+ * menu standing so a picker can show its tick move — which is what the
+ * branch selector relies on — whereas a navigation item has to close,
+ * because the page behind it changes and a menu left hanging over the new
+ * screen reads as a fault.
+ */
+const MenuCloseContext = createContext<() => void>(() => undefined);
+
 export function Menu({
   trigger,
   label,
@@ -137,20 +149,22 @@ export function Menu({
       </button>
 
       {open ? (
-        <div
-          ref={listRef}
-          id={menuId}
-          role="menu"
-          aria-label={label}
-          onKeyDown={onListKeyDown}
-          className={
-            "absolute top-[calc(100%+4px)] z-50 min-w-55 overflow-hidden rounded-xl " +
-            "border border-border bg-surface py-xs shadow-popover " +
-            (align === "end" ? "right-0" : "left-0")
-          }
-        >
-          {children}
-        </div>
+        <MenuCloseContext.Provider value={() => setOpen(false)}>
+          <div
+            ref={listRef}
+            id={menuId}
+            role="menu"
+            aria-label={label}
+            onKeyDown={onListKeyDown}
+            className={
+              "absolute top-[calc(100%+4px)] z-50 min-w-55 overflow-hidden rounded-xl " +
+              "border border-border bg-surface py-xs shadow-popover " +
+              (align === "end" ? "right-0" : "left-0")
+            }
+          >
+            {children}
+          </div>
+        </MenuCloseContext.Provider>
       ) : null}
     </div>
   );
@@ -197,5 +211,33 @@ export function MenuItem({
     >
       {children}
     </button>
+  );
+}
+
+/**
+ * One destination.
+ *
+ * A real anchor rather than a button that pushes a route, so a middle click
+ * or ⌘-click opens it in a new tab and a screen reader announces a link —
+ * which is what the keyboard handler was already written for ("the items are
+ * real buttons and links"). It carries `data-menu-item` so the arrow keys
+ * reach it, and closes the menu on its way.
+ */
+export function MenuLink({ href, children }: { href: string; children: ReactNode }) {
+  const close = useContext(MenuCloseContext);
+
+  return (
+    <Link
+      href={href}
+      role="menuitem"
+      data-menu-item
+      onClick={close}
+      className={
+        "flex w-full items-center gap-sm px-md py-sm text-left text-small text-ink " +
+        "transition-colors duration-fast hover:bg-surface-subtle"
+      }
+    >
+      {children}
+    </Link>
   );
 }

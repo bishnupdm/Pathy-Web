@@ -27,9 +27,14 @@ export interface Orderable {
  * placed, which is the last moment a receptionist can still ask the patient
  * (docs/UI_IMPLEMENTATION_PLAN.md §R.2 A-9).
  *
- * `sampleTypeId` is nullable and means it: a test with no specimen type
- * needs no tube, and `SamplesService.planForOrder` skips it rather than
- * refusing it.
+ * `sampleTypeId` is nullable, but a null does **not** mean "no tube needed"
+ * — `requiresSpecimen` is what says that. The pair expresses three states
+ * and `specimenRequirement` reads both; a test needing a specimen and
+ * naming no type cannot be ordered at all.
+ *
+ * `containerId` is read alongside `sampleTypeId` rather than as decoration:
+ * the two together are what decides which tube a test is drawn into
+ * (`planSpecimens`).
  */
 export interface OrderableTest extends Orderable {
   departmentId: string | null;
@@ -47,6 +52,11 @@ export interface OrderableTest extends Orderable {
    */
   requiresSpecimen?: boolean;
   sampleTypeId: string | null;
+  /**
+   * The tube it is drawn into. Null is "unspecified", and groups with the
+   * named container of its sample type where that type asks for exactly one
+   * — never a reason on its own to plan a second draw.
+   */
   containerId: string | null;
   resultType: ResultType;
   /** Minutes. Null where the test states no target. */

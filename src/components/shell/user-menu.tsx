@@ -1,9 +1,10 @@
 "use client";
 
-import { ChevronDown, LogOut } from "lucide-react";
+import { ChevronDown, LogOut, UserRound } from "lucide-react";
 
 import { useAuth } from "@/lib/auth-context";
-import { Menu, MenuItem, MenuLabel, MenuSeparator } from "@/components/ui/menu";
+import { Avatar } from "@/components/ui/avatar";
+import { Menu, MenuItem, MenuLabel, MenuLink, MenuSeparator } from "@/components/ui/menu";
 
 /**
  * Who is signed in, and the way out — docs/DESIGN.md §15, §61.
@@ -20,6 +21,12 @@ import { Menu, MenuItem, MenuLabel, MenuSeparator } from "@/components/ui/menu";
  * (docs/UI_IMPLEMENTATION_PLAN.md §O.1). Adding a display name is an API
  * change and out of scope for the redesign; nothing here may be written to
  * depend on one existing.
+ *
+ * ## The account section is this menu's, not the rail's
+ *
+ * `/profile` declares no permission, because its resource is the caller's
+ * own session — so it has no place among the rail's permission-gated
+ * entries (`nav-items.ts`) and belongs here, beside Sign out.
  */
 export function UserMenu() {
   const { user, signOut } = useAuth();
@@ -51,6 +58,14 @@ export function UserMenu() {
       </div>
 
       <MenuSeparator />
+      <MenuLabel>Account</MenuLabel>
+
+      <MenuLink href="/profile">
+        <UserRound aria-hidden="true" className="size-4 shrink-0" />
+        Profile
+      </MenuLink>
+
+      <MenuSeparator />
       <MenuLabel>Session</MenuLabel>
 
       <MenuItem onSelect={() => void signOut()}>
@@ -58,28 +73,5 @@ export function UserMenu() {
         Sign out
       </MenuItem>
     </Menu>
-  );
-}
-
-/**
- * Initials from the email's local part.
- *
- * Decorative and `aria-hidden`: the menu's own label already carries the
- * address, and two letters read aloud would be noise. Falls back to one
- * character rather than rendering an empty circle.
- */
-function Avatar({ email }: { email: string }) {
-  const local = email.split("@")[0] ?? email;
-  const parts = local.split(/[._-]+/).filter(Boolean);
-  const initials =
-    parts.length >= 2 ? `${parts[0]?.[0] ?? ""}${parts[1]?.[0] ?? ""}` : local.slice(0, 2) || "?";
-
-  return (
-    <span
-      aria-hidden="true"
-      className="flex size-7 shrink-0 items-center justify-center rounded-pill bg-primary-soft text-caption font-semibold text-primary uppercase"
-    >
-      {initials}
-    </span>
   );
 }
