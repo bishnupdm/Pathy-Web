@@ -66,10 +66,10 @@ function waitingFor(iso: string): string {
  *
  * ## The persona only orders
  *
- * What a viewer leads with is derived from their permissions, because the
- * session carries no role name (see `use-persona.ts`). It reorders
- * sections and never removes one: everything the server sent is rendered,
- * always.
+ * What a viewer leads with is derived from their permissions rather than
+ * their role name, which is tenant-arbitrary beyond the one seeded role
+ * (see `use-persona.ts`). It reorders sections and never removes one:
+ * everything the server sent is rendered, always.
  */
 export default function DashboardPage() {
   const router = useRouter();

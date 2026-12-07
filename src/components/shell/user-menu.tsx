@@ -12,15 +12,18 @@ import { Menu, MenuItem, MenuLabel, MenuLink, MenuSeparator } from "@/components
  * ## There is no display name
  *
  * `GET /auth/me` returns `userId`, `email` and the active tenant's
- * `tenantCode`, `membershipId`, branches and permissions. No user display
- * name, no role name, no laboratory name. So this shows an email and the
+ * `tenantCode`, `membershipId`, branches, roles and permissions. No user
+ * display name, no laboratory name. So this shows an email and the
  * laboratory's code, and the avatar initials come from the email's local
- * part.
+ * part. Role name is available (`/profile` shows it) but is left off this
+ * compact menu on purpose — it is one more fact than a trigger this size
+ * can carry without crowding the email, which is the one that matters more
+ * here.
  *
- * That is a recorded product gap, not an oversight
- * (docs/UI_IMPLEMENTATION_PLAN.md §O.1). Adding a display name is an API
- * change and out of scope for the redesign; nothing here may be written to
- * depend on one existing.
+ * The missing display name is a recorded product gap, not an oversight
+ * (docs/UI_IMPLEMENTATION_PLAN.md §O.1). Adding one is a schema change,
+ * deferred to when self-service profile editing is built; nothing here may
+ * be written to depend on one existing.
  *
  * ## The account section is this menu's, not the rail's
  *

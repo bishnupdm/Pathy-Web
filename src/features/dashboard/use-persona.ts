@@ -6,10 +6,12 @@
  *
  * ## It is derived from permissions, never from a role name
  *
- * The session payload carries a permission list and **no role name**. Only
- * one role is seeded ("Laboratory Administrator"); every other is created
- * per laboratory with an arbitrary name, so matching on one would break for
- * every tenant that names its roles differently — which is all of them.
+ * The session payload carries a role name now (`activeTenant.roles`), but
+ * matching on it would still be wrong: only one role is seeded ("Laboratory
+ * Administrator"); every other is created per laboratory with an arbitrary
+ * name, so matching on one would break for every tenant that names its
+ * roles differently — which is all of them. Permissions are the one thing
+ * every tenant's roles agree on.
  *
  * ## It orders. It never gates.
  *

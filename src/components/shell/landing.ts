@@ -18,11 +18,13 @@ import type { NavItem } from "./nav-items";
  *
  * ## It is derived from permissions, never from a role name
  *
- * The same constraint `derivePersona` was written under: the session
- * payload carries a permission list and **no role name**, and every role
- * but the seeded administrator is created per laboratory with an arbitrary
- * name. So the persona is reused here rather than re-derived — one mapping
- * from permissions to "what this person does all day", not two.
+ * The same constraint `derivePersona` was written under: every role but the
+ * seeded administrator is created per laboratory with an arbitrary name, so
+ * matching on one breaks for every tenant that names its roles differently —
+ * which is all of them, even though the session payload now carries a role
+ * name (`activeTenant.roles`). So the persona is reused here rather than
+ * re-derived — one mapping from permissions to "what this person does all
+ * day", not two.
  *
  * ## A destination is only ever a navigation entry this caller can see
  *

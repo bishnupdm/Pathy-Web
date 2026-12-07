@@ -13,6 +13,12 @@ export interface AuthorizedBranch {
   code: string;
 }
 
+/** A role this membership holds, named for display only. */
+export interface MembershipRole {
+  id: string;
+  name: string;
+}
+
 export interface ActiveTenant {
   tenantId: string;
   tenantCode: string;
@@ -27,6 +33,17 @@ export interface ActiveTenant {
    * request regardless of what the client sends.
    */
   branches: AuthorizedBranch[];
+  /**
+   * This membership's roles, named and nothing else — no permission list per
+   * role (docs/API.md §9). A membership can hold more than one.
+   *
+   * Display only, same as the name itself: every role but the seeded
+   * administrator is tenant-defined with an arbitrary name, which is exactly
+   * why nothing in the application branches on one
+   * (docs/UI_IMPLEMENTATION_PLAN.md §O.2). What a caller may *do* is still
+   * `permissions`, below.
+   */
+  roles: MembershipRole[];
   permissions: string[];
 }
 
