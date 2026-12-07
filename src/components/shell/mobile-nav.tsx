@@ -78,7 +78,7 @@ export function MobileNav({
 
         <nav
           aria-label="Main navigation"
-          className="flex min-h-0 flex-1 flex-col gap-xs overflow-y-auto p-sm"
+          className="sidebar-scroll flex min-h-0 flex-1 flex-col gap-xs overflow-y-auto p-sm"
         >
           {groups.map((group) => (
             <div key={group.id} className="flex flex-col gap-xs">
