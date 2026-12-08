@@ -1,11 +1,11 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { ChevronDown, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 
 import { appConfig } from "@/config/app";
+import { BrandLockup } from "./brand-lockup";
 import { isActive, isVisible, NAV_GROUPS } from "./nav-items";
 import type { NavItem } from "./nav-items";
 
@@ -161,81 +161,44 @@ export function Sidebar({
     >
       <div
         className={
-          "flex shrink-0 items-center gap-sm border-b border-sidebar-border py-lg " +
-          (collapsed ? "justify-center px-sm" : "justify-between px-lg")
+          "flex shrink-0 items-center border-b border-sidebar-border py-lg " +
+          (collapsed ? "justify-center px-sm" : "px-lg")
         }
       >
         {collapsed ? (
-          <div
-            className="flex size-9 shrink-0 items-center justify-center rounded-md bg-surface"
-            title={appConfig.shortName}
-          >
-            <Image
-              src="/IconLogo.png"
-              alt={appConfig.shortName}
-              width={126}
-              height={138}
-              className="h-7 w-auto"
-              priority
-            />
-          </div>
+          <span title={appConfig.shortName}>
+            <BrandLockup wordmark={false} />
+          </span>
         ) : (
           <div className="min-w-0">
-            <div className="flex w-fit shrink-0 items-center gap-xs rounded-md bg-surface px-xs py-xs">
-              <Image
-                src="/IconLogo.png"
-                alt=""
-                width={126}
-                height={138}
-                className="h-6 w-auto"
-                priority
-              />
-              <Image
-                src="/NameLogo.png"
-                alt={appConfig.shortName}
-                width={490}
-                height={139}
-                className="h-6 w-auto"
-                priority
-              />
-            </div>
+            <BrandLockup wordmark />
             {/* The laboratory's code, not its name: the session payload
                 carries `tenantCode` and no display name, and widening the
                 API for a label is not this phase's call
                 (docs/UI_IMPLEMENTATION_PLAN.md §O.1). */}
-            <p className="mt-xs truncate text-caption text-sidebar-ink-muted">
-              {tenantCode}
+            <p className="mt-sm truncate text-caption text-sidebar-ink-muted">
               {branchLabel ? ` · ${branchLabel}` : ""}
             </p>
           </div>
         )}
-
-        <button
-          type="button"
-          onClick={onToggleCollapsed}
-          aria-pressed={collapsed}
-          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          className="shrink-0 rounded-md p-xs text-sidebar-ink-muted transition-colors duration-fast hover:bg-sidebar-active-bg hover:text-sidebar-ink"
-        >
-          {collapsed ? (
-            <PanelLeftOpen aria-hidden="true" className="size-4" />
-          ) : (
-            <PanelLeftClose aria-hidden="true" className="size-4" />
-          )}
-        </button>
       </div>
 
       <nav
         aria-label="Main navigation"
         onScroll={() => setTooltip(null)}
-        className="sidebar-scroll flex min-h-0 flex-1 flex-col gap-xs overflow-y-auto p-sm"
+        className="sidebar-scroll flex min-h-0 flex-1 flex-col gap-md overflow-y-auto p-sm"
       >
         {groups.map((group) => {
           const closed = group.collapsible && closedGroups.includes(group.id);
+          // A closed group hides its entries, the current page among them,
+          // and the rail then shows nothing at all marked `aria-current`.
+          const holdsCurrent = closed && group.items.some((i) => isActive(pathname, i.href));
 
           return (
-            <div key={group.id} className="flex flex-col gap-xs">
+            // No gap between rows: the group's own label and the `gap-md`
+            // between groups carry the grouping, and 4px × 23 entries is
+            // most of a screenful of scrolling in a rail this long.
+            <div key={group.id} className="flex flex-col">
               {collapsed ? (
                 <p className="sr-only-label">{group.label}</p>
               ) : group.collapsible ? (
@@ -243,9 +206,23 @@ export function Sidebar({
                   type="button"
                   onClick={() => toggleGroup(group.id)}
                   aria-expanded={!closed}
-                  className="flex items-center justify-between gap-sm rounded-md px-md pt-md pb-xs text-caption font-semibold text-sidebar-ink-muted transition-colors duration-fast hover:text-sidebar-ink"
+                  className={
+                    "flex items-center justify-between gap-sm rounded-md px-sm pb-xs text-caption font-medium transition-colors duration-fast hover:text-sidebar-ink " +
+                    (holdsCurrent ? "text-sidebar-ink" : "text-sidebar-ink-muted")
+                  }
                 >
-                  {group.label}
+                  <span className="flex items-center gap-xs">
+                    {group.label}
+                    {/* Not colour alone (WCAG 1.4.1): the brighter label is
+                        paired with a mark, and with a phrase for anyone who
+                        cannot see either. */}
+                    {holdsCurrent ? (
+                      <>
+                        <span aria-hidden="true" className="size-1.5 rounded-pill bg-sidebar-ink" />
+                        <span className="sr-only-label">contains the current page</span>
+                      </>
+                    ) : null}
+                  </span>
                   <ChevronDown
                     aria-hidden="true"
                     className={
@@ -254,7 +231,7 @@ export function Sidebar({
                   />
                 </button>
               ) : (
-                <p className="px-md pt-md pb-xs text-caption font-semibold text-sidebar-ink-muted">
+                <p className="px-sm pb-xs text-caption font-medium text-sidebar-ink-muted">
                   {group.label}
                 </p>
               )}
@@ -292,15 +269,36 @@ export function Sidebar({
         </span>
       ) : null}
 
-      {footer ? (
-        <div
-          className={
-            "shrink-0 border-t border-sidebar-border py-md " + (collapsed ? "px-sm" : "px-lg")
-          }
+      {/* The foot: the connection indicator beside the collapse toggle, one
+          row. Moved down from the header, which shared a row with the brand
+          tile — a 36px chip with no room beside it to spare at 72px
+          collapsed, so the toggle was what got clipped. Down here it is the
+          rail's own last row, same left edge as every entry above it, and
+          icon-only so the two sit comfortably side by side even at 72px. */}
+      <div
+        className={
+          "flex shrink-0 items-center border-t border-sidebar-border py-md " +
+          (collapsed ? "justify-center gap-sm px-sm" : "justify-between gap-sm px-lg")
+        }
+      >
+        {footer}
+
+        <button
+          type="button"
+          onClick={onToggleCollapsed}
+          aria-pressed={collapsed}
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          className="shrink-0 rounded-md p-xs text-sidebar-ink-muted transition-colors duration-fast hover:bg-sidebar-ink/6 hover:text-sidebar-ink"
         >
-          {footer}
-        </div>
-      ) : null}
+          {collapsed ? (
+            <PanelLeftOpen aria-hidden="true" className="size-4" />
+          ) : (
+            <PanelLeftClose aria-hidden="true" className="size-4" />
+          )}
+          <span className="sr-only-label">{collapsed ? "Expand sidebar" : "Collapse sidebar"}</span>
+        </button>
+      </div>
     </aside>
   );
 }
@@ -321,8 +319,17 @@ function SidebarLink({
 }) {
   const Icon = item.icon;
 
+  const waiting = badge !== undefined && badge > 0;
+
   function show(event: { currentTarget: HTMLAnchorElement }) {
-    if (collapsed) onHoverLabel(item.label, event.currentTarget.getBoundingClientRect());
+    // Collapsed hides the count with the label, so the tooltip carries it:
+    // the dot on the icon says something is waiting, this says how much.
+    if (collapsed) {
+      onHoverLabel(
+        waiting ? `${item.label} · ${badge}` : item.label,
+        event.currentTarget.getBoundingClientRect(),
+      );
+    }
   }
   function hide() {
     onHoverLabel(null);
@@ -337,23 +344,43 @@ function SidebarLink({
       onFocus={show}
       onBlur={hide}
       className={
+        // `px-sm` rather than `px-md`: it puts the icon column on 16px, the
+        // same left edge as the brand tile, the group labels and the foot.
         "flex items-center gap-sm rounded-md py-sm text-body transition-colors duration-fast " +
-        (collapsed ? "justify-center px-sm" : "px-md") +
+        (collapsed ? "justify-center px-sm" : "px-sm") +
         " " +
         (active
           ? // Active state is the fill plus `aria-current` (DESIGN.md §14) —
             // no left rule.
             "bg-sidebar-active-bg font-medium text-sidebar-ink"
-          : "text-sidebar-ink-muted hover:bg-sidebar-active-bg hover:text-sidebar-ink")
+          : // Hover is deliberately weaker than the active fill. Both wore
+            // `sidebar-active-bg` before, so passing the pointer down the
+            // rail made every row impersonate the current page. An alpha
+            // modifier on `sidebar-ink` rather than a sixth rail token —
+            // the active badge below already takes one.
+            "text-sidebar-ink-muted hover:bg-sidebar-ink/6 hover:text-sidebar-ink")
       }
     >
-      <Icon aria-hidden="true" className="size-4 shrink-0" />
+      <span className="relative shrink-0">
+        <Icon aria-hidden="true" className="size-4" />
+        {/* Collapsing takes the count pill away with the label, and the
+            count is the one thing on the row that is time-sensitive — a
+            collapsed rail said nothing at all about work waiting. The dot
+            keeps the signal; the tooltip and the `sr-only` pill below keep
+            the number. */}
+        {collapsed && waiting ? (
+          <span
+            aria-hidden="true"
+            className="absolute -top-0.5 -right-0.5 size-1.5 rounded-pill bg-sidebar-ink"
+          />
+        ) : null}
+      </span>
       <span className={collapsed ? "sr-only-label" : "min-w-0 flex-1 truncate"}>{item.label}</span>
 
       {/* Omitted, never zeroed: the dashboard leaves a section out entirely
           when the caller cannot see it, and a "0" here would claim the queue
           is clear when it means "I cannot tell" (docs/PHASES.md §25). */}
-      {badge === undefined || badge === 0 ? null : (
+      {!waiting ? null : (
         <span
           className={
             "shrink-0 rounded-pill px-xs text-caption tabular-nums " +

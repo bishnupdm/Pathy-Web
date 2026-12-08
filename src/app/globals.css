@@ -368,6 +368,24 @@
     );
   }
 
+  /* The focus ring *on the rail* (DESIGN.md §5, "Contrast Floors": a focus
+   * indicator owes 3:1 against its own background).
+   *
+   * The base ring in `@layer base` is `primary`, and `primary` IS `sidebar`
+   * — the same `#173F3A`. Laid on the rail it therefore sits at 1:1 at the
+   * head and 1.45:1 at the foot, so every nav entry, the collapse toggle,
+   * both group headers and the drawer's close button had a keyboard focus
+   * state that could not be seen at all. `sidebar-ink` is 11.61:1 at the
+   * head and 16.81:1 at the foot — the same two figures §14 publishes for
+   * white on this surface.
+   *
+   * Scoped to the rail's surface class, which the rail and the drawer wear
+   * and nothing else does, so the base ring is untouched everywhere on the
+   * light side of the application. */
+  .bg-sidebar-gradient :focus-visible {
+    outline-color: var(--color-sidebar-ink);
+  }
+
   /* The rail's own scrollbar (DESIGN.md §14) — the nav list in the rail and
    * in the off-canvas drawer it becomes below tablet, nowhere else. The OS
    * default is a pale track and thumb sized for a light page; against the

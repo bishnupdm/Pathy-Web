@@ -77,3 +77,47 @@ describe("Sidebar, collapsed", () => {
     }
   });
 });
+
+/**
+ * A closed group hides its entries — and the current page is one of them,
+ * so the rail could end up with nothing at all marked `aria-current` and no
+ * hint of where the page being looked at actually lives. The group header
+ * carries that in the entries' place.
+ */
+describe("Sidebar, a closed group holding the current page", () => {
+  afterEach(() => {
+    cleanup();
+    window.localStorage.clear();
+  });
+
+  function renderWithMasterDataClosed(pathname: string) {
+    window.localStorage.setItem("lms.sidebar.collapsedGroups", JSON.stringify(["master-data"]));
+    render(
+      <Sidebar
+        pathname={pathname}
+        can={() => true}
+        tenantCode="T1"
+        branchLabel=""
+        collapsed={false}
+        onToggleCollapsed={() => {}}
+        badges={{}}
+      />,
+    );
+  }
+
+  it("says so on the group, when the group it closed is the one being used", () => {
+    renderWithMasterDataClosed("/master-data/tests");
+
+    // The entry itself is gone...
+    expect(screen.queryByRole("link", { name: "Tests" })).toBeNull();
+    // ...so the header says where the current page went.
+    expect(screen.getByText("contains the current page")).toBeTruthy();
+  });
+
+  it("stays quiet when the closed group holds nothing current", () => {
+    renderWithMasterDataClosed("/dashboard");
+
+    expect(screen.getByRole("link", { name: "Dashboard" })).toBeTruthy();
+    expect(screen.queryByText("contains the current page")).toBeNull();
+  });
+});

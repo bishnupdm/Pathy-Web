@@ -1,13 +1,12 @@
 "use client";
 
 import { useRef } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { X } from "lucide-react";
 
-import { appConfig } from "@/config/app";
 import { IconButton } from "@/components/ui/icon-button";
 import { useDialog } from "@/components/ui/use-dialog";
+import { BrandLockup } from "./brand-lockup";
 import { isActive, isVisible, NAV_GROUPS } from "./nav-items";
 import { ConnectionIndicator } from "./connection-indicator";
 
@@ -66,25 +65,8 @@ export function MobileNav({
       >
         <div className="flex shrink-0 items-center justify-between gap-sm border-b border-sidebar-border px-lg py-lg">
           <div className="min-w-0">
-            <div className="flex w-fit shrink-0 items-center gap-xs rounded-md bg-surface px-xs py-xs">
-              <Image
-                src="/IconLogo.png"
-                alt=""
-                width={126}
-                height={138}
-                className="h-6 w-auto"
-                priority
-              />
-              <Image
-                src="/NameLogo.png"
-                alt={appConfig.shortName}
-                width={490}
-                height={139}
-                className="h-6 w-auto"
-                priority
-              />
-            </div>
-            <p className="mt-xs truncate text-caption text-sidebar-ink-muted">{tenantCode}</p>
+            <BrandLockup wordmark />
+            <p className="mt-sm truncate text-caption text-sidebar-ink-muted">{tenantCode}</p>
           </div>
           <IconButton
             label="Close navigation"
@@ -120,7 +102,7 @@ export function MobileNav({
                       "flex min-h-[44px] items-center gap-sm rounded-md px-md py-sm text-body transition-colors duration-fast " +
                       (active
                         ? "bg-sidebar-active-bg font-medium text-sidebar-ink"
-                        : "text-sidebar-ink-muted hover:bg-sidebar-active-bg hover:text-sidebar-ink")
+                        : "text-sidebar-ink-muted hover:bg-sidebar-ink/6 hover:text-sidebar-ink")
                     }
                   >
                     <Icon aria-hidden="true" className="size-4 shrink-0" />
