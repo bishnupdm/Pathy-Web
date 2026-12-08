@@ -29,7 +29,12 @@ export const metadata: Metadata = {
     statusBarStyle: "default",
   },
   icons: {
-    apple: "/icons/apple-touch-icon.png",
+    icon: [
+      { url: "/favicon/favicon-96x96.png", type: "image/png", sizes: "96x96" },
+      { url: "/favicon/favicon.svg", type: "image/svg+xml" },
+    ],
+    shortcut: ["/favicon/favicon.ico"],
+    apple: [{ url: "/favicon/apple-touch-icon.png", sizes: "180x180" }],
   },
   // Operational laboratory data must never be indexed.
   robots: { index: false, follow: false },

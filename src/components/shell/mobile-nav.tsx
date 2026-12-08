@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { X } from "lucide-react";
 
@@ -65,7 +66,24 @@ export function MobileNav({
       >
         <div className="flex shrink-0 items-center justify-between gap-sm border-b border-sidebar-border px-lg py-lg">
           <div className="min-w-0">
-            <p className="truncate text-card-title text-sidebar-ink">{appConfig.shortName}</p>
+            <div className="flex w-fit shrink-0 items-center gap-xs rounded-md bg-surface px-xs py-xs">
+              <Image
+                src="/IconLogo.png"
+                alt=""
+                width={126}
+                height={138}
+                className="h-6 w-auto"
+                priority
+              />
+              <Image
+                src="/NameLogo.png"
+                alt={appConfig.shortName}
+                width={490}
+                height={139}
+                className="h-6 w-auto"
+                priority
+              />
+            </div>
             <p className="mt-xs truncate text-caption text-sidebar-ink-muted">{tenantCode}</p>
           </div>
           <IconButton

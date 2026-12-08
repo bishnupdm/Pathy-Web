@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { ChevronDown, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 
@@ -116,6 +117,21 @@ export function Sidebar({
     ),
   );
 
+  // The collapsed rail's label tooltip. Rendered with `position: fixed`
+  // rather than the native `title` attribute: `<nav>` scrolls vertically
+  // (`overflow-y-auto`), and CSS has no way to clip one axis of a box while
+  // leaving the other visible — any `absolute` popup anchored inside it
+  // would be clipped at the 72px rail edge. `fixed` escapes that because
+  // nothing here creates a containing block for it (no `transform` on an
+  // ancestor), so one tooltip, positioned from the hovered link's own rect,
+  // is kept here rather than per-link.
+  const [tooltip, setTooltip] = useState<{ label: string; top: number; left: number } | null>(null);
+  const handleHoverLabel = useCallback((label: string | null, rect?: DOMRect) => {
+    setTooltip(
+      label && rect ? { label, top: rect.top + rect.height / 2, left: rect.right + 8 } : null,
+    );
+  }, []);
+
   function toggleGroup(id: string) {
     setClosedGroups((previous) => {
       const next = previous.includes(id)
@@ -150,16 +166,43 @@ export function Sidebar({
         }
       >
         {collapsed ? (
-          <p className="text-card-title text-sidebar-ink" title={appConfig.shortName}>
-            {appConfig.shortName.slice(0, 1)}
-          </p>
+          <div
+            className="flex size-9 shrink-0 items-center justify-center rounded-md bg-surface"
+            title={appConfig.shortName}
+          >
+            <Image
+              src="/IconLogo.png"
+              alt={appConfig.shortName}
+              width={126}
+              height={138}
+              className="h-7 w-auto"
+              priority
+            />
+          </div>
         ) : (
           <div className="min-w-0">
+            <div className="flex w-fit shrink-0 items-center gap-xs rounded-md bg-surface px-xs py-xs">
+              <Image
+                src="/IconLogo.png"
+                alt=""
+                width={126}
+                height={138}
+                className="h-6 w-auto"
+                priority
+              />
+              <Image
+                src="/NameLogo.png"
+                alt={appConfig.shortName}
+                width={490}
+                height={139}
+                className="h-6 w-auto"
+                priority
+              />
+            </div>
             {/* The laboratory's code, not its name: the session payload
                 carries `tenantCode` and no display name, and widening the
                 API for a label is not this phase's call
                 (docs/UI_IMPLEMENTATION_PLAN.md §O.1). */}
-            <p className="truncate text-card-title text-sidebar-ink">{appConfig.shortName}</p>
             <p className="mt-xs truncate text-caption text-sidebar-ink-muted">
               {tenantCode}
               {branchLabel ? ` · ${branchLabel}` : ""}
@@ -185,6 +228,7 @@ export function Sidebar({
 
       <nav
         aria-label="Main navigation"
+        onScroll={() => setTooltip(null)}
         className="sidebar-scroll flex min-h-0 flex-1 flex-col gap-xs overflow-y-auto p-sm"
       >
         {groups.map((group) => {
@@ -224,12 +268,29 @@ export function Sidebar({
                       active={isActive(pathname, item.href)}
                       collapsed={collapsed}
                       badge={item.badge ? badges[item.badge] : undefined}
+                      onHoverLabel={handleHoverLabel}
                     />
                   ))}
             </div>
           );
         })}
       </nav>
+
+      {tooltip ? (
+        // Decorative only — the link's own content already carries the
+        // accessible name (the `sr-only-label` span below), so this is not
+        // wired through `aria-describedby`.
+        <span
+          aria-hidden="true"
+          style={{ top: tooltip.top, left: tooltip.left }}
+          className={
+            "pointer-events-none fixed z-50 -translate-y-1/2 whitespace-nowrap rounded-md " +
+            "border border-border bg-surface px-sm py-xs text-small text-ink shadow-popover"
+          }
+        >
+          {tooltip.label}
+        </span>
+      ) : null}
 
       {footer ? (
         <div
@@ -249,19 +310,32 @@ function SidebarLink({
   active,
   collapsed,
   badge,
+  onHoverLabel,
 }: {
   item: NavItem;
   active: boolean;
   collapsed: boolean;
   badge?: number;
+  /** Reports this link's label and rect on hover/focus, null on leave/blur. */
+  onHoverLabel: (label: string | null, rect?: DOMRect) => void;
 }) {
   const Icon = item.icon;
+
+  function show(event: { currentTarget: HTMLAnchorElement }) {
+    if (collapsed) onHoverLabel(item.label, event.currentTarget.getBoundingClientRect());
+  }
+  function hide() {
+    onHoverLabel(null);
+  }
 
   return (
     <Link
       href={item.href}
       aria-current={active ? "page" : undefined}
-      title={collapsed ? item.label : undefined}
+      onMouseEnter={show}
+      onMouseLeave={hide}
+      onFocus={show}
+      onBlur={hide}
       className={
         "flex items-center gap-sm rounded-md py-sm text-body transition-colors duration-fast " +
         (collapsed ? "justify-center px-sm" : "px-md") +
