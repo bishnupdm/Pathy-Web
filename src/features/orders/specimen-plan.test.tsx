@@ -319,13 +319,13 @@ describe("the order builder", () => {
 
     await renderBuilder();
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: /Glucose/ })).toBeTruthy();
+      expect(screen.getByRole("option", { name: /Glucose/ })).toBeTruthy();
     });
 
     // Nothing chosen: no plan, rather than a plan saying zero.
     expect(screen.queryByText(/specimen(s)? will be planned/)).toBeNull();
 
-    await userEvent.click(screen.getByRole("button", { name: /Glucose/ }));
+    await userEvent.click(screen.getByRole("option", { name: /Glucose/ }));
 
     const plan = await screen.findByRole("region", { name: /specimen/i });
     expect(within(plan).getByText("1 specimen will be planned")).toBeTruthy();
@@ -333,7 +333,7 @@ describe("the order builder", () => {
     expect(within(plan).getByText("Serum (SER)")).toBeTruthy();
     expect(within(plan).getByText("Gold-top SST (SST)")).toBeTruthy();
 
-    await userEvent.click(screen.getByRole("button", { name: /Haemoglobin/ }));
+    await userEvent.click(screen.getByRole("option", { name: /Haemoglobin/ }));
     expect(within(plan).getByText("2 specimens will be planned")).toBeTruthy();
     // A tube whose tests name no container says so rather than showing an id.
     expect(within(plan).getByText("no container named")).toBeTruthy();
@@ -347,10 +347,10 @@ describe("the order builder", () => {
 
     await renderBuilder();
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: /CPK/ })).toBeTruthy();
+      expect(screen.getByRole("option", { name: /CPK/ })).toBeTruthy();
     });
 
-    await userEvent.click(screen.getByRole("button", { name: /CPK/ }));
+    await userEvent.click(screen.getByRole("option", { name: /CPK/ }));
 
     // Named, and said to be unorderable — not reported as needing no tube.
     const plan = await screen.findByRole("region", { name: /specimen/i });
@@ -365,7 +365,7 @@ describe("the order builder", () => {
     expect(calls.filter((call) => call.startsWith("POST"))).toEqual([]);
 
     // A configured test alongside it does not rescue the order.
-    await userEvent.click(screen.getByRole("button", { name: /Glucose/ }));
+    await userEvent.click(screen.getByRole("option", { name: /Glucose/ }));
     expect(screen.getByRole("button", { name: "Place order" }).hasAttribute("disabled")).toBe(true);
     expect(within(plan).getByText("1 specimen will be planned")).toBeTruthy();
   });
@@ -378,12 +378,12 @@ describe("the order builder", () => {
 
     await renderBuilder();
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: /Glucose/ })).toBeTruthy();
+      expect(screen.getByRole("option", { name: /Glucose/ })).toBeTruthy();
     });
 
-    await userEvent.click(screen.getByRole("button", { name: /Glucose/ }));
+    await userEvent.click(screen.getByRole("option", { name: /Glucose/ }));
     // A declared specimen-free test is not an obstacle.
-    await userEvent.click(screen.getByRole("button", { name: /Consultation/ }));
+    await userEvent.click(screen.getByRole("option", { name: /Consultation/ }));
 
     const plan = await screen.findByRole("region", { name: /specimen/i });
     expect(within(plan).getByText(/No specimen needed: Consultation/)).toBeTruthy();
@@ -430,11 +430,11 @@ describe("the order builder", () => {
 
     await renderBuilder();
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: /Haemoglobin/ })).toBeTruthy();
+      expect(screen.getByRole("option", { name: /Haemoglobin/ })).toBeTruthy();
     });
 
-    await userEvent.click(screen.getByRole("button", { name: /Haemoglobin/ }));
-    await userEvent.click(screen.getByRole("button", { name: /Platelet count/ }));
+    await userEvent.click(screen.getByRole("option", { name: /Haemoglobin/ }));
+    await userEvent.click(screen.getByRole("option", { name: /Platelet count/ }));
 
     const plan = await screen.findByRole("region", { name: /specimen/i });
     expect(within(plan).getByText("1 specimen will be planned")).toBeTruthy();
@@ -442,7 +442,7 @@ describe("the order builder", () => {
     expect(within(plan).getByText("Shared by 2: Haemoglobin, Platelet count")).toBeTruthy();
 
     // Same specimen type, different container: a second tube, not a merge.
-    await userEvent.click(screen.getByRole("button", { name: /Prothrombin Time/ }));
+    await userEvent.click(screen.getByRole("option", { name: /Prothrombin Time/ }));
     expect(within(plan).getByText("2 specimens will be planned")).toBeTruthy();
     expect(within(plan).getByText("Blue-top (BLUE)")).toBeTruthy();
     expect(within(plan).getByText("Lavender-top (LAV)")).toBeTruthy();
@@ -467,10 +467,10 @@ describe("the order builder", () => {
 
     await renderBuilder();
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: /Health check/ })).toBeTruthy();
+      expect(screen.getByRole("option", { name: /Health check/ })).toBeTruthy();
     });
 
-    await userEvent.click(screen.getByRole("button", { name: /Health check/ }));
+    await userEvent.click(screen.getByRole("option", { name: /Health check/ }));
 
     // Two tubes for three tests: two of them share a specimen type
     // (acceptance 5).
@@ -495,9 +495,9 @@ describe("the order builder", () => {
 
     await renderBuilder();
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: /Health check/ })).toBeTruthy();
+      expect(screen.getByRole("option", { name: /Health check/ })).toBeTruthy();
     });
-    await userEvent.click(screen.getByRole("button", { name: /Health check/ }));
+    await userEvent.click(screen.getByRole("option", { name: /Health check/ }));
 
     const plan = await screen.findByRole("region", { name: /specimen/i });
     expect(within(plan).getByText(/Still reading the tests in Health check/)).toBeTruthy();

@@ -4,55 +4,31 @@ import Link from "next/link";
 
 import { formatMoney } from "@/lib/money";
 import { MoneySummary } from "@/components/ui/money-summary";
-import { Surface } from "@/components/ui/surface";
 import { StatusBadge } from "@/components/status-badge";
-import type { Patient, Visit } from "@/features/patients/types";
-import { OrderBuilder } from "@/features/orders/order-builder";
-import {
-  ORDER_LABEL,
-  ORDER_TONE,
-  PRIORITY_LABEL,
-  isPackageCharge,
-  itemLabel,
-} from "@/features/orders/types";
+import { ORDER_LABEL, ORDER_TONE, PRIORITY_LABEL } from "@/features/orders/types";
 import type { Order } from "@/features/orders/types";
+import { OrderedLines, orderLines } from "./ordered-lines";
 
 /**
- * Step ③ — what the patient is here for.
+ * Stage ② once the order exists — what was ordered, as a record.
  *
- * `OrderBuilder` is composed **unchanged** while there is no order: the same
- * catalogue search, the same keyboard listbox, the same specimen plan UI-15
- * put on it, the same exact integer-paise running total, and the same single
- * `POST /api/v1/orders`. Nothing about the request this workspace sends
- * differs from the standalone screen's (R-1, acceptance 1).
+ * Placing the order is the one thing this stage used to do and no longer
+ * does: the selection and the catalogue moved to `TestSelectionStep` and the
+ * placing moved to the review, so going back to Tests after an order exists
+ * shows what is on it rather than a form that could build a second one.
  *
- * Once the order is placed the step becomes a **record** rather than a form.
+ * The lines are `OrderedLines`, the same table the review uses — the review
+ * shows a selection before the order and the order afterwards, and the
+ * figures a receptionist reads back should not change shape depending on
+ * which tab they are standing on.
+ *
  * An order is amended on `/orders/[orderId]`, under the rules that screen
  * enforces — it takes the order's row lock, refuses an amendment to a billed
  * order, and knows which lines a specimen has already been drawn for. A
  * second set of those controls here would be a second implementation of the
  * one place money and specimens are allowed to disagree.
  */
-export function OrderStep({
-  patient,
-  visit,
-  order,
-  onPlaced,
-}: {
-  patient: Patient;
-  visit: Visit;
-  order: Order | null;
-  onPlaced: (order: Order) => void;
-}) {
-  if (!order) {
-    return <OrderBuilder patient={patient} visit={visit} onPlaced={onPlaced} />;
-  }
-
-  const charges = order.items.filter(isPackageCharge);
-  const standalone = order.items.filter((item) => item.testId !== null && item.packageId === null);
-  const contained = (packageId: string) =>
-    order.items.filter((item) => item.packageId === packageId && item.testId !== null);
-
+export function OrderStep({ order }: { order: Order }) {
   return (
     <div className="flex flex-col gap-lg">
       <div className="flex flex-wrap items-center gap-md">
@@ -67,38 +43,7 @@ export function OrderStep({
         )}
       </div>
 
-      <Surface level="outline" as="ul" className="flex flex-col">
-        {charges.map((charge) => (
-          <li key={charge.id} className="border-b border-border px-lg py-md last:border-b-0">
-            <div className="flex flex-wrap items-baseline justify-between gap-md">
-              <span className="text-body text-ink">{itemLabel(charge)}</span>
-              <span className="text-body text-ink" data-numeric>
-                {formatMoney(charge.netAmount)}
-              </span>
-            </div>
-            {/* The tests a package paid for, which the API returns as their
-                own zero-priced lines. Named, because "what was ordered" is
-                not the same question as "what was charged". */}
-            <p className="mt-xs text-caption text-ink-muted">
-              {contained(charge.packageId ?? "")
-                .map((item) => itemLabel(item))
-                .join(", ")}
-            </p>
-          </li>
-        ))}
-
-        {standalone.map((item) => (
-          <li
-            key={item.id}
-            className="flex flex-wrap items-baseline justify-between gap-md border-b border-border px-lg py-md last:border-b-0"
-          >
-            <span className="text-body text-ink">{itemLabel(item)}</span>
-            <span className="text-body text-ink" data-numeric>
-              {formatMoney(item.netAmount)}
-            </span>
-          </li>
-        ))}
-      </Surface>
+      <OrderedLines lines={orderLines(order)} caption="The tests on this order" />
 
       {/* Every figure is a decimal string the server derived in NUMERIC.
           Nothing here adds one up (docs/DATABASE.md §2). */}

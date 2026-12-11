@@ -60,6 +60,24 @@ export function subtractMoney(a: string, b: string): string {
 }
 
 /**
+ * Half of an amount, rounded **down** to the paisa.
+ *
+ * The half-advance the payment drawer offers as a starting figure, and only
+ * that: it is a suggestion a person then accepts or edits, never a figure
+ * this application concludes is owed. The server still values the payment it
+ * is sent and still computes the balance that follows.
+ *
+ * Down rather than nearest, because the remainder has to fall to the *later*
+ * payment: rounding ₹0.01 up on the first half of an odd balance would
+ * suggest a figure a paisa over half, which is harmless here but is the
+ * wrong direction for a suggested advance to ever err in.
+ */
+export function halfMoney(value: string): string {
+  // bigint division truncates toward zero, which is the floor for a balance.
+  return fromMinorUnits(toMinorUnits(value) / 2n);
+}
+
+/**
  * `"84200"` → `"₹84,200.00"`, with Indian digit grouping
  * (docs/DESIGN.md §68, §69).
  *

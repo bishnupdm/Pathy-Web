@@ -1,12 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
 import { TestTubes } from "lucide-react";
 
-import { apiData } from "@/lib/api-client";
-import { useCatalogueOptions } from "@/features/master-data/use-catalogue-options";
 import { Surface } from "@/components/ui/surface";
-import type { OrderableTest, PackageDetail } from "./types";
+import type { NamedPackage, SpecimenPlanState } from "./use-specimen-plan";
+import type { OrderableTest } from "./types";
 
 /**
  * One tube this order will need, and what it carries.
@@ -214,142 +212,30 @@ export function planSpecimens(tests: readonly OrderableTest[]): SpecimenPlan {
  * the patient has often left the counter. Everything this needs is already
  * on the catalogue rows the builder fetched.
  *
- * ## A package costs one request, once
+ * ## It renders a plan; it no longer owns one
  *
- * `GET /tests` carries `sampleTypeId` on every row, but a package's rows are
- * not in the list response at all — only `GET /packages/:id` has them. So a
- * package is expanded on selection and remembered for the life of the
- * screen: selecting, removing and re-selecting the same package does not
- * ask again.
+ * `useSpecimenPlan` computes it, because the screen placing the order needs
+ * the same answer in order to refuse an order the server would reject — and
+ * a panel that reported its plan upwards through a callback had to guard that
+ * callback against a render loop. This is now the compact band the builder
+ * shows beside its selection, and nothing more. The registration workspace
+ * renders the same plan in its own fuller panel.
  *
  * A package whose expansion has not arrived yet is **stated as unknown**
  * rather than silently omitted. A plan that said "1 specimen" while a panel
  * of six was still loading would be read as the answer.
  */
 export function SpecimenPlanPanel({
-  tests,
-  packages,
-  onPlanChange,
+  plan,
+  pending,
+  unreadable,
+  label,
 }: {
-  /** The individually chosen tests, in the order they were added. */
-  tests: readonly OrderableTest[];
-  /** The chosen packages, which contribute the tests they contain. */
-  packages: readonly { id: string; name: string }[];
-  /**
-   * The plan, each time it changes — so the screen placing the order can
-   * refuse to submit one the server would reject.
-   *
-   * Reported upwards rather than computed twice. The expansion of a package
-   * into its tests is a request, and a second caller computing its own plan
-   * would issue a second one and could disagree with what is on screen.
-   */
-  onPlanChange?: (plan: SpecimenPlan) => void;
+  plan: SpecimenPlanState["plan"];
+  pending: readonly NamedPackage[];
+  unreadable: readonly NamedPackage[];
+  label: SpecimenPlanState["label"];
 }) {
-  const sampleTypes = useCatalogueOptions("sample-types");
-  const containers = useCatalogueOptions("containers");
-
-  /** Package id → its tests. Absent means "not read yet". */
-  const [contents, setContents] = useState<Record<string, OrderableTest[]>>({});
-  const [failed, setFailed] = useState<readonly string[]>([]);
-
-  /**
-   * Which packages have been asked for, so none is asked for twice.
-   *
-   * A ref rather than state because it must not re-render anything, and
-   * because the check and the write have to happen in the same pass — a
-   * second render between them is what would send the second request.
-   */
-  const requested = useRef<Set<string>>(new Set());
-
-  /**
-   * Mounted, rather than a per-run `active` flag.
-   *
-   * The usual per-effect flag would be wrong here: adding a second package
-   * re-runs this effect, and the first run's cleanup would then discard the
-   * first package's answer — which, with `requested` holding its id, would
-   * never be asked for again.
-   */
-  const mounted = useRef(true);
-  useEffect(() => {
-    // Reset on every mount, not just set once at declaration: StrictMode's
-    // development-only mount→cleanup→mount tears this down and back up
-    // before the first request can resolve, and without resetting it here
-    // the ref would be stuck `false` from the synthetic unmount — silently
-    // dropping every `setContents`/`setFailed` for the real, mounted
-    // component for the rest of its life.
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-
-  const packageKey = packages.map((chosen) => chosen.id).join(",");
-
-  useEffect(() => {
-    if (packageKey === "") return;
-
-    for (const id of packageKey.split(",")) {
-      if (requested.current.has(id)) continue;
-      requested.current.add(id);
-
-      apiData<PackageDetail>(`/api/v1/packages/${id}`)
-        .then((detail) => {
-          if (mounted.current) setContents((current) => ({ ...current, [id]: detail.tests }));
-        })
-        .catch(() => {
-          // Said on screen rather than retried: a plan quietly missing a
-          // panel's tubes is worse than a plan that admits it.
-          if (mounted.current) setFailed((current) => [...current, id]);
-        });
-    }
-  }, [packageKey]);
-
-  const label = useMemo(() => {
-    const byId = new Map([...sampleTypes, ...containers].map((o) => [o.value, o.label]));
-    return (id: string | null) => (id === null ? null : (byId.get(id) ?? null));
-  }, [sampleTypes, containers]);
-
-  /**
-   * Every test the order will carry: the chosen ones, then each package's,
-   * in selection order — so the container a tube reports is the first one
-   * named in the order somebody actually built.
-   */
-  const everyTest = useMemo(
-    () => [...tests, ...packages.flatMap((chosen) => contents[chosen.id] ?? [])],
-    [tests, packages, contents],
-  );
-
-  const plan = useMemo(() => planSpecimens(everyTest), [everyTest]);
-
-  /**
-   * The plan reported upwards, in an effect and only when it actually
-   * changed.
-   *
-   * The content comparison is not an optimisation — it is what stops a
-   * render loop. A caller passing `tests` as an inline `flatMap` hands this
-   * component a new array on every render, which makes `everyTest` new,
-   * which makes `plan` new; reporting that to a parent who stores it in
-   * state would re-render, re-derive and report again, for ever. (It did.
-   * `order-builder` memoises its two arrays for the same reason, and this
-   * guard means the next caller does not have to remember to.)
-   *
-   * The ref is written inside the effect, never during render.
-   */
-  const reported = useRef<string | null>(null);
-  useEffect(() => {
-    const signature = JSON.stringify(plan);
-    if (reported.current === signature) return;
-    reported.current = signature;
-    onPlanChange?.(plan);
-  }, [plan, onPlanChange]);
-
-  const unread = packages.filter((chosen) => contents[chosen.id] === undefined);
-  const pending = unread.filter((chosen) => !failed.includes(chosen.id));
-  const unreadable = unread.filter((chosen) => failed.includes(chosen.id));
-  const nothingChosen = tests.length === 0 && packages.length === 0;
-
-  if (nothingChosen) return null;
-
   return (
     <Surface level="band" padding="sm" as="section" aria-labelledby="specimen-plan-heading">
       <h3

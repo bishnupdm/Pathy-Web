@@ -16,7 +16,7 @@ import type { Invoice } from "@/features/billing/types";
  *
  * The one rule this bar exists for: **the worst outcome any screen in this
  * product can produce is correct work filed against the wrong person**
- * (docs/DESIGN.md §27, §65). A five-step workspace is the longest single
+ * (docs/DESIGN.md §27, §65). A four-stage workspace is the longest single
  * interaction a receptionist has, so identity cannot be something they
  * scrolled past three steps ago — it is on screen at every step, which is
  * acceptance 8.
@@ -26,21 +26,33 @@ import type { Invoice } from "@/features/billing/types";
  * foot is beside the controls somebody is actually using by the time the
  * money matters.
  *
- * The money shown is the invoice's balance once an invoice exists, and the
- * order's total before that — the figure that is currently true, never a
- * sum computed here. Both are decimal strings from the server
- * (docs/DATABASE.md §2).
+ * The money shown is the figure that is currently true: the invoice's
+ * balance once an invoice exists, the order's total before that, and the
+ * selection's running total before **that** — which is the one figure here
+ * the browser works out itself, in integer paise through `bigint`, because
+ * there is no order yet to ask the server about (`useOrderSelection`). Every
+ * other value is a decimal string from the server (docs/DATABASE.md §2).
+ *
+ * Showing the order's total while a selection was still being assembled was
+ * the alternative, and it read `₹0.00` beside eight hundred rupees of chosen
+ * tests.
  */
 export function ContextBar({
   patient,
   visit,
   order,
   invoice,
+  draftTotal = null,
 }: {
   patient: Patient | null;
   visit: Visit | null;
   order: Order | null;
   invoice: Invoice | null;
+  /**
+   * The running total of a selection that is not an order yet, as a decimal
+   * string. Null once there is an order, which has a total of its own.
+   */
+  draftTotal?: string | null;
 }) {
   if (!patient) return null;
 
@@ -51,7 +63,8 @@ export function ContextBar({
       level="band"
       as="aside"
       aria-label="This registration"
-      className="sticky bottom-0 z-10 flex flex-wrap items-center gap-x-xl gap-y-xs border-t border-border px-lg py-md"
+      // `no-print`: a bar pinned to a screen is not part of a receipt.
+      className="no-print sticky bottom-0 z-10 flex flex-wrap items-center gap-x-xl gap-y-xs border-t border-border px-lg py-md"
     >
       <span className="flex min-w-0 flex-wrap items-baseline gap-x-sm">
         <Link href={`/patients/${patient.id}`} className="text-body text-ink hover:underline">
@@ -86,10 +99,20 @@ export function ContextBar({
         <span className="text-caption text-ink-muted">
           {/* The invoice's own status decides this, rather than a figure
               compared here: settlement is the server's conclusion. */}
-          {invoice ? (isOutstanding(invoice) ? "Balance" : "Settled") : "Order total"}
+          {invoice
+            ? isOutstanding(invoice)
+              ? "Balance"
+              : "Settled"
+            : order || draftTotal === null
+              ? "Order total"
+              : "Selected"}
         </span>
         <span className="text-section-title text-ink" data-numeric>
-          {invoice ? formatMoney(invoice.balanceAmount) : formatMoney(order?.netAmount ?? "0.00")}
+          {invoice
+            ? formatMoney(invoice.balanceAmount)
+            : order
+              ? formatMoney(order.netAmount)
+              : formatMoney(draftTotal ?? "0.00")}
         </span>
       </span>
     </Surface>

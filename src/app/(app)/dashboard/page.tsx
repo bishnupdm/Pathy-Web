@@ -379,7 +379,7 @@ export default function DashboardPage() {
     <div className="flex flex-col gap-xl">
       <PageHeader
         title="Dashboard"
-        description="What needs attention right now."
+        // description="What needs attention right now."
         meta={
           <time dateTime={today()}>
             {new Date().toLocaleDateString(undefined, {

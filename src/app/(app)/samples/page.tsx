@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Printer, TestTubes } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 
 import { useAuth } from "@/lib/auth-context";
 import { branchFilter, useBranch } from "@/lib/branch-context";
@@ -105,6 +105,22 @@ export default function SamplesPage() {
   // The filter is the URL's, so "To draw" and "Awaiting reception" are
   // places this screen can be linked into and come back to (UI-15).
   const [status, setStatus] = useUrlFilter<StatusFilter>("status", statusFrom);
+
+  /**
+   * One order's specimens, when a link asked for them.
+   *
+   * `GET /samples` already takes `orderId` (`SampleQueryDto`); this is the
+   * screen reading what the API has always accepted, so the registration
+   * workspace can send a receptionist from a finished registration straight
+   * to the tubes it planned rather than to the whole queue.
+   *
+   * Read rather than offered: there is no control that sets it, because
+   * nobody picks an order out of a list of orders here. It is cleared by the
+   * notice below, which is also what stops a narrowed list from being
+   * mistaken for the day's work — a filter nobody can see is how a count
+   * becomes a lie.
+   */
+  const orderId = useSearchParams().get("orderId");
   /**
    * The date range starts **empty**, and the date it filters is the day the
    * specimen was *planned*.
@@ -146,6 +162,7 @@ export default function SamplesPage() {
   // count describing a different set from the rows.
   const list = usePaginatedList<Sample>("samples", {
     status,
+    orderId: orderId ?? undefined,
     branchId: branchFilter(branchId),
     from: from === "" ? undefined : from,
     to: to === "" ? undefined : to,
@@ -341,6 +358,24 @@ export default function SamplesPage() {
         outcome={scanner.outcome}
         onOpen={(candidate) => router.push(`/samples/${candidate.id}`)}
       />
+
+      {/* A narrowed list says so, and offers the way out of it. A filter
+          nobody can see is how a row count becomes a lie — the same
+          reasoning that keeps priority off this screen as a filter (B-15). */}
+      {orderId === null ? null : (
+        <Alert tone="info" title="Showing one order's specimens">
+          <p>
+            These are the specimens of a single order, whatever their state. The rest of the
+            collection queue is not listed.
+          </p>
+          <Link
+            href="/samples"
+            className="mt-xs inline-block text-small text-primary hover:underline"
+          >
+            Show the whole queue
+          </Link>
+        </Alert>
+      )}
 
       <SelectionToolbar
         count={selected.size}
