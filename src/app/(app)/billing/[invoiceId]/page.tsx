@@ -1,13 +1,13 @@
 "use client";
 
-import { use, useCallback, useEffect, useState } from "react";
+import { use, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Printer } from "lucide-react";
 
 import { ApiError, apiData, apiRequest } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
 import { formatDateTime } from "@/lib/format";
-import { formatMoney } from "@/lib/money";
+import { formatMoney, sumMoney } from "@/lib/money";
 import { useToast } from "@/lib/use-toast";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -74,6 +74,31 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
   const [busy, setBusy] = useState(false);
   const [recording, setRecording] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  /**
+   * The payment a void has been asked for — the dialog's subject, not a flag.
+   *
+   * Voiding used to fire straight from the row's button, so a misclick in a
+   * payment history reversed a recorded payment and moved the invoice's
+   * balance with it. It is the one irreversible act in this screen with no
+   * way back: there is no un-void, and `BillingService.voidPayment` is
+   * terminal (PRA-004).
+   */
+  const [voiding, setVoiding] = useState<Payment | null>(null);
+  /**
+   * Closed for the duration of the request, not merely for the duration of a
+   * render. `busy` disables the confirm button, but two clicks landing inside
+   * one frame both read the old value — the same guard, for the same reason,
+   * as `PaymentForm.settling`.
+   */
+  const voidInFlight = useRef(false);
+  /**
+   * The void's own refusal, kept out of the page-level `error`.
+   *
+   * That one is cleared by a successful invoice read — and the refetch this
+   * runs in its `finally` is exactly such a read, so sharing it meant a
+   * refusal appeared and was wiped in the same tick.
+   */
+  const [voidError, setVoidError] = useState<string | null>(null);
   const toast = useToast();
   /** Bumped to refetch after a mutation. */
   const [refreshToken, setRefreshToken] = useState(0);
@@ -179,6 +204,39 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
       setBusy(false);
       // Refetch either way: on failure this shows the state the server
       // actually holds rather than leaving an optimistic figure on screen.
+      reload();
+    }
+  }
+
+  /**
+   * Void the payment the dialog is asking about.
+   *
+   * Its own function rather than `act`, because that one closes the
+   * cancel-invoice dialog on success and this has a different subject to
+   * clear. The shape is otherwise identical: the toast reports what the
+   * server confirmed, and the refetch runs either way so a failure leaves
+   * the figures the server actually holds on screen.
+   */
+  async function confirmVoid() {
+    const payment = voiding;
+    if (!payment || voidInFlight.current) return;
+
+    voidInFlight.current = true;
+    setBusy(true);
+    setVoidError(null);
+
+    try {
+      await apiData(`/api/v1/payments/${payment.id}/void`, { method: "POST" });
+      toast.success("Payment voided", payment.paymentNumber);
+      setVoiding(null);
+    } catch (caught) {
+      // Kept in the dialog rather than raised to the page: the reader is
+      // mid-decision about one payment, and the invoice behind them is the
+      // context that makes the refusal legible.
+      setVoidError(caught instanceof ApiError ? caught.message : "That did not work. Try again.");
+    } finally {
+      voidInFlight.current = false;
+      setBusy(false);
       reload();
     }
   }
@@ -428,9 +486,13 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
                             size="sm"
                             variant="ghost"
                             disabled={busy}
-                            onClick={() =>
-                              void act(`/api/v1/payments/${payment.id}/void`, "Payment voided")
-                            }
+                            // Opens the decision. Nothing is sent until it is
+                            // confirmed (PRA-004).
+                            onClick={() => {
+                              setVoidError(null);
+                              setVoiding(payment);
+                            }}
+                            aria-label={`Void payment ${payment.paymentNumber}`}
                           >
                             Void
                           </Button>
@@ -488,6 +550,62 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
             }}
           />
         ) : null}
+
+        {/* The resulting balance is the invoice's own generated figure plus
+            the payment being withdrawn, added in integer paise by `sumMoney`
+            — never parsed to a number (AGENTS.md, Money). The server reaches
+            the same figure independently: voiding drops the row out of the
+            SQL sum behind `invoices.paid_amount`, and `balance_amount` is
+            generated from it. */}
+        <ConfirmDialog
+          open={voiding !== null}
+          title="Void this payment?"
+          tone="destructive"
+          consequence={
+            voiding === null ? null : (
+              <div className="flex flex-col gap-sm">
+                <p className="text-body text-ink">
+                  <span data-numeric>{formatMoney(voiding.amount)}</span>
+                  {" taken on "}
+                  {formatDateTime(voiding.paidAt)} will stop counting towards this invoice.
+                </p>
+                <p className="text-small text-ink-secondary">
+                  The payment is not deleted — it stays in the history marked{" "}
+                  <span className="font-medium">{PAYMENT_LABEL.VOIDED}</span>, so the correction is
+                  visible rather than silent. This cannot be undone.
+                </p>
+              </div>
+            )
+          }
+          confirmLabel="Void payment"
+          cancelLabel="Keep it"
+          busy={busy}
+          busyLabel="Voiding…"
+          error={voidError}
+          onClose={() => {
+            setVoiding(null);
+            setVoidError(null);
+          }}
+          onConfirm={() => void confirmVoid()}
+        >
+          {voiding === null ? null : (
+            <MoneySummary
+              caption="What this invoice will owe"
+              rows={[
+                { label: "Balance now", value: formatMoney(invoice.balanceAmount) },
+                {
+                  label: `Voiding ${voiding.paymentNumber}`,
+                  value: formatMoney(voiding.amount),
+                },
+                {
+                  label: "Balance after voiding",
+                  value: formatMoney(sumMoney([invoice.balanceAmount, voiding.amount])),
+                  emphasis: true,
+                },
+              ]}
+            />
+          )}
+        </ConfirmDialog>
 
         <ConfirmDialog
           open={cancelling}
