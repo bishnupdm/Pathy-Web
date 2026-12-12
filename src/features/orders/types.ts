@@ -150,6 +150,52 @@ export const PRIORITY_LABEL: Record<OrderPriority, string> = {
 };
 
 /**
+ * An ordered test's own status, as a person reads it.
+ *
+ * The order has `ORDER_LABEL` above; its lines had nothing, and the order
+ * screen rendered `item.status.toLowerCase()` instead — so the one column
+ * that answers "where is this test" showed the schema's own identifier,
+ * `in_progress`, underscore included (PRA-016).
+ *
+ * Deliberately not merged with `ORDER_LABEL`: the two enums share three
+ * member names and differ on the fourth (`CONFIRMED` against `PENDING`), so
+ * one map over both would be a lookup that happens to work rather than one
+ * that is right.
+ */
+export const ORDER_ITEM_LABEL: Record<OrderItemStatus, string> = {
+  PENDING: "Pending",
+  IN_PROGRESS: "In progress",
+  COMPLETED: "Completed",
+  CANCELLED: "Cancelled",
+};
+
+/**
+ * The label for a status that arrived over the wire.
+ *
+ * `OrderItemStatus` is a compile-time promise about data this application
+ * does not produce, so a bare `ORDER_ITEM_LABEL[status]` returns `undefined`
+ * for anything the server adds later — and a line whose status cell is blank
+ * says nothing at all about where its test is.
+ *
+ * An unrecognised value is therefore returned **as it came**. It reads as
+ * unmapped rather than as absent, and it is still the truth: showing
+ * "Unknown" would discard what the server actually said, and showing a
+ * guessed label would be the silent error this exists to prevent.
+ *
+ * A value carrying no characters is the one case where returning it as it
+ * came says nothing: an empty cell is indistinguishable from a rendering
+ * fault, and whitespace is indistinguishable from an empty cell. Those get
+ * a word instead, because "this line's status is missing" is itself worth
+ * stating — and it is a statement about the data rather than a guess at it.
+ */
+export function orderItemStatusLabel(status: string): string {
+  const known = ORDER_ITEM_LABEL[status as OrderItemStatus];
+  if (known !== undefined) return known;
+
+  return status.trim() === "" ? "Unknown status" : status;
+}
+
+/**
  * A line that is a package's charge, rather than a test.
  *
  * The API expands a package into one charge line plus one zero-priced line

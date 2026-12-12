@@ -26,6 +26,7 @@ import {
   PRIORITY_LABEL,
   isPackageCharge,
   itemLabel,
+  orderItemStatusLabel,
 } from "@/features/orders/types";
 import type { Order, OrderItem } from "@/features/orders/types";
 import { INVOICE_LABEL, INVOICE_TONE } from "@/features/billing/types";
@@ -564,9 +565,20 @@ function ResultsLink({ item }: { item: OrderItem }) {
   );
 }
 
+/**
+ * Where one ordered test stands.
+ *
+ * The treatment is unchanged — a cancelled line keeps its badge and the rest
+ * stay quiet, because a column of badges beside the money would compete with
+ * the order's own status in the header. What changed is the words: this
+ * rendered `item.status.toLowerCase()`, so a line in progress read
+ * `in_progress` (PRA-016).
+ */
 function ItemStatus({ item }: { item: OrderItem }) {
+  const label = orderItemStatusLabel(item.status);
+
   if (item.status === "CANCELLED") {
-    return <StatusBadge tone="cancelled">Cancelled</StatusBadge>;
+    return <StatusBadge tone="cancelled">{label}</StatusBadge>;
   }
-  return <span className="text-caption text-ink-muted">{item.status.toLowerCase()}</span>;
+  return <span className="text-caption text-ink-muted">{label}</span>;
 }
