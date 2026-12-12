@@ -152,7 +152,21 @@ export const OPERATIONS: readonly NavItem[] = [
   // reach" is a question for whoever will do something about it. Gated on
   // `report:read` this entry also appeared for a referring doctor (§S.3
   // S-6).
-  { href: "/deliveries", label: "Deliveries", permission: "report:deliver", icon: Send },
+  //
+  // `anyOf: ["report:read"]` is "and also", not "or" — the same shape, for
+  // the same reason, as Specimen reception above. The server separates the
+  // two acts deliberately: `GET /deliveries` is `report:read` and
+  // `POST /deliveries/:id/retry` is `report:deliver`. So the screen needs
+  // **both** — the read to list anything at all, the grant to do something
+  // about it — and `report:deliver` alone bought an entry that opened on a
+  // refusal (PRA-034).
+  {
+    href: "/deliveries",
+    label: "Deliveries",
+    permission: "report:deliver",
+    anyOf: ["report:read"],
+    icon: Send,
+  },
   { href: "/billing", label: "Billing", permission: "billing:read", icon: Receipt },
 ];
 
