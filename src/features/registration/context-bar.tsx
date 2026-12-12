@@ -36,6 +36,16 @@ import type { Invoice } from "@/features/billing/types";
  * Showing the order's total while a selection was still being assembled was
  * the alternative, and it read `₹0.00` beside eight hundred rupees of chosen
  * tests.
+ *
+ * ## Its height is a number the Review step also reads
+ *
+ * `--context-bar-height` pins how tall this bar is allowed to grow, because
+ * the Review step's billing sidebar is sticky from the **top** of the same
+ * scrollport and has to stop short of this bar's **bottom** — a plain
+ * `sticky top` with no floor would eventually scroll its lower edge
+ * underneath this bar, which paints over it. See the sidebar's own `bottom`
+ * inset in `ReviewStep`, and the variable's definition in `globals.css` for
+ * the arithmetic.
  */
 export function ContextBar({
   patient,
@@ -43,6 +53,7 @@ export function ContextBar({
   order,
   invoice,
   draftTotal = null,
+  showMoney = true,
 }: {
   patient: Patient | null;
   visit: Visit | null;
@@ -53,6 +64,17 @@ export function ContextBar({
    * string. Null once there is an order, which has a total of its own.
    */
   draftTotal?: string | null;
+  /**
+   * Whether to carry the figure at all.
+   *
+   * Off on the review, whose own summary column states the same money in
+   * more detail a few centimetres above — and an outstanding balance
+   * repeated in a bar pinned across the bottom of the screen reads as a
+   * second, louder demand for it (UI-13.6). The identifiers stay, because
+   * what this bar is *for* is making sure the work is filed against the
+   * right person (docs/DESIGN.md §27, §65).
+   */
+  showMoney?: boolean;
 }) {
   if (!patient) return null;
 
@@ -64,7 +86,7 @@ export function ContextBar({
       as="aside"
       aria-label="This registration"
       // `no-print`: a bar pinned to a screen is not part of a receipt.
-      className="no-print sticky bottom-0 z-10 flex flex-wrap items-center gap-x-xl gap-y-xs border-t border-border px-lg py-md"
+      className="no-print sticky bottom-0 z-10 flex min-h-(--context-bar-height) flex-wrap items-center gap-x-xl gap-y-xs border-t border-border px-lg py-md"
     >
       <span className="flex min-w-0 flex-wrap items-baseline gap-x-sm">
         <Link href={`/patients/${patient.id}`} className="text-body text-ink hover:underline">
@@ -95,26 +117,28 @@ export function ContextBar({
         </span>
       ) : null}
 
-      <span className="ml-auto flex items-baseline gap-sm">
-        <span className="text-caption text-ink-muted">
-          {/* The invoice's own status decides this, rather than a figure
+      {!showMoney ? null : (
+        <span className="ml-auto flex items-baseline gap-sm">
+          <span className="text-caption text-ink-muted">
+            {/* The invoice's own status decides this, rather than a figure
               compared here: settlement is the server's conclusion. */}
-          {invoice
-            ? isOutstanding(invoice)
-              ? "Balance"
-              : "Settled"
-            : order || draftTotal === null
-              ? "Order total"
-              : "Selected"}
+            {invoice
+              ? isOutstanding(invoice)
+                ? "Balance"
+                : "Settled"
+              : order || draftTotal === null
+                ? "Order total"
+                : "Selected"}
+          </span>
+          <span className="text-section-title text-ink" data-numeric>
+            {invoice
+              ? formatMoney(invoice.balanceAmount)
+              : order
+                ? formatMoney(order.netAmount)
+                : formatMoney(draftTotal ?? "0.00")}
+          </span>
         </span>
-        <span className="text-section-title text-ink" data-numeric>
-          {invoice
-            ? formatMoney(invoice.balanceAmount)
-            : order
-              ? formatMoney(order.netAmount)
-              : formatMoney(draftTotal ?? "0.00")}
-        </span>
-      </span>
+      )}
     </Surface>
   );
 }

@@ -30,6 +30,7 @@ import { BillingSection } from "./billing-section";
 import { OrderSpecimens } from "./order-specimens";
 import { OrderedLines, draftLines, orderLines } from "./ordered-lines";
 import { RegistrationComplete } from "./registration-complete";
+import { specimenStage, tallySpecimens } from "./registration-status";
 import { SpecimenRequirements } from "./specimen-requirements";
 import { useOrderSamples } from "./use-order-samples";
 
@@ -150,6 +151,18 @@ export function ReviewStep({
    */
   const specimenRecords = useOrderSamples(order?.id ?? null, can("sample:read"));
 
+  /**
+   * Where the tubes stand, for the completion panel's status and its
+   * primary action.
+   *
+   * Null — and therefore `unknown` — covers all three cases in which this
+   * screen genuinely does not know: no `sample:read`, a read still in
+   * flight, and a read that failed. None of them is a reason to guess from
+   * the catalogue, which answers a different question.
+   */
+  const tally = specimenRecords.samples === null ? null : tallySpecimens(specimenRecords.samples);
+  const stage = specimenStage(tally);
+
   const departments = useCatalogueOptions("departments");
   const departmentName = useMemo(() => {
     const byId = new Map(departments.map((option) => [option.value, option.label]));
@@ -226,10 +239,14 @@ export function ReviewStep({
         {order === null ? null : (
           <RegistrationComplete
             patient={patient}
-            visit={visit}
             order={order}
             invoice={invoice}
-            specimenCount={specimenRecords.samples?.length ?? null}
+            tally={tally}
+            stage={stage}
+            specimensPending={
+              can("sample:read") && specimenRecords.samples === null && !specimenRecords.failed
+            }
+            onRecordPayment={() => setRecording(true)}
             onStartAnother={onStartAnother}
           />
         )}
@@ -360,7 +377,17 @@ export function ReviewStep({
       {/* --------------------------------------------- the money, and the act */}
       <aside
         aria-label="Order and billing summary"
-        className="flex h-fit flex-col gap-md desktop:sticky desktop:top-lg"
+        // `bottom` alongside `top` — a sticky element with only a `top`
+        // inset has no floor, so on a long order (or a tall billing
+        // section once the invoice, the projected payment and the receipt
+        // are all showing) its lower edge can scroll down underneath
+        // `ContextBar`, which is also sticky and paints over whatever is
+        // beneath it. Pinning `bottom` to the bar's own height
+        // (`--context-bar-height`, defined once in `globals.css` and read
+        // by both) makes the browser switch this column to tracking its
+        // bottom edge instead of its top once it would otherwise cross
+        // that line, so it stops short of the bar rather than under it.
+        className="flex h-fit flex-col gap-md desktop:sticky desktop:top-lg desktop:bottom-(--context-bar-height)"
       >
         {/* The receipt lives inside `BillingSection`, which is why the
             `no-print` marks are on the parts around it rather than on this

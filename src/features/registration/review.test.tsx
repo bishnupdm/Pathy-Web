@@ -106,6 +106,7 @@ vi.mock("@/lib/api-client", () => ({
   apiData: (path: string, options?: { method?: string; body?: unknown }) => {
     const refused = refuse(record(path, options));
     if (refused) return Promise.reject(refused);
+    if (hanging.paths.includes(path)) return new Promise(() => undefined);
 
     const answer = answerFor(path);
     return answer === null
@@ -184,6 +185,7 @@ afterEach(() => {
   writes.length = 0;
   answers.current = {};
   refusals.current = {};
+  hanging.paths = [];
   catalogue.tests = [];
   catalogue.packages = [];
   catalogue.fail = false;
@@ -292,9 +294,12 @@ function seedMasters() {
     { id: "lavender", name: "Lavender EDTA", code: "LAV" },
     { id: "citrate", name: "Citrate", code: "CIT" },
   ];
-  answers.current["/api/v1/patients/p-1"] = patient;
-  answers.current["/api/v1/patients/p-1/history"] = { patient, visits: [visit] };
-  answers.current["/api/v1/visits/v-1"] = visit;
+  // The records a case has already answered for itself win: a case about a
+  // patient with no phone number has to be able to say so before the
+  // workspace reads one.
+  answers.current["/api/v1/patients/p-1"] ??= patient;
+  answers.current["/api/v1/patients/p-1/history"] ??= { patient, visits: [visit] };
+  answers.current["/api/v1/visits/v-1"] ??= visit;
 }
 
 /** The workspace, at whichever stage the URL asks for. */
@@ -398,6 +403,15 @@ const refusals: { current: Record<string, { status: number; message: string; onc
   current: {},
 };
 
+/**
+ * Paths whose read never answers.
+ *
+ * The only way to pin what the panel shows **while** it is waiting on the
+ * specimen read: a request that resolves in a microtask has no observable
+ * in-flight state.
+ */
+const hanging: { paths: string[] } = { paths: [] };
+
 // ----------------------------------------------------------------- the cases
 
 /** The summary column, which is where the money and the act both live. */
@@ -407,6 +421,13 @@ const summary = () => screen.getByRole("complementary", { name: "Order and billi
 function totalOf(label: string): string {
   const block = within(summary()).getByLabelText(label);
   return within(block).getAllByRole("definition").at(-1)?.textContent ?? "";
+}
+
+/** Every figure of a `MoneySummary`, in the order it states them. */
+function rowsOf(block: HTMLElement): string[] {
+  return within(block)
+    .getAllByRole("definition")
+    .map((row) => row.textContent ?? "");
 }
 
 describe("the review, before the order exists", () => {
@@ -626,7 +647,9 @@ describe("the review, once the order exists", () => {
 
     // The real tube, with the barcode and the status the laboratory holds.
     expect(await screen.findByText("SMP-00041")).toBeTruthy();
-    expect(screen.getByText("Collected")).toBeTruthy();
+    const row = screen.getByText("SMP-00041").closest("li");
+    expect(row).toBeTruthy();
+    if (row) expect(within(row as HTMLElement).getByText("Collected")).toBeTruthy();
     expect(calls).toContain("GET /api/v1/orders/o-1/samples");
 
     // Every record re-read from its id rather than carried in memory.
@@ -689,7 +712,7 @@ describe("the review, once the order exists", () => {
 
     await renderWorkspace("patient=p-1&visit=v-1&order=o-1&step=review");
 
-    await userEvent.click(await screen.findByRole("button", { name: "Skip for now" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Continue without payment" }));
 
     expect(screen.getByText("Payment left for later")).toBeTruthy();
     expect(screen.getByText(/does not wait for payment to draw a specimen/)).toBeTruthy();
@@ -717,7 +740,7 @@ describe("the review, once the order exists", () => {
 
     await renderWorkspace("patient=p-1&visit=v-1&order=o-1&invoice=i-1&step=review");
 
-    await userEvent.click(await screen.findByRole("button", { name: "Record payment" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Record Payment" }));
     const drawer = await screen.findByRole("dialog");
     await userEvent.click(within(drawer).getByRole("button", { name: "Record payment" }));
 
@@ -740,16 +763,20 @@ describe("the review, once the order exists", () => {
 
     await renderWorkspace("patient=p-1&visit=v-1&order=o-1&invoice=i-1&step=review");
 
-    await userEvent.click(await screen.findByRole("button", { name: "Record payment" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Record Payment" }));
     const drawer = await screen.findByRole("dialog");
 
     await userEvent.click(within(drawer).getByRole("radio", { name: "Part payment" }));
     const amount = within(drawer).getByLabelText(/Amount/);
     await userEvent.clear(amount);
     await userEvent.type(amount, "200.00");
-    // What will still be owed — the question somebody taking a deposit is
-    // actually answering.
-    expect(within(drawer).getByText("₹300.00 will still be owed after this.")).toBeTruthy();
+    // What will still be owed, with both operands of the subtraction — the
+    // question somebody taking a deposit is actually answering.
+    expect(rowsOf(within(drawer).getByLabelText("After this payment"))).toEqual([
+      "₹500.00",
+      "−₹200.00",
+      "₹300.00",
+    ]);
 
     await userEvent.selectOptions(within(drawer).getByLabelText(/Method/), "UPI");
     await userEvent.click(within(drawer).getByRole("button", { name: "Record payment" }));
@@ -758,6 +785,123 @@ describe("the review, once the order exists", () => {
       expect(writes).toHaveLength(1);
     });
     expect(writes[0]?.body).toEqual({ invoiceId: "i-1", amount: "200.00", method: "UPI" });
+  });
+
+  it("takes instalment after instalment, each against the balance the server holds", async () => {
+    // An invoice may be part paid as many times as the patient brings money
+    // in. What this pins is that each instalment is offered the **server's**
+    // balance after the last one, never a figure the browser carried
+    // forward: `paidAmount` is a SQL sum and `balanceAmount` is generated
+    // from it, and the drawer is re-read from both.
+    seedOrder();
+    answers.current["/api/v1/invoices/i-1"] = anInvoice();
+    answers.current["/api/v1/invoices/i-1/payments"] = [];
+    answers.current["/api/v1/payments"] = { id: "pay-1", paymentNumber: "PAY-2026-00119" };
+
+    await renderWorkspace("patient=p-1&visit=v-1&order=o-1&invoice=i-1&step=review");
+
+    // ① ₹600 of ₹1,100 — except this order comes to ₹500, so ₹200 of it.
+    await userEvent.click(await screen.findByRole("button", { name: "Record Payment" }));
+    let drawer = await screen.findByRole("dialog");
+    await userEvent.click(within(drawer).getByRole("radio", { name: "Part payment" }));
+    const amount = within(drawer).getByLabelText(/Amount/);
+    await userEvent.clear(amount);
+    await userEvent.type(amount, "200.00");
+
+    // The invoice the server will hold once that lands. Staged before the
+    // request, because what the screen shows next has to come from the
+    // **re-read** rather than from anything the browser worked out: the
+    // whole point of `onSettled` is that it refetches.
+    answers.current["/api/v1/invoices/i-1"] = anInvoice({
+      paidAmount: "200.00",
+      balanceAmount: "300.00",
+      status: "PARTIALLY_PAID",
+    });
+    answers.current["/api/v1/payments"] = { id: "pay-2", paymentNumber: "PAY-2026-00120" };
+
+    await userEvent.click(within(drawer).getByRole("button", { name: "Record payment" }));
+
+    await waitFor(() => {
+      expect(totalOf("Invoice")).toBe("₹300.00");
+    });
+    expect(rowsOf(within(summary()).getByLabelText("Invoice"))).toEqual([
+      "₹500.00",
+      "₹200.00",
+      "₹300.00",
+    ]);
+    expect(within(completion()).getByText("Part paid")).toBeTruthy();
+    expect(within(completion()).getByText("₹300.00 owed")).toBeTruthy();
+
+    // ② The rest, offered as the balance that now stands — not the ₹500 the
+    // invoice was raised for.
+    await userEvent.click(screen.getByRole("button", { name: "Record Payment" }));
+    drawer = await screen.findByRole("dialog");
+    // Twice over, and that is the assertion: what is outstanding and what is
+    // about to be taken are the same figure, and it is the one the server
+    // now holds.
+    expect(within(drawer).getAllByText("₹300.00")).toHaveLength(2);
+
+    answers.current["/api/v1/invoices/i-1"] = anInvoice({
+      paidAmount: "500.00",
+      balanceAmount: "0.00",
+      status: "PAID",
+    });
+
+    await userEvent.click(within(drawer).getByRole("button", { name: "Record payment" }));
+
+    await waitFor(() => {
+      expect(within(completion()).getByText("Paid")).toBeTruthy();
+    });
+    // Two payments, two amounts, each the figure that was owed at the time.
+    expect(writes.map((write) => write.body)).toEqual([
+      { invoiceId: "i-1", amount: "200.00", method: "CASH" },
+      { invoiceId: "i-1", amount: "300.00", method: "CASH" },
+    ]);
+    // Settled, so there is nothing left to take and no control offering to.
+    expect(totalOf("Invoice")).toBe("₹0.00");
+    expect(screen.queryByRole("button", { name: "Record Payment" })).toBeNull();
+  });
+
+  it("reports a refused payment as refused, and changes nothing on screen", async () => {
+    // The one thing a payment screen must never do is look like it worked.
+    // The invoice's figures are the server's, so a refusal leaves every one
+    // of them exactly as it found them.
+    seedOrder();
+    answers.current["/api/v1/invoices/i-1"] = anInvoice();
+    answers.current["/api/v1/invoices/i-1/payments"] = [];
+    refusals.current["POST /api/v1/payments"] = {
+      status: 409,
+      message: "That payment is more than the outstanding balance on this invoice.",
+      once: true,
+    };
+
+    await renderWorkspace("patient=p-1&visit=v-1&order=o-1&invoice=i-1&step=review");
+
+    await userEvent.click(await screen.findByRole("button", { name: "Record Payment" }));
+    const drawer = await screen.findByRole("dialog");
+    // Counted rather than asserted absent: `toast` is one module-level mock
+    // for the whole file, so what this case can honestly claim is that the
+    // refusal added no success of its own.
+    const announced = toast.success.mock.calls.length;
+    await userEvent.click(within(drawer).getByRole("button", { name: "Record payment" }));
+
+    // The server's own words, in the drawer that is still open on the amount.
+    expect(
+      await within(drawer).findByText(
+        "That payment is more than the outstanding balance on this invoice.",
+      ),
+    ).toBeTruthy();
+    expect(toast.success.mock.calls).toHaveLength(announced);
+    expect(totalOf("Invoice")).toBe("₹500.00");
+    expect(within(completion()).getByText("Unpaid")).toBeTruthy();
+
+    // And the gesture is live again: the lock comes off on a refusal.
+    answers.current["/api/v1/payments"] = { id: "pay-9", paymentNumber: "PAY-2026-00121" };
+    await userEvent.click(within(drawer).getByRole("button", { name: "Record payment" }));
+
+    await waitFor(() => {
+      expect(writes).toHaveLength(2);
+    });
   });
 
   it("refuses more than is owed, exactly, before it is sent", async () => {
@@ -771,7 +915,7 @@ describe("the review, once the order exists", () => {
 
     await renderWorkspace("patient=p-1&visit=v-1&order=o-1&invoice=i-1&step=review");
 
-    await userEvent.click(await screen.findByRole("button", { name: "Record payment" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Record Payment" }));
     const drawer = await screen.findByRole("dialog");
     await userEvent.click(within(drawer).getByRole("radio", { name: "Part payment" }));
     const amount = within(drawer).getByLabelText(/Amount/);
@@ -815,7 +959,7 @@ const TUBE = {
   items: [{ id: "si-1", orderItemId: "oi-1", orderItem: { test: { name: "LFT" } } }],
 };
 
-const completion = () => screen.getByRole("region", { name: "Registration complete" });
+const completion = () => screen.getByRole("region", { name: "Order placed successfully" });
 
 /** One labelled fact of a `DescriptionList` — the `<dd>` beside its `<dt>`. */
 function fact(container: HTMLElement, label: string): string {
@@ -824,40 +968,55 @@ function fact(container: HTMLElement, label: string): string {
 }
 
 describe("the completion screen", () => {
-  it("says what was registered, from the records", async () => {
+  it("states identity once, with four independent statuses", async () => {
     seedOrder();
     answers.current["/api/v1/orders/o-1/samples"] = [TUBE];
 
     await renderWorkspace("patient=p-1&visit=v-1&order=o-1&step=review", WITH_SAMPLES);
 
-    const done = await screen.findByRole("region", { name: "Registration complete" });
-    expect(within(done).getByText("ORD-2026-00982")).toBeTruthy();
-    expect(within(done).getByText("V-2026-00412")).toBeTruthy();
+    const done = await screen.findByRole("region", { name: "Order placed successfully" });
+
+    // The four things read back across the counter, and nothing else: the
+    // patient's mobile, branch and referrer live in the section below, and
+    // repeating them here was the duplication this rework removed.
     expect(within(done).getByText("Ramesh Kulkarni")).toBeTruthy();
     expect(within(done).getByText("P-2026-004821")).toBeTruthy();
-    // The order's own timestamp, not this screen's clock.
+    expect(within(done).getByText("ORD-2026-00982")).toBeTruthy();
     expect(within(done).getByText(/1 Dec 2026/)).toBeTruthy();
-    // What was ordered, counted and named.
-    expect(within(done).getByText("Liver function test")).toBeTruthy();
+    expect(within(done).queryByText("9820000000")).toBeNull();
+    expect(within(done).queryByText("Andheri")).toBeNull();
 
-    expect(fact(done, "Tests ordered")).toBe("1");
-
-    // The specimen count is a count of records, read once for the panel and
-    // the section beneath it.
+    // Four facts, four labelled badges — never rolled into one status.
+    expect(fact(done, "Registration")).toContain("Completed");
+    expect(fact(done, "Order")).toContain("Confirmed");
+    expect(fact(done, "Payment")).toContain("Not invoiced");
     await waitFor(() => {
-      expect(fact(completion(), "Specimens")).toBe("1");
+      expect(fact(completion(), "Specimens")).toContain("Awaiting collection");
     });
-    expect(calls.filter((call) => call === "GET /api/v1/orders/o-1/samples")).toHaveLength(1);
+    expect(fact(completion(), "Specimens")).toContain("0 of 1 drawn");
 
-    // No invoice yet, said as the fact it is rather than shown as zero.
-    expect(within(completion()).getByText("Not raised")).toBeTruthy();
-    expect(within(completion()).queryByRole("button", { name: "Print receipt" })).toBeNull();
-    // And nothing is left offering to place an order that already exists.
-    expect(screen.queryByRole("button", { name: "Place Order" })).toBeNull();
     expect(writes).toHaveLength(0);
   });
 
-  it("shows the payment state the server reports, once an invoice exists", async () => {
+  it("never lets an unpaid invoice make the registration look unfinished", async () => {
+    // Safety rule 6, as a property of the screen: payment gates nothing
+    // clinical, so an unpaid invoice leaves the registration complete and
+    // the order confirmed.
+    seedOrder();
+    answers.current["/api/v1/orders/o-1/samples"] = [TUBE];
+    answers.current["/api/v1/invoices/i-1"] = anInvoice();
+    answers.current["/api/v1/invoices/i-1/payments"] = [];
+
+    await renderWorkspace("patient=p-1&visit=v-1&order=o-1&invoice=i-1&step=review", WITH_SAMPLES);
+
+    const done = await screen.findByRole("region", { name: "Order placed successfully" });
+    expect(fact(done, "Payment")).toContain("Unpaid");
+    expect(fact(done, "Payment")).toContain("₹500.00 owed");
+    expect(fact(done, "Registration")).toContain("Completed");
+    expect(fact(done, "Order")).toContain("Confirmed");
+  });
+
+  it("reports the payment state the server holds, once money has arrived", async () => {
     seedOrder();
     answers.current["/api/v1/orders/o-1/samples"] = [TUBE];
     answers.current["/api/v1/invoices/i-1"] = anInvoice({
@@ -869,37 +1028,181 @@ describe("the completion screen", () => {
 
     await renderWorkspace("patient=p-1&visit=v-1&order=o-1&invoice=i-1&step=review", WITH_SAMPLES);
 
-    const done = await screen.findByRole("region", { name: "Registration complete" });
-    expect(within(done).getByText("INV-2026-00231")).toBeTruthy();
-    // `invoices.status`, which is a SQL function of the payments against it
-    // — never something this screen concludes from a figure.
-    expect(within(done).getByText("Part paid")).toBeTruthy();
-    expect(within(done).getByText("₹300.00 owed")).toBeTruthy();
+    const done = await screen.findByRole("region", { name: "Order placed successfully" });
+    // The number is the billing column's, once — the completion panel
+    // carries the state, not a second copy of the invoice.
+    expect(within(summary()).getByRole("link", { name: "INV-2026-00231" })).toBeTruthy();
+    expect(within(done).queryByText("INV-2026-00231")).toBeNull();
+    // `invoices.status` — a SQL function of the payments against it, never
+    // something this screen concludes from a figure.
+    expect(fact(done, "Payment")).toContain("Part paid");
+    expect(fact(done, "Payment")).toContain("₹300.00 owed");
   });
 
-  it("prints the receipt the page already carries, and nothing else", async () => {
+  it("leads with collection while a tube is waiting, and keeps the money beside it", async () => {
+    // The headline UX change: at a pathology desk the next operational act
+    // with a tube outstanding is the collection room, not the till.
+    seedOrder();
+    answers.current["/api/v1/orders/o-1/samples"] = [TUBE];
+    answers.current["/api/v1/invoices/i-1"] = anInvoice();
+    answers.current["/api/v1/invoices/i-1/payments"] = [];
+
+    await renderWorkspace("patient=p-1&visit=v-1&order=o-1&invoice=i-1&step=review", WITH_SAMPLES);
+
+    const done = await screen.findByRole("region", { name: "Order placed successfully" });
+    // The action row arrives with the specimen answer, never before it.
+    const collect = await within(done).findByRole("button", { name: /Go to Sample Collection/ });
+    const pay = within(done).getByRole("button", { name: /Record Payment/ });
+    // Primary is a filled control; the money is one step quieter.
+    expect(collect.className).toContain("bg-primary");
+    expect(pay.className).not.toContain("bg-primary");
+
+    expect(
+      within(done)
+        .getByRole("link", { name: /Go to Sample Collection/ })
+        .getAttribute("href"),
+    ).toBe("/samples?orderId=o-1&status=ALL");
+    // And the money is still one click away, which is all it has to be.
+    await userEvent.click(pay);
+    expect(await screen.findByRole("dialog", { name: "Record payment" })).toBeTruthy();
+  });
+
+  it("offers no action at all until it knows whether a tube is waiting", async () => {
+    // Committing early meant `Record Payment` sat in the primary slot for
+    // as long as the specimen read took, then swapped to collection
+    // underneath whoever was reaching for it.
     seedOrder();
     answers.current["/api/v1/invoices/i-1"] = anInvoice();
     answers.current["/api/v1/invoices/i-1/payments"] = [];
+    hanging.paths = ["/api/v1/orders/o-1/samples"];
+
+    await renderWorkspace("patient=p-1&visit=v-1&order=o-1&invoice=i-1&step=review", WITH_SAMPLES);
+
+    const done = await screen.findByRole("region", { name: "Order placed successfully" });
+    expect(within(done).getByText("Checking what the laboratory needs next…")).toBeTruthy();
+    expect(within(done).queryByRole("button", { name: /Record Payment/ })).toBeNull();
+    expect(within(done).queryByRole("button", { name: /Go to Sample Collection/ })).toBeNull();
+    // The three statuses it does know are shown; the fourth is not guessed.
+    expect(fact(done, "Registration")).toContain("Completed");
+    expect(within(done).queryByText("Specimens")).toBeNull();
+  });
+
+  it("still offers the work that is left when the specimen read fails", async () => {
+    seedOrder();
+    answers.current["/api/v1/invoices/i-1"] = anInvoice();
+    answers.current["/api/v1/invoices/i-1/payments"] = [];
+    refusals.current["GET /api/v1/orders/o-1/samples"] = {
+      status: 500,
+      message: "Service unavailable",
+    };
+
+    await renderWorkspace("patient=p-1&visit=v-1&order=o-1&invoice=i-1&step=review", WITH_SAMPLES);
+
+    // The specimen section says so plainly…
+    expect(await screen.findByText("The specimens could not be read")).toBeTruthy();
+    // …and the panel falls through to the money rather than waiting for ever
+    // on an answer that is not coming.
+    const done = screen.getByRole("region", { name: "Order placed successfully" });
+    expect(within(done).queryByText("Checking what the laboratory needs next…")).toBeNull();
+    expect(within(done).getByRole("button", { name: /Record Payment/ })).toBeTruthy();
+    // And it claims nothing about the tubes it could not read.
+    expect(within(done).queryByText("Specimens")).toBeNull();
+  });
+
+  it("promotes the money once every tube is drawn", async () => {
+    seedOrder();
+    answers.current["/api/v1/orders/o-1/samples"] = [{ ...TUBE, status: "COLLECTED" }];
+    answers.current["/api/v1/invoices/i-1"] = anInvoice();
+    answers.current["/api/v1/invoices/i-1/payments"] = [];
+
+    await renderWorkspace("patient=p-1&visit=v-1&order=o-1&invoice=i-1&step=review", WITH_SAMPLES);
+
+    const done = await screen.findByRole("region", { name: "Order placed successfully" });
+    await waitFor(() => {
+      expect(fact(completion(), "Specimens")).toContain("Collected");
+    });
+
+    const pay = within(done).getByRole("button", { name: /Record Payment/ });
+    expect(pay.className).toContain("bg-primary");
+    // Collection stays reachable, as a link rather than the lead action.
+    expect(within(done).queryByRole("button", { name: /Go to Sample Collection/ })).toBeNull();
+    expect(within(done).getByRole("link", { name: /Sample collection/ })).toBeTruthy();
+  });
+
+  it("promotes the next patient once nothing is waiting and nothing is owed", async () => {
+    seedOrder();
+    answers.current["/api/v1/orders/o-1/samples"] = [{ ...TUBE, status: "RECEIVED" }];
+    answers.current["/api/v1/invoices/i-1"] = anInvoice({
+      paidAmount: "500.00",
+      balanceAmount: "0.00",
+      status: "PAID",
+    });
+    answers.current["/api/v1/invoices/i-1/payments"] = [];
+
+    await renderWorkspace("patient=p-1&visit=v-1&order=o-1&invoice=i-1&step=review", WITH_SAMPLES);
+
+    const done = await screen.findByRole("region", { name: "Order placed successfully" });
+    await waitFor(() => {
+      expect(fact(completion(), "Payment")).toContain("Paid");
+    });
+
+    const next = within(done).getByRole("button", { name: /Start Another Registration/ });
+    expect(next.className).toContain("bg-primary");
+    expect(within(done).queryByRole("button", { name: /Record Payment/ })).toBeNull();
+  });
+
+  it("omits the specimen status it was never told", async () => {
+    // Without `sample:read` the screen does not know how many tubes exist,
+    // so it says nothing about them rather than deriving a different claim
+    // from the catalogue — and asks for nothing.
+    seedOrder();
+    answers.current["/api/v1/tests/t-lft"] = LFT;
+
+    await renderWorkspace("patient=p-1&visit=v-1&order=o-1&step=review");
+
+    const done = await screen.findByRole("region", { name: "Order placed successfully" });
+    expect(within(done).queryByText("Specimens")).toBeNull();
+    expect(within(done).queryByRole("button", { name: /Go to Sample Collection/ })).toBeNull();
+    expect(within(done).queryByRole("link", { name: /Sample collection/ })).toBeNull();
+    expect(calls).not.toContain("GET /api/v1/orders/o-1/samples");
+  });
+
+  it("offers a payment receipt only once a payment exists", async () => {
+    // The sheet is titled "Payment receipt" and records money received.
+    // Offering it against an invoice nobody has paid invites somebody to
+    // hand a patient a receipt for nothing — and there is no invoice
+    // document in this product to print instead (class-B item B-18).
+    seedOrder();
+    answers.current["/api/v1/invoices/i-1"] = anInvoice();
+    answers.current["/api/v1/invoices/i-1/payments"] = [];
+
+    await renderWorkspace("patient=p-1&visit=v-1&order=o-1&invoice=i-1&step=review");
+
+    await screen.findByRole("region", { name: "Order placed successfully" });
+    expect(screen.queryByRole("button", { name: /receipt/i })).toBeNull();
+
+    cleanup();
+    answers.current["/api/v1/invoices/i-1"] = anInvoice({
+      paidAmount: "500.00",
+      balanceAmount: "0.00",
+      status: "PAID",
+    });
 
     const print = vi.fn();
     vi.stubGlobal("print", print);
 
     await renderWorkspace("patient=p-1&visit=v-1&order=o-1&invoice=i-1&step=review");
 
-    await userEvent.click(await screen.findByRole("button", { name: "Print receipt" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Print payment receipt" }));
     expect(print).toHaveBeenCalledTimes(1);
 
     // The sheet is on the page and is **not** inside a `.no-print` subtree:
     // `display: none` on an ancestor would hide it from the printer too.
     const sheet = screen.getByText("Payment receipt").closest("section");
-    expect(sheet).toBeTruthy();
     expect(sheet?.className).toContain("receipt-sheet");
     expect(sheet?.closest(".no-print")).toBeNull();
-
-    // While the screen around it is.
     expect(completion().closest(".no-print")).toBeTruthy();
-    // It is a print, not a stored document: nothing was written or fetched.
+    // A print, not a stored document: nothing written, nothing fetched.
     expect(writes).toHaveLength(0);
     expect(calls.some((call) => call.includes("/files"))).toBe(false);
   });
@@ -910,57 +1213,61 @@ describe("the completion screen", () => {
 
     await renderWorkspace("patient=p-1&visit=v-1&order=o-1&step=review", WITH_SAMPLES);
 
-    const done = await screen.findByRole("region", { name: "Registration complete" });
-
-    // The existing label sheet, by the route it already accepts. The
-    // barcodes it prints are the server's `samples.barcode` — this screen
-    // mints none and shows none.
-    expect(
-      within(done)
-        .getByRole("link", { name: /Print labels/ })
-        .getAttribute("href"),
-    ).toBe("/samples/labels?orderId=o-1");
-    expect(within(done).queryByText("SMP-00041")).toBeNull();
+    // The label sheet has one home — beside the tubes it prints.
+    const labels = await screen.findByRole("link", { name: /Print the labels/ });
+    expect(labels.getAttribute("href")).toBe("/samples/labels?orderId=o-1");
+    // The barcodes it prints are the server's; this screen mints none and
+    // the completion panel shows none.
+    expect(within(completion()).queryByText("SMP-00041")).toBeNull();
 
     // The collection screen, narrowed by `orderId` — which `GET /samples`
-    // has always accepted — and `status=ALL` so a tube already drawn is
-    // still listed.
+    // has always accepted — and `status=ALL` so a drawn tube is still listed.
     expect(
-      within(done)
-        .getByRole("link", { name: /Go to sample collection/ })
+      within(completion())
+        .getByRole("link", { name: /Go to Sample Collection/ })
         .getAttribute("href"),
     ).toBe("/samples?orderId=o-1&status=ALL");
 
-    // The order record itself.
-    expect(within(done).getByRole("link", { name: "View the order" }).getAttribute("href")).toBe(
-      "/orders/o-1",
-    );
+    expect(
+      within(completion()).getByRole("link", { name: "View order" }).getAttribute("href"),
+    ).toBe("/orders/o-1");
   });
 
-  it("offers only the actions the caller's grants reach", async () => {
-    // A control that would land on a refusal is absent, not disabled: the
-    // label sheet and the collection list both need `sample:read`, which the
-    // default Receptionist role does not hold.
+  it("retires the stepper once the order is placed, and brings it back on Edit", async () => {
+    // A stepper still reading "you are completing Review & Confirm" under a
+    // panel saying the order is placed is two screens disagreeing.
     seedOrder();
-    answers.current["/api/v1/tests/t-lft"] = LFT;
+    answers.current["/api/v1/orders/o-1/samples"] = [TUBE];
 
-    await renderWorkspace("patient=p-1&visit=v-1&order=o-1&step=review");
+    await renderWorkspace("patient=p-1&visit=v-1&order=o-1&step=review", WITH_SAMPLES);
 
-    const done = await screen.findByRole("region", { name: "Registration complete" });
-    expect(within(done).queryByRole("link", { name: /Print labels/ })).toBeNull();
-    expect(within(done).queryByRole("link", { name: /Go to sample collection/ })).toBeNull();
-    // And the count of records it cannot read is omitted rather than zeroed.
-    expect(within(done).queryByText("Specimens")).toBeNull();
-    expect(calls).not.toContain("GET /api/v1/orders/o-1/samples");
+    await screen.findByRole("region", { name: "Order placed successfully" });
+    expect(screen.queryAllByRole("tab")).toHaveLength(0);
 
-    // The order link needs `order:read`.
-    cleanup();
-    await renderWorkspace(
-      "patient=p-1&visit=v-1&order=o-1&step=review",
-      RECEPTIONIST.filter((code) => code !== "order:read"),
+    // The way back to a stage is the section's own Edit, and the rail is
+    // there again once there is work in progress to show.
+    await userEvent.click(
+      within(screen.getByRole("region", { name: "Patient and visit" })).getByRole("button", {
+        name: "Edit",
+      }),
     );
-    const second = await screen.findByRole("region", { name: "Registration complete" });
-    expect(within(second).queryByRole("link", { name: "View the order" })).toBeNull();
+    expect(await screen.findByRole("tab", { name: /1. Patient & Visit/ })).toBeTruthy();
+  });
+
+  it("states no balance in the bar that the summary column already states", async () => {
+    seedOrder();
+    answers.current["/api/v1/invoices/i-1"] = anInvoice();
+    answers.current["/api/v1/invoices/i-1/payments"] = [];
+
+    await renderWorkspace("patient=p-1&visit=v-1&order=o-1&invoice=i-1&step=review");
+
+    const bar = await screen.findByRole("complementary", { name: "This registration" });
+    // The identifiers stay — that is what the bar is for.
+    expect(within(bar).getByText("P-2026-004821")).toBeTruthy();
+    expect(within(bar).getByText("ORD-2026-00982")).toBeTruthy();
+    // The figure does not: the summary column states it a few centimetres up.
+    expect(within(bar).queryByText("₹500.00")).toBeNull();
+    expect(totalOf("Invoice")).toBe("₹500.00");
   });
 
   it("clears the whole workspace for the next patient", async () => {
@@ -971,8 +1278,8 @@ describe("the completion screen", () => {
 
     await renderWorkspace("patient=p-1&visit=v-1&order=o-1&invoice=i-1&step=review", WITH_SAMPLES);
 
-    const done = await screen.findByRole("region", { name: "Registration complete" });
-    await userEvent.click(within(done).getByRole("button", { name: "Start another registration" }));
+    const done = await screen.findByRole("region", { name: "Order placed successfully" });
+    await userEvent.click(within(done).getByRole("button", { name: /Start [Aa]nother/ }));
 
     // Every id gone from the URL — which is where the workspace keeps them,
     // so there is nothing else to clear.
@@ -980,9 +1287,8 @@ describe("the completion screen", () => {
       expect(route.params.get(key)).toBeNull();
     }
 
-    // And nothing of the previous registration is left on screen.
     await waitFor(() => {
-      expect(screen.queryByRole("region", { name: "Registration complete" })).toBeNull();
+      expect(screen.queryByRole("region", { name: "Order placed successfully" })).toBeNull();
     });
     for (const gone of [
       "P-2026-004821",
@@ -994,14 +1300,51 @@ describe("the completion screen", () => {
     ]) {
       expect(screen.queryByText(gone)).toBeNull();
     }
-    // The next registration starts where the first one did.
     expect(screen.getByRole("combobox", { name: "Find the patient" })).toBeTruthy();
     expect(writes).toHaveLength(0);
   });
 
-  it("survives a refresh of the finished registration", async () => {
-    // The completion screen is not a state this workspace holds — it is what
-    // four ids in the URL mean. A reload has to land on the same thing.
+  it("renders a patient and visit with the optional fields missing", async () => {
+    // A walk-in with no phone and no referrer is an ordinary registration,
+    // not an error state: an absent value is an em dash, and an absent
+    // referrer is the fact "Walk-in" (docs/DESIGN.md §24).
+    answers.current["/api/v1/patients/p-1"] = {
+      ...patient,
+      phone: null,
+      email: null,
+      dateOfBirth: null,
+      bloodGroup: null,
+    };
+    answers.current["/api/v1/visits/v-1"] = { ...visit, doctor: null, branch: null };
+    seedOrder();
+
+    await renderWorkspace("patient=p-1&visit=v-1&order=o-1&step=review");
+
+    const details = await screen.findByRole("region", { name: "Patient and visit" });
+    expect(fact(details, "Mobile")).toBe("—");
+    expect(fact(details, "Branch")).toBe("—");
+    expect(fact(details, "Referring doctor")).toBe("Walk-in");
+    // No date of birth means no age to state, and the sex still stands.
+    expect(fact(details, "Sex · Age")).toBe("Male");
+    // And the registration is still complete.
+    expect(fact(completion(), "Registration")).toContain("Completed");
+  });
+
+  it("offers one way to start the next registration, not two", async () => {
+    seedOrder();
+    answers.current["/api/v1/orders/o-1/samples"] = [TUBE];
+
+    await renderWorkspace("patient=p-1&visit=v-1&order=o-1&step=review", WITH_SAMPLES);
+
+    await screen.findByRole("region", { name: "Order placed successfully" });
+    // The header's copy stands down while the completion panel carries it.
+    expect(screen.getAllByRole("button", { name: /Start another registration/i })).toHaveLength(1);
+  });
+
+  it("offers a way out that is not a way on, and keeps the work in front", async () => {
+    // The order of the row is the claim: with a tube still waiting the
+    // collection room is the bright control, the money is one step quieter,
+    // and leaving is quieter still — but present, which it was not.
     seedOrder();
     answers.current["/api/v1/orders/o-1/samples"] = [TUBE];
     answers.current["/api/v1/invoices/i-1"] = anInvoice();
@@ -1009,12 +1352,128 @@ describe("the completion screen", () => {
 
     await renderWorkspace("patient=p-1&visit=v-1&order=o-1&invoice=i-1&step=review", WITH_SAMPLES);
 
-    expect(await screen.findByRole("region", { name: "Registration complete" })).toBeTruthy();
+    const done = await screen.findByRole("region", { name: "Order placed successfully" });
+    // Awaited, not read: the row offers nothing at all until the specimen
+    // read answers, which is the case below this one.
+    await within(done).findByRole("button", { name: "Go to Sample Collection" });
+
+    expect(
+      within(done)
+        .getAllByRole("button")
+        .map((control) => control.textContent),
+    ).toEqual([
+      "Go to Sample Collection",
+      "Record Payment",
+      "Close Registration",
+      "Start another registration",
+    ]);
+
+    // The honest "registration list" in this product: a visit *is* the
+    // registration, and it is the list this one just joined.
+    expect(
+      within(done).getByRole("link", { name: "Close Registration" }).getAttribute("href"),
+    ).toBe("/visits");
+    // And the two endings are told apart in words rather than by their names.
+    expect(within(done).getByText(/nothing is cancelled, collected or paid/)).toBeTruthy();
+  });
+
+  it("closes without writing anything, and leaves every record standing", async () => {
+    // The whole safety claim of the control: there is no request behind it.
+    // Nothing is cancelled, no specimen is marked drawn, no payment is taken
+    // — and the ids are still in the URL it is leaving, because closing is
+    // not clearing.
+    seedOrder();
+    answers.current["/api/v1/orders/o-1/samples"] = [TUBE];
+    answers.current["/api/v1/invoices/i-1"] = anInvoice();
+    answers.current["/api/v1/invoices/i-1/payments"] = [];
+
+    await renderWorkspace("patient=p-1&visit=v-1&order=o-1&invoice=i-1&step=review", WITH_SAMPLES);
+
+    const done = await screen.findByRole("region", { name: "Order placed successfully" });
+    await userEvent.click(await within(done).findByRole("link", { name: "Close Registration" }));
+
+    expect(writes).toHaveLength(0);
+    expect(route.params.get("order")).toBe("o-1");
+    expect(route.params.get("invoice")).toBe("i-1");
+    // The tube is where it was: `PENDING`, and said so.
+    expect(within(completion()).getByText("Awaiting collection")).toBeTruthy();
+    expect(within(completion()).getByText("Unpaid")).toBeTruthy();
+  });
+
+  it("closes to a list the caller can actually open", async () => {
+    // Every other control in this panel is gated on the grant its
+    // destination needs. This one picks its destination the same way, rather
+    // than landing a receptionist on a refusal.
+    seedOrder();
+    answers.current["/api/v1/tests/t-lft"] = LFT;
+
+    // Without `sample:read`, so the panel is not waiting on a specimen read
+    // while this case is asking about a destination.
+    const withoutVisits = RECEPTIONIST.filter((code) => code !== "visit:read");
+    await renderWorkspace("patient=p-1&visit=v-1&order=o-1&step=review", [
+      ...withoutVisits,
+      "dashboard:read",
+    ]);
+
+    expect(
+      within(await screen.findByRole("region", { name: "Order placed successfully" }))
+        .getByRole("link", { name: "Close Registration" })
+        .getAttribute("href"),
+    ).toBe("/dashboard");
+
+    cleanup();
+
+    // Neither list: the floor beneath both, which the workspace's own gate
+    // guarantees is reachable.
+    await renderWorkspace("patient=p-1&visit=v-1&order=o-1&step=review", withoutVisits);
+
+    expect(
+      within(await screen.findByRole("region", { name: "Order placed successfully" }))
+        .getByRole("link", { name: "Close Registration" })
+        .getAttribute("href"),
+    ).toBe("/patients");
+  });
+
+  it("holds the way out back until it knows what the laboratory needs next", async () => {
+    // Same reason `Record Payment` is held back: a row that gains a control
+    // and then rearranges itself moves the thing somebody is reaching for.
+    seedOrder();
+    hanging.paths = ["/api/v1/orders/o-1/samples"];
+
+    await renderWorkspace("patient=p-1&visit=v-1&order=o-1&step=review", WITH_SAMPLES);
+
+    const done = await screen.findByRole("region", { name: "Order placed successfully" });
+    expect(within(done).getByRole("status").textContent).toContain("Checking what the laboratory");
+    expect(within(done).queryByRole("link", { name: "Close Registration" })).toBeNull();
+  });
+
+  it("shows a discount column only where something is discounted", async () => {
+    // A column of ₹0.00 down every row never says anything, and costs the
+    // rows that do the width they need.
+    seedOrder();
+
+    await renderWorkspace("patient=p-1&visit=v-1&order=o-1&step=review");
+
+    const tests = await screen.findByRole("region", { name: "Ordered tests" });
+    expect(within(tests).queryByRole("columnheader", { name: "Discount" })).toBeNull();
+    expect(within(tests).getByRole("columnheader", { name: "Amount" })).toBeTruthy();
+    // And the department column is gone once the order exists: the API's
+    // order lines do not carry one.
+    expect(within(tests).queryByRole("columnheader", { name: "Department" })).toBeNull();
+  });
+
+  it("survives a refresh of the finished registration", async () => {
+    seedOrder();
+    answers.current["/api/v1/orders/o-1/samples"] = [TUBE];
+    answers.current["/api/v1/invoices/i-1"] = anInvoice();
+    answers.current["/api/v1/invoices/i-1/payments"] = [];
+
+    await renderWorkspace("patient=p-1&visit=v-1&order=o-1&invoice=i-1&step=review", WITH_SAMPLES);
+
+    expect(await screen.findByRole("region", { name: "Order placed successfully" })).toBeTruthy();
     expect(within(completion()).getByText("ORD-2026-00982")).toBeTruthy();
-    expect(within(completion()).getByText("INV-2026-00231")).toBeTruthy();
-    // The real tube, with the barcode and status the laboratory holds.
+    expect(within(summary()).getByRole("link", { name: "INV-2026-00231" })).toBeTruthy();
     expect(await screen.findByText("SMP-00041")).toBeTruthy();
-    // Nothing was re-created by arriving here again.
     expect(writes).toHaveLength(0);
   });
 });

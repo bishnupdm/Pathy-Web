@@ -284,6 +284,25 @@
   --control-height-mobile: 44px;
   --control-min-touch-target: 44px;
 
+  /*
+   * The registration workspace's identity bar — `ContextBar` — read by two
+   * places that have to agree on it. It sticks to the bottom of the page;
+   * the Review step's billing sidebar sticks to the top of the same
+   * scrollport, and without a shared number the two sticky elements can
+   * occupy the same pixels, the sidebar's lower edge painted over by the
+   * bar. The fix is the standard double-sided sticky: the sidebar gets a
+   * `bottom` inset of this same height, so it stops short of the bar
+   * instead of scrolling underneath it.
+   *
+   * 72px covers the bar's tallest shape — two wrapped lines of `text-body`
+   * (14px × 1.5 = 21px each) plus the row's own `gap-y-xs` (4px) and its
+   * `py-md` padding (12px top and bottom) and 1px border: 21×2 + 4 + 24 + 1
+   * = 71px, rounded up. The common single-line bar reserves a little more
+   * room than it needs; the alternative is a sidebar that can still be
+   * clipped on the rarer wrap.
+   */
+  --context-bar-height: 72px;
+
   /* --- Motion (DESIGN.md §59) --------------------------------------------- */
   --duration-fast: 120ms;
   --duration-default: 160ms;

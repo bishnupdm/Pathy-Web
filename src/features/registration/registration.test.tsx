@@ -513,7 +513,8 @@ describe("the registration workspace", () => {
     answers.current["/api/v1/invoices/i-1/payments"] = [];
     await userEvent.click(await screen.findByRole("button", { name: "Raise the invoice" }));
 
-    await userEvent.click(await screen.findByRole("button", { name: "Record payment" }));
+    // Taking the money is the completion panel's control now (UI-13.6).
+    await userEvent.click(await screen.findByRole("button", { name: "Record Payment" }));
     answers.current["/api/v1/payments"] = {
       id: "pay-1",
       paymentNumber: "PAY-2026-00119",
@@ -578,7 +579,10 @@ describe("the registration workspace", () => {
     await renderWorkspace([...RECEPTIONIST, "sample:read"]);
 
     expect(await screen.findByText("SMP-00041")).toBeTruthy();
-    expect(screen.getByRole("tab", { name: /3. Review/ })).toHaveProperty("ariaSelected", "true");
+    // The superseded link still lands on the review — which, with an order
+    // placed, has retired the rail for its completion panel (UI-13.6).
+    expect(screen.getByRole("region", { name: "Order placed successfully" })).toBeTruthy();
+    expect(screen.queryAllByRole("tab")).toHaveLength(0);
     expect(writes).toHaveLength(0);
   });
 
@@ -724,11 +728,12 @@ describe("the registration workspace", () => {
 
     // The tube, with its real barcode and status.
     expect(await screen.findByText("SMP-00041")).toBeTruthy();
-    expect(screen.getByText("Awaiting collection")).toBeTruthy();
+    const row = screen.getByText("SMP-00041").closest("li");
+    expect(row).toBeTruthy();
+    if (row) expect(within(row as HTMLElement).getByText("Awaiting collection")).toBeTruthy();
     // And the invoice, in the same stage's summary column.
     expect(screen.getByRole("button", { name: "Raise the invoice" })).toBeTruthy();
     // No navigation was needed to see both, and nothing was written.
-    expect(screen.getAllByRole("tab")).toHaveLength(3);
     expect(writes).toHaveLength(0);
   });
 
@@ -776,13 +781,19 @@ describe("the registration workspace", () => {
     expect(calls).toContain("GET /api/v1/invoices/i-1");
   });
 
-  it("keeps identity and the money on screen at every step", async () => {
+  it("keeps identity on screen at every stage, and the money where it belongs", async () => {
     // Acceptance 8, and the reason it exists: correct work filed against
-    // the wrong person is the worst thing this product can produce.
+    // the wrong person is the worst thing this product can produce. The
+    // identifiers are pinned on every stage; the **figure** is pinned only
+    // where no other panel states it, which the review's summary column
+    // does a few centimetres above (UI-13.6).
+    seedMasters();
     answers.current["/api/v1/patients/p-1"] = patient;
+    answers.current["/api/v1/patients/p-1/history"] = { patient, visits: [] };
     answers.current["/api/v1/visits/v-1"] = visit;
     answers.current["/api/v1/orders/o-1"] = order;
     answers.current["/api/v1/orders/o-1/samples"] = [];
+    answers.current["/api/v1/tests"] = [test];
     answers.current["/api/v1/tests/t-1"] = test;
     route.params = new URLSearchParams("patient=p-1&visit=v-1&order=o-1&step=review");
 
@@ -793,7 +804,17 @@ describe("the registration workspace", () => {
     expect(within(bar).getByText("P-2026-004821")).toBeTruthy();
     expect(within(bar).getByText("V-2026-00412")).toBeTruthy();
     expect(within(bar).getByText("ORD-2026-00982")).toBeTruthy();
-    expect(within(bar).getByText("₹600.00")).toBeTruthy();
+    // Not a second, louder demand for the same balance.
+    expect(within(bar).queryByText("₹600.00")).toBeNull();
+
+    // On a stage with no money panel of its own, the bar carries the figure.
+    await userEvent.click(
+      within(screen.getByRole("region", { name: "Patient and visit" })).getByRole("button", {
+        name: "Edit",
+      }),
+    );
+    const onStageOne = await screen.findByRole("complementary", { name: "This registration" });
+    expect(within(onStageOne).getByText("₹600.00")).toBeTruthy();
   });
 
   it("keeps the review for a caller who cannot raise an invoice", async () => {
@@ -807,13 +828,10 @@ describe("the registration workspace", () => {
 
     await renderWorkspace(RECEPTIONIST.filter((code) => code !== "billing:create"));
 
-    await waitFor(() => {
-      expect(screen.getAllByRole("tab")).toHaveLength(3);
-    });
-    expect(screen.getByRole("tab", { name: /3. Review & Confirm/ })).toHaveProperty(
-      "ariaSelected",
-      "true",
-    );
+    // The review is theirs, and with an order placed it is the completion
+    // panel they land on — the rail having retired (UI-13.6).
+    expect(await screen.findByRole("region", { name: "Order placed successfully" })).toBeTruthy();
+    expect(screen.queryAllByRole("tab")).toHaveLength(0);
   });
 
   it("shows a step that is not ready yet, and will not open it", async () => {
@@ -857,7 +875,7 @@ describe("the registration workspace", () => {
 
     await renderWorkspace();
 
-    await userEvent.click(await screen.findByRole("button", { name: "Skip for now" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Continue without payment" }));
 
     expect(screen.getByText("Payment left for later")).toBeTruthy();
     // What is outstanding and who picks it up, rather than leaving "nothing
@@ -882,7 +900,7 @@ describe("the registration workspace", () => {
 
     await renderWorkspace();
 
-    await userEvent.click(await screen.findByRole("button", { name: "Skip for now" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Continue without payment" }));
     expect(screen.queryByRole("button", { name: "Raise the invoice" })).toBeNull();
 
     await userEvent.click(screen.getByRole("button", { name: "Take the payment after all" }));
@@ -904,7 +922,7 @@ describe("the registration workspace", () => {
 
     await renderWorkspace();
 
-    await userEvent.click(await screen.findByRole("button", { name: "Skip for now" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Continue without payment" }));
 
     expect(screen.getByText(/INV-2026-00231 is raised and ₹600.00 is still owed/)).toBeTruthy();
     // The invoice identity and its figures stay on screen — skipping hides
@@ -927,7 +945,13 @@ describe("the registration workspace", () => {
 
     await renderWorkspace();
 
-    await userEvent.click(await screen.findByRole("tab", { name: /1. Patient & Visit/ }));
+    // The rail is gone in the completed state, so the way back to the
+    // patient is the section's own Edit — which is what it is for.
+    await userEvent.click(
+      within(await screen.findByRole("region", { name: "Patient and visit" })).getByRole("button", {
+        name: "Edit",
+      }),
+    );
     await userEvent.click(await screen.findByRole("button", { name: "Change patient" }));
 
     const written = String(replaceState.mock.calls.at(-1)?.[2]);
@@ -1288,7 +1312,14 @@ describe("the counter receipt", () => {
     answers.current["/api/v1/patients/p-1"] = patient;
     answers.current["/api/v1/visits/v-1"] = visit;
     answers.current["/api/v1/orders/o-1"] = order;
-    answers.current["/api/v1/invoices/i-1"] = invoice;
+    // A receipt records money received, so this case has some: the control
+    // is offered only once a payment exists (UI-13.6).
+    answers.current["/api/v1/invoices/i-1"] = {
+      ...invoice,
+      paidAmount: "600.00",
+      balanceAmount: "0.00",
+      status: "PAID",
+    };
     answers.current["/api/v1/invoices/i-1/payments"] = [];
     answers.current["/api/v1/tests/t-1"] = test;
     route.params = new URLSearchParams("patient=p-1&visit=v-1&order=o-1&invoice=i-1&step=review");
@@ -1312,7 +1343,7 @@ describe("the counter receipt", () => {
       within(receipt).getByText(/Results are issued separately as a laboratory report/),
     ).toBeTruthy();
 
-    await userEvent.click(screen.getByRole("button", { name: "Print the receipt" }));
+    await userEvent.click(screen.getByRole("button", { name: "Print payment receipt" }));
     expect(print).toHaveBeenCalled();
 
     vi.unstubAllGlobals();
@@ -1479,7 +1510,7 @@ describe("the receptionist's day", () => {
     await userEvent.click(screen.getByRole("button", { name: "Place Order" }));
 
     // The registration is finished, and says so.
-    expect(await screen.findByRole("region", { name: "Registration complete" })).toBeTruthy();
+    expect(await screen.findByRole("region", { name: "Order placed successfully" })).toBeTruthy();
 
     // ③ continued — the invoice, then part of the money.
     answers.current["/api/v1/invoices"] = anInvoice({ total: "1100.00", balanceAmount: "1100.00" });
@@ -1502,12 +1533,22 @@ describe("the receptionist's day", () => {
       paidAt: "2026-12-01T04:15:00.000Z",
       createdAt: "2026-12-01T04:15:00.000Z",
     };
-    await userEvent.click(await screen.findByRole("button", { name: "Record payment" }));
+    // Taking the money is the completion panel's control now (UI-13.6).
+    await userEvent.click(await screen.findByRole("button", { name: "Record Payment" }));
     const drawer = await screen.findByRole("dialog");
     await userEvent.click(within(drawer).getByRole("radio", { name: "Part payment" }));
     const amount = within(drawer).getByLabelText(/Amount/);
     await userEvent.clear(amount);
     await userEvent.type(amount, "600.00");
+
+    // What the server will hold once the payment lands. `onSettled` re-reads
+    // the invoice, so this is the answer that refetch gets.
+    answers.current["/api/v1/invoices/i-1"] = anInvoice({
+      total: "1100.00",
+      paidAmount: "600.00",
+      balanceAmount: "500.00",
+      status: "PARTIALLY_PAID",
+    });
     await userEvent.click(within(drawer).getByRole("button", { name: "Record payment" }));
 
     // The five requests, in order, each with the body its own screen sends.
@@ -1533,10 +1574,9 @@ describe("the receptionist's day", () => {
       method: "CASH",
     });
 
-    // And the receipt prints the sheet the page is already carrying.
-    await userEvent.click(
-      screen.getAllByRole("button", { name: /Print receipt/ })[0] as HTMLElement,
-    );
+    // Only now is a payment receipt a truthful thing to offer: ₹600 of the
+    // ₹1,100 has actually been received (UI-13.6).
+    await userEvent.click(await screen.findByRole("button", { name: "Print payment receipt" }));
     expect(print).toHaveBeenCalled();
 
     vi.unstubAllGlobals();
@@ -1598,7 +1638,7 @@ describe("the receptionist's day", () => {
     ];
 
     await userEvent.click(await screen.findByRole("button", { name: "Place Order" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Skip for now" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Continue without payment" }));
 
     expect(screen.getByText("Payment left for later")).toBeTruthy();
     // Two requests only: the visit and the order. Nothing was billed.
@@ -1609,13 +1649,16 @@ describe("the receptionist's day", () => {
 
     // The tube the laboratory now holds, and the way to the room that draws
     // it — the collection screen, narrowed to this order.
-    const done = screen.getByRole("region", { name: "Registration complete" });
+    const done = screen.getByRole("region", { name: "Order placed successfully" });
     expect(await screen.findByText("SMP-00041")).toBeTruthy();
+    // With a tube waiting, collection is the **primary** action — not a
+    // link beside the money (UI-13.6).
     expect(
       within(done)
-        .getByRole("link", { name: /Go to sample collection/ })
+        .getByRole("link", { name: /Go to Sample Collection/ })
         .getAttribute("href"),
     ).toBe("/samples?orderId=o-1&status=ALL");
+    expect(within(done).getByRole("button", { name: /Go to Sample Collection/ })).toBeTruthy();
   });
 
   it("C — groups two draws, names a misconfigured test, and completes once it is fixed", async () => {
@@ -1695,7 +1738,7 @@ describe("the receptionist's day", () => {
     await userEvent.click(screen.getByRole("button", { name: /Review Registration/ }));
     await userEvent.click(await screen.findByRole("button", { name: "Place Order" }));
 
-    expect(await screen.findByRole("region", { name: "Registration complete" })).toBeTruthy();
+    expect(await screen.findByRole("region", { name: "Order placed successfully" })).toBeTruthy();
     expect(writes.map((write) => write.call)).toEqual(["POST /api/v1/orders"]);
     expect(writes[0]?.body).toMatchObject({
       items: [{ testId: "t-1" }, { testId: "t-2" }, { testId: "t-3" }, { testId: "t-4" }],
@@ -1749,14 +1792,14 @@ describe("the receptionist's day", () => {
     answers.current["/api/v1/tests/t-1"] = test;
     await userEvent.click(screen.getByRole("button", { name: /Review Registration/ }));
     await userEvent.click(await screen.findByRole("button", { name: "Place Order" }));
-    await screen.findByRole("region", { name: "Registration complete" });
+    await screen.findByRole("region", { name: "Order placed successfully" });
 
     // Interrupted again, after the order. Now there **is** a record, so the
     // whole finished registration comes back.
     cleanup();
     await renderWorkspace();
 
-    const done = await screen.findByRole("region", { name: "Registration complete" });
+    const done = await screen.findByRole("region", { name: "Order placed successfully" });
     expect(within(done).getByText("ORD-2026-00982")).toBeTruthy();
     expect(route.params.get("order")).toBe("o-1");
     // One order, for all of that.
@@ -1778,11 +1821,17 @@ describe("the receptionist's day", () => {
     route.params = new URLSearchParams("patient=p-1&visit=v-1&order=o-1&invoice=i-1&step=review");
 
     await renderWorkspace();
-    expect(await screen.findByRole("region", { name: "Registration complete" })).toBeTruthy();
+    expect(await screen.findByRole("region", { name: "Order placed successfully" })).toBeTruthy();
 
     // The one way a workspace like this files work against the wrong person
     // is by keeping a child while the patient moves on.
-    await userEvent.click(screen.getByRole("tab", { name: /1. Patient & Visit/ }));
+    // The rail retires in the completed state, so the way back to the
+    // patient is the section's own Edit.
+    await userEvent.click(
+      within(screen.getByRole("region", { name: "Patient and visit" })).getByRole("button", {
+        name: "Edit",
+      }),
+    );
     await userEvent.click(await screen.findByRole("button", { name: "Change patient" }));
 
     const written = String(replaceState.mock.calls.at(-1)?.[2]);
@@ -2016,7 +2065,7 @@ describe("the workspace without a mouse", () => {
     route.params = new URLSearchParams("patient=p-1&visit=v-1&order=o-1&invoice=i-1&step=review");
 
     await renderWorkspace([...RECEPTIONIST, "sample:read"]);
-    await screen.findByRole("region", { name: "Registration complete" });
+    await screen.findByRole("region", { name: "Order placed successfully" });
 
     // A control nobody can name is a control a screen reader announces as
     // "button". Icons are decorative here by construction, so the name has
@@ -2031,7 +2080,7 @@ describe("the workspace without a mouse", () => {
     // The money is tabular and the identifiers are monospace, which is a
     // rendering choice; what matters here is that both are text.
     expect(screen.getByRole("complementary", { name: "Order and billing summary" })).toBeTruthy();
-    expect(screen.getByRole("region", { name: "Registration complete" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Order placed successfully" })).toBeTruthy();
   });
 
   it("opens the payment drawer as a named dialog and gives it focus", async () => {
@@ -2045,7 +2094,7 @@ describe("the workspace without a mouse", () => {
 
     await renderWorkspace();
 
-    await userEvent.click(await screen.findByRole("button", { name: "Record payment" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Record Payment" }));
 
     const drawer = await screen.findByRole("dialog", { name: "Record payment" });
     expect(drawer.contains(document.activeElement)).toBe(true);

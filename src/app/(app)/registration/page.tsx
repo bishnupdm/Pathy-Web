@@ -224,8 +224,11 @@ export default function RegistrationPage() {
         <PageHeader
           title="Registration"
           description="Patient and visit, tests, specimens and payment — in one place."
+          // One home per action: once the review is showing a placed order,
+          // the completion panel carries this and the header stands down
+          // (UI-13.6).
           action={
-            patient ? (
+            patient && !(step === "review" && order !== null) ? (
               <Button
                 type="button"
                 icon={<RotateCcw aria-hidden="true" className="size-4" />}
@@ -247,13 +250,21 @@ export default function RegistrationPage() {
         </Alert>
       ) : null}
 
-      <Tabs
-        label="Registration stages"
-        value={step}
-        tabs={tabs}
-        onChange={go}
-        className="no-print"
-      />
+      {/* The rail is the shape of work still to do, so it goes once the
+          work is done: a stepper that still reads "you are completing
+          Review & Confirm" under a panel saying the order is placed is two
+          screens disagreeing (UI-13.6). The completion panel's four
+          statuses are what replaces it, and `Edit` in the sections below is
+          the way back to a stage. */}
+      {step === "review" && order !== null ? null : (
+        <Tabs
+          label="Registration stages"
+          value={step}
+          tabs={tabs}
+          onChange={go}
+          className="no-print"
+        />
+      )}
 
       <TabPanel>
         {step === "patient" ? (
@@ -349,6 +360,9 @@ export default function RegistrationPage() {
         order={order}
         invoice={invoice}
         draftTotal={draftTotal}
+        // The review states the money in its own summary column; a balance
+        // repeated in the bar as well is the same demand twice.
+        showMoney={step !== "review"}
       />
     </div>
   );

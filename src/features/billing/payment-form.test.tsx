@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { halfMoney, subtractMoney } from "@/lib/money";
@@ -18,8 +18,9 @@ import { halfMoney, subtractMoney } from "@/lib/money";
  *    character for character. Nothing reconstructs it.
  * 2. A part payment sends what was typed, also untouched.
  * 3. Every figure the drawer works out for itself — the half advance, the
- *    balance remaining, the over-balance refusal — is exact in paise.
+ *    projected remainder, the over-balance refusal — is exact in paise.
  * 4. Neither choice is a different request: one `POST /api/v1/payments`.
+ * 5. **One payment per gesture**, however many times the control is pressed.
  */
 
 const writes: { path: string; body: unknown }[] = [];
@@ -68,6 +69,20 @@ async function openDrawer(invoice: ReturnType<typeof invoiceWith>) {
 const record = (drawer: ReturnType<typeof within>) =>
   userEvent.click(drawer.getByRole("button", { name: "Record payment" }));
 
+/**
+ * The projection block's rows — "After this payment".
+ *
+ * Read by label rather than by text, because the figures it states are
+ * deliberately the same ones stated above it: the balance appears twice on
+ * purpose, and a bare `getByText` could not say which one it found.
+ */
+function projection(drawer: ReturnType<typeof within>): string[] {
+  const block = drawer.getByLabelText("After this payment");
+  return within(block)
+    .getAllByRole("definition")
+    .map((row) => row.textContent ?? "");
+}
+
 describe("halfMoney", () => {
   it("halves exactly, and rounds the odd paisa down", () => {
     // Down, so a suggested advance is never a paisa over half. The float
@@ -109,7 +124,9 @@ describe("the payment drawer", () => {
     await userEvent.clear(field);
     await userEvent.type(field, "250.50");
 
-    expect(drawer.getByText("₹349.50 will still be owed after this.")).toBeTruthy();
+    // The subtraction, with both of its operands — exact in paise, and a
+    // projection of a payment that has not happened.
+    expect(projection(drawer)).toEqual(["₹600.00", "−₹250.50", "₹349.50"]);
 
     await record(drawer);
 
@@ -127,7 +144,7 @@ describe("the payment drawer", () => {
     await userEvent.click(drawer.getByRole("button", { name: "Half — ₹300.50" }));
 
     expect(drawer.getByLabelText(/Amount/)).toHaveProperty("value", "300.50");
-    expect(drawer.getByText("₹300.50 will still be owed after this.")).toBeTruthy();
+    expect(projection(drawer)).toEqual(["₹601.00", "−₹300.50", "₹300.50"]);
 
     await record(drawer);
 
@@ -139,9 +156,25 @@ describe("the payment drawer", () => {
     const drawer = await openDrawer(invoiceWith("600.00", "0.00"));
 
     await userEvent.click(drawer.getByRole("radio", { name: /Part payment/ }));
-    await userEvent.click(drawer.getByRole("button", { name: "All of it — ₹600.00" }));
+    await userEvent.click(drawer.getByRole("button", { name: "Pay full balance — ₹600.00" }));
 
     expect(drawer.getByText("That is the whole balance — this settles the invoice.")).toBeTruthy();
+    expect(projection(drawer)).toEqual(["₹600.00", "−₹600.00", "₹0.00"]);
+  });
+
+  it("offers the full balance as a quick fill even where half is not a figure", async () => {
+    // A balance of one paisa has no distinct half, and the mode that opens
+    // the input must still be able to fill it from the figure on screen.
+    const drawer = await openDrawer(invoiceWith("0.01", "0.00"));
+
+    await userEvent.click(drawer.getByRole("radio", { name: /Part payment/ }));
+    expect(drawer.queryByRole("button", { name: /^Half/ })).toBeNull();
+
+    await userEvent.clear(drawer.getByLabelText(/Amount/));
+    await userEvent.click(drawer.getByRole("button", { name: "Pay full balance — ₹0.01" }));
+
+    await record(drawer);
+    expect(writes[0]?.body).toMatchObject({ amount: "0.01" });
   });
 
   it("refuses more than is owed, exactly", async () => {
@@ -168,6 +201,58 @@ describe("the payment drawer", () => {
 
     await record(drawer);
     expect(writes[0]?.body).toMatchObject({ amount: "349.50" });
+  });
+
+  it("rejects an empty, a zero and a negative amount before anything is sent", async () => {
+    // The three the server also refuses — `POST /payments` takes a strictly
+    // positive amount — said here so the refusal does not arrive after the
+    // receptionist has committed in front of the patient.
+    const drawer = await openDrawer(invoiceWith("600.00", "0.00"));
+
+    await userEvent.click(drawer.getByRole("radio", { name: /Part payment/ }));
+    const field = drawer.getByLabelText(/Amount/);
+    const submit = drawer.getByRole("button", { name: "Record payment" });
+
+    // Empty: no complaint to make yet, and nothing to send either.
+    await userEvent.clear(field);
+    expect(submit).toHaveProperty("disabled", true);
+
+    await userEvent.type(field, "0");
+    expect(drawer.getByText("Enter an amount greater than zero.")).toBeTruthy();
+    expect(submit).toHaveProperty("disabled", true);
+
+    await userEvent.clear(field);
+    await userEvent.type(field, "0.00");
+    expect(drawer.getByText("Enter an amount greater than zero.")).toBeTruthy();
+
+    // A minus sign is not part of the amount's shape at all.
+    await userEvent.clear(field);
+    await userEvent.type(field, "-50.00");
+    expect(drawer.getByText("Enter an amount with at most two decimal places.")).toBeTruthy();
+    expect(submit).toHaveProperty("disabled", true);
+
+    // And no projection is drawn from a figure that is about to be refused.
+    expect(drawer.queryByLabelText("After this payment")).toBeNull();
+
+    await userEvent.click(submit);
+    expect(writes).toHaveLength(0);
+  });
+
+  it("sends one payment however many times the control is pressed", async () => {
+    // `saving` disables the control, but state is asynchronous: two submits
+    // dispatched in the same tick both see it false, and the cost of that is
+    // a patient charged twice.
+    const drawer = await openDrawer(invoiceWith("600.00", "0.00"));
+
+    const submit = drawer.getByRole("button", { name: "Record payment" });
+    fireEvent.click(submit);
+    fireEvent.click(submit);
+    fireEvent.click(submit);
+
+    await waitFor(() => {
+      expect(writes).toHaveLength(1);
+    });
+    expect(writes[0]?.body).toMatchObject({ amount: "600.00" });
   });
 
   it("works from the balance, not the total, on an already part-paid invoice", async () => {

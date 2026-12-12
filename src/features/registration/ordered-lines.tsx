@@ -1,6 +1,6 @@
 "use client";
 
-import { formatMoney, subtractMoney } from "@/lib/money";
+import { formatMoney, subtractMoney, toMinorUnits } from "@/lib/money";
 import { DataTable, EmptyState } from "@/components/ui/data-table";
 import type { Column } from "@/components/ui/data-table";
 import { isPackageCharge, itemLabel } from "@/features/orders/types";
@@ -125,6 +125,15 @@ export function OrderedLines({
   caption?: string;
 }) {
   const showDepartment = lines.some((line) => line.department !== null);
+  /**
+   * The discount column appears only where something is discounted.
+   *
+   * A column of `₹0.00` down every row of every order is a column that
+   * never says anything — and it costs the four that do say something the
+   * width they need. Compared in integer paise, like every other money
+   * comparison in this product (docs/DATABASE.md §2).
+   */
+  const showDiscount = lines.some((line) => toMinorUnits(line.discount) > 0n);
 
   const columns: Column<OrderedLine>[] = [
     {
@@ -169,20 +178,24 @@ export function OrderedLines({
       width: "110px",
       render: (line) => formatMoney(line.price),
     },
-    {
-      key: "discount",
-      header: "Discount",
-      numeric: true,
-      width: "110px",
-      render: (line) => (
-        <span className={line.discount === "0.00" ? "text-ink-muted" : "text-ink"}>
-          {formatMoney(line.discount)}
-        </span>
-      ),
-    },
+    ...(showDiscount
+      ? [
+          {
+            key: "discount",
+            header: "Discount",
+            numeric: true,
+            width: "110px",
+            render: (line: OrderedLine) => (
+              <span className={toMinorUnits(line.discount) > 0n ? "text-ink" : "text-ink-muted"}>
+                {formatMoney(line.discount)}
+              </span>
+            ),
+          },
+        ]
+      : []),
     {
       key: "net",
-      header: "Final",
+      header: showDiscount ? "Final" : "Amount",
       numeric: true,
       width: "120px",
       render: (line) => <span className="font-semibold">{formatMoney(line.net)}</span>,

@@ -17,8 +17,9 @@ import { useCatalogueOptions } from "@/features/master-data/use-catalogue-option
 import { planSpecimens, specimenKey } from "@/features/orders/specimen-plan";
 import type { OrderableTest } from "@/features/orders/types";
 import type { Order } from "@/features/orders/types";
-import { SAMPLE_LABEL, SAMPLE_STATUSES, SAMPLE_TONE, sampleTests } from "@/features/samples/types";
-import type { Sample, SampleStatus } from "@/features/samples/types";
+import { SAMPLE_LABEL, SAMPLE_TONE, sampleTests } from "@/features/samples/types";
+import type { Sample } from "@/features/samples/types";
+import { tallySpecimens } from "./registration-status";
 import type { OrderSamples } from "./use-order-samples";
 
 import type { ReactNode } from "react";
@@ -96,6 +97,44 @@ function countLabel(count: number): string {
 }
 
 /**
+ * Where the tubes stand, as the three figures somebody acts on.
+ *
+ * Total, waiting, drawn — in that order, because the middle one is the work.
+ * A figure nobody is in is left out rather than shown as zero, except the
+ * total, which is the sentence's subject.
+ */
+function Tally({ samples }: { samples: readonly Sample[] }) {
+  const tally = tallySpecimens(samples);
+
+  return (
+    <div className="flex flex-wrap items-center gap-x-lg gap-y-xs">
+      <span className="text-small font-semibold text-ink">{countLabel(tally.total)}</span>
+
+      {/* Dot badges rather than pills: this is a tally beside a count, and a
+          row of filled pills would compete with the real badge on each row
+          (docs/DESIGN.md §6). */}
+      {tally.awaiting > 0 ? (
+        <StatusBadge tone={SAMPLE_TONE.PENDING} variant="dot">
+          {`${String(tally.awaiting)} awaiting collection`}
+        </StatusBadge>
+      ) : null}
+
+      {tally.drawn > 0 ? (
+        <StatusBadge tone={SAMPLE_TONE.COLLECTED} variant="dot">
+          {`${String(tally.drawn)} collected`}
+        </StatusBadge>
+      ) : null}
+
+      {tally.rejected > 0 ? (
+        <StatusBadge tone={SAMPLE_TONE.REJECTED} variant="dot">
+          {`${String(tally.rejected)} rejected`}
+        </StatusBadge>
+      ) : null}
+    </div>
+  );
+}
+
+/**
  * The titled panel both sources render into, so the two roles see the same
  * screen rather than two different ones.
  *
@@ -154,26 +193,6 @@ function TubesLoading({ label }: { label: string }) {
 }
 
 /**
- * Where the tubes stand, in the status vocabulary the rest of the product
- * uses — "1 awaiting collection · 1 received".
- *
- * In lifecycle order (`SAMPLE_STATUSES`) rather than in the order the rows
- * happen to arrive, and statuses nobody is in are left out rather than shown
- * as zero.
- */
-function progress(samples: readonly Sample[]): { status: SampleStatus; count: number }[] {
-  const counts = new Map<SampleStatus, number>();
-  for (const sample of samples) {
-    counts.set(sample.status, (counts.get(sample.status) ?? 0) + 1);
-  }
-
-  return SAMPLE_STATUSES.flatMap((status) => {
-    const count = counts.get(status);
-    return count === undefined ? [] : [{ status, count }];
-  });
-}
-
-/**
  * The moment this tube's current status happened, or null where it has not
  * happened to it yet.
  *
@@ -222,8 +241,6 @@ function PlannedSpecimens({ order, read }: { order: Order; read: OrderSamples })
     );
   }
 
-  const standing = progress(samples);
-
   return (
     <TubePanel
       title="Specimens"
@@ -243,22 +260,13 @@ function PlannedSpecimens({ order, read }: { order: Order; read: OrderSamples })
         </Link>
       }
       summary={
-        <div className="flex flex-wrap items-center gap-x-lg gap-y-xs">
-          <span className="text-small font-semibold text-ink">{countLabel(samples.length)}</span>
-
-          {/* Dot badges rather than pills: this is a tally beside a count,
-              and a row of filled pills would compete with the real badge on
-              each row (docs/DESIGN.md §6). */}
-          {standing.map((entry) => (
-            <StatusBadge key={entry.status} tone={SAMPLE_TONE[entry.status]} variant="dot">
-              {`${String(entry.count)} ${SAMPLE_LABEL[entry.status].toLowerCase()}`}
-            </StatusBadge>
-          ))}
-
+        <div className="flex flex-col gap-xs">
+          <Tally samples={samples} />
           {/* The boundary of this section, stated where the tubes are rather
-              than as a footnote: nothing here draws anything. */}
+              than as a footnote: nothing here draws anything, and the screen
+              that does is named. */}
           <span className="text-caption text-ink-muted">
-            Drawn on the collection screen, not here.
+            Specimens are collected from the Sample Collection screen.
           </span>
         </div>
       }
@@ -274,7 +282,8 @@ function PlannedSpecimens({ order, read }: { order: Order; read: OrderSamples })
           >
             <div className="flex min-w-0 flex-col gap-xs">
               {/* The barcode is the link, because it is what is written on
-                  the tube — the same choice `/orders/[orderId]` makes. */}
+                  the tube — the same choice `/orders/[orderId]` makes. It is
+                  the server's `samples.barcode`; nothing here mints one. */}
               <Link
                 href={`/samples/${sample.id}`}
                 className="font-mono text-body text-primary hover:underline"
@@ -282,9 +291,13 @@ function PlannedSpecimens({ order, read }: { order: Order; read: OrderSamples })
                 {sample.barcode}
               </Link>
 
-              <span className="text-caption text-ink-muted">
-                {sample.sampleType?.name ?? "Specimen"}
-                {sample.container ? ` · ${sample.container.name}` : ""}
+              {/* Type and container labelled rather than run together: at a
+                  counter these are read out as two separate things, and a
+                  container is what the phlebotomist reaches for. */}
+              <span className="text-caption text-ink-secondary">
+                {`Type: ${sample.sampleType?.name ?? "—"}`}
+                {" · "}
+                {`Container: ${sample.container?.name ?? "—"}`}
                 {/* Lineage is never hidden to tidy a row: this tube exists
                     because an earlier one was rejected. */}
                 {sample.replacesSampleId ? " · recollection" : ""}

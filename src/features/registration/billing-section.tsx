@@ -21,6 +21,7 @@ import { raiseInvoice } from "@/features/billing/raise-invoice";
 import { Receipt } from "@/features/billing/receipt";
 import { INVOICE_LABEL, INVOICE_TONE, isOutstanding } from "@/features/billing/types";
 import type { Invoice, Payment } from "@/features/billing/types";
+import { hasPayment } from "./registration-status";
 
 /**
  * The money, as a section of Review & Confirm — Phase UI-13.3.
@@ -47,6 +48,16 @@ import type { Invoice, Payment } from "@/features/billing/types";
  * invoice already raised are exactly as they were. It is deliberately not
  * held in the URL — there is no record of a decision not to bill, so there
  * is nothing to resume, and re-opening the review shows the true state again.
+ *
+ * ## It holds the figures; the completion panel holds the act
+ *
+ * Taking the money moved to the completion panel's action row in UI-13.6,
+ * where it sits beside — and one step quieter than — getting the patient to
+ * the collection room. This section keeps what only it can say: the
+ * invoice's own figures, the control that raises one, the receipt of a
+ * payment that actually happened, and the sentence that an unpaid order
+ * still stands. The drawer is still rendered here, because the invoice it
+ * needs is here; the caller opens it.
  *
  * ## Composed, not reimplemented
  *
@@ -202,9 +213,11 @@ export function BillingSection({
 
               {/* The supported outcome, with a control of its own. Secondary
                   rather than ghost: it is an ordinary choice at the counter,
-                  not a last resort. */}
+                  not a last resort. Named for what it does — "Skip for now"
+                  read as postponing a step of the registration, when what it
+                  actually does is finish the registration unbilled. */}
               <Button type="button" variant="secondary" onClick={() => setSkipped(true)}>
-                Skip for now
+                Continue without payment
               </Button>
             </div>
 
@@ -255,27 +268,33 @@ export function BillingSection({
         />
 
         <div className="flex flex-wrap items-center gap-md">
-          {owing && can("payment:create") ? (
-            <Button type="button" variant="primary" onClick={() => onRecordingChange(true)}>
-              Record payment
+          {/* Taking the money is the completion panel's control now — one
+              location per action (UI-13.6). What stays here is the receipt
+              of a payment that happened.
+
+              Offered **only once something has been paid**, and named for
+              what the sheet is: it is titled "Payment receipt" and it
+              records money received. There is no invoice document in this
+              product to print instead — a server-rendered one is class-B
+              item B-18 — so until a payment exists there is nothing
+              truthful to print. */}
+          {hasPayment(invoice) ? (
+            <Button
+              type="button"
+              variant="secondary"
+              icon={<Printer aria-hidden="true" className="size-4" />}
+              onClick={() => window.print()}
+            >
+              Print payment receipt
             </Button>
           ) : null}
 
-          <Button
-            type="button"
-            variant="secondary"
-            icon={<Printer aria-hidden="true" className="size-4" />}
-            onClick={() => window.print()}
-          >
-            Print the receipt
-          </Button>
-
-          {/* Offered here too, and only while something is owed: a raised
-            invoice the patient is not paying today is the same outcome as
-            no invoice at all, and a settled one has nothing left to skip. */}
+          {/* Only while something is owed: a raised invoice the patient is
+              not paying today is the same outcome as no invoice at all, and
+              a settled one has nothing left to leave. */}
           {owing && !skipped ? (
             <Button type="button" variant="ghost" onClick={() => setSkipped(true)}>
-              Skip for now
+              Continue without payment
             </Button>
           ) : null}
         </div>
