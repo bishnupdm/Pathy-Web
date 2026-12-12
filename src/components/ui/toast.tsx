@@ -97,7 +97,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
       {/* `no-print`: a transient notice is not part of a label sheet or a
           report. Bottom-centre on a phone, bottom-right on a workstation. */}
-      <div className="no-print pointer-events-none fixed inset-x-lg bottom-lg z-60 flex flex-col items-stretch gap-sm tablet:inset-x-auto tablet:right-xxl tablet:bottom-xxl tablet:w-[380px]">
+      <div className="no-print pointer-events-none fixed inset-x-lg bottom-lg z-(--z-toast) flex flex-col items-stretch gap-sm tablet:inset-x-auto tablet:right-xxl tablet:bottom-xxl tablet:w-[380px]">
         <div aria-live="polite" aria-atomic="false" className="flex flex-col gap-sm">
           {polite.map((toast) => (
             <ToastRow key={toast.id} toast={toast} onDismiss={dismiss} />

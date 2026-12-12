@@ -51,7 +51,7 @@ export function Drawer({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
+    <div className="fixed inset-0 z-(--z-overlay) flex justify-end">
       <div className="absolute inset-0 bg-ink/32" onClick={onClose} aria-hidden="true" />
       <div
         ref={panelRef}

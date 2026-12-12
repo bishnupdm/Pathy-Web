@@ -12,6 +12,7 @@ import { MoneySummary } from "@/components/ui/money-summary";
 import { SearchInput } from "@/components/ui/search-input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton, SkeletonRegion } from "@/components/ui/skeleton";
+import { StickyBar } from "@/components/ui/sticky-bar";
 import { Surface } from "@/components/ui/surface";
 import { patientName } from "@/features/patients/types";
 import type { Patient, Visit } from "@/features/patients/types";
@@ -206,9 +207,9 @@ export function OrderBuilder({
           while it happens (docs/DESIGN.md §30) — unless the caller already
           pins it elsewhere, which the registration workspace does. */}
       {showIdentityBand ? (
-        <Surface
+        <StickyBar
           level="band"
-          className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-md px-xl py-md"
+          className="flex flex-wrap items-center justify-between gap-md px-xl py-md"
         >
           <div className="min-w-0">
             <p className="text-caption text-ink-muted">Ordering for</p>
@@ -230,7 +231,7 @@ export function OrderBuilder({
               {selected.length === 1 ? "1 item" : `${String(selected.length)} items`}
             </p>
           </div>
-        </Surface>
+        </StickyBar>
       ) : null}
 
       {/* The two panels are side by side from `desktop` up, so this is the
@@ -387,7 +388,7 @@ export function OrderBuilder({
               aria-label="Tests and packages"
               aria-multiselectable
               aria-busy={loading || undefined}
-              className="max-h-[60vh] overflow-y-auto rounded-xl border border-border bg-surface"
+              className="isolate max-h-[60vh] overflow-y-auto rounded-xl border border-border bg-surface"
             >
               {packages.length > 0 ? (
                 <CatalogueGroup

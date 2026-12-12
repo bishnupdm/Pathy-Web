@@ -58,7 +58,7 @@ export function MobileNav({
   })).filter((group) => group.items.length > 0);
 
   return (
-    <div className="no-print fixed inset-0 z-50 tablet:hidden">
+    <div className="no-print fixed inset-0 z-(--z-overlay) tablet:hidden">
       <div className="absolute inset-0 bg-ink/32" onClick={onClose} aria-hidden="true" />
 
       <div

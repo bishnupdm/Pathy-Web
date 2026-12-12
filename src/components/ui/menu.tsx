@@ -157,7 +157,7 @@ export function Menu({
             aria-label={label}
             onKeyDown={onListKeyDown}
             className={
-              "absolute top-[calc(100%+4px)] z-50 min-w-55 overflow-hidden rounded-xl " +
+              "absolute top-[calc(100%+4px)] z-(--z-overlay) min-w-55 overflow-hidden rounded-xl " +
               "border border-border bg-surface py-xs shadow-popover " +
               (align === "end" ? "right-0" : "left-0")
             }

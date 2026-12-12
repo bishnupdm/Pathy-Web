@@ -279,7 +279,7 @@ export function Sidebar({
           aria-hidden="true"
           style={{ top: tooltip.top, left: tooltip.left }}
           className={
-            "pointer-events-none fixed z-50 -translate-y-1/2 whitespace-nowrap rounded-md " +
+            "pointer-events-none fixed z-(--z-overlay) -translate-y-1/2 whitespace-nowrap rounded-md " +
             "border border-border bg-surface px-sm py-xs text-small text-ink shadow-popover"
           }
         >

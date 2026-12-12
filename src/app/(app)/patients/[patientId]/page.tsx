@@ -15,6 +15,7 @@ import { DataTable, EmptyState } from "@/components/ui/data-table";
 import type { Column } from "@/components/ui/data-table";
 import { PageHeader } from "@/components/ui/page-header";
 import { DetailSkeleton } from "@/components/ui/skeleton";
+import { StickyBar } from "@/components/ui/sticky-bar";
 import { Tabs } from "@/components/ui/tabs";
 import { StatusBadge } from "@/components/status-badge";
 import { DeliveryConsentSection } from "@/features/patients/delivery-consent";
@@ -310,9 +311,9 @@ export default function PatientDetailPage({ params }: { params: Promise<{ patien
       {/* Identity stays visible while the history below it scrolls: the
           worst thing this screen can do is let somebody read one patient's
           record believing it is another's. */}
-      <div className="sticky top-0 z-10 -mx-xxl bg-canvas px-xxl pb-md">
+      <StickyBar className="-mx-xxl bg-canvas px-xxl pb-md">
         <PatientIdentityCard patient={patient} />
-      </div>
+      </StickyBar>
 
       <section aria-label="Patient history" className="flex flex-col gap-lg">
         <Tabs label="Patient sections" value={section} tabs={tabs} onChange={setSection} />

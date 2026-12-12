@@ -217,7 +217,7 @@ export function ResultEntry({
           column frozen: below 1024px the grid is read sideways, and a
           number is meaningless once its parameter name has scrolled off
           (docs/UI_IMPLEMENTATION_PLAN.md §H.1). */}
-      <div className="overflow-x-auto rounded-xl border border-border bg-surface">
+      <div className="isolate overflow-x-auto rounded-xl border border-border bg-surface">
         <table className="w-full border-collapse text-body">
           <caption className="sr-only-label">
             Results for {sheet.orderItem.test?.name ?? "this test"}
@@ -226,7 +226,7 @@ export function ResultEntry({
             <tr className="text-left">
               <th
                 scope="col"
-                className="sticky left-0 z-20 border-b border-border bg-surface-subtle px-lg py-md text-caption font-semibold text-ink-secondary"
+                className="sticky left-0 z-(--z-table-header) border-b border-border bg-surface-subtle px-lg py-md text-caption font-semibold text-ink-secondary"
               >
                 Parameter
               </th>

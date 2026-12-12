@@ -116,7 +116,10 @@ export function DataTable<T>({
 
   return (
     <div
-      className="overflow-auto rounded-xl border border-border bg-surface"
+      // `isolate` confines the sticky cells below to this table: their
+      // ladder orders itself, and none of it can reach a page bar
+      // (PRA-021).
+      className="isolate overflow-auto rounded-xl border border-border bg-surface"
       style={maxHeight ? { maxHeight } : undefined}
     >
       <table className="w-full border-collapse text-body">
@@ -132,9 +135,15 @@ export function DataTable<T>({
                   `border-b border-border bg-surface-subtle text-caption font-semibold whitespace-nowrap text-ink-secondary ` +
                   `${CELL_PADDING[density]} ` +
                   (column.numeric ? "text-right " : "") +
-                  // z-20 so the header still covers a sticky first column,
-                  // which is itself raised above the scrolling cells.
-                  (stickyHeader ? "sticky top-0 z-20 " : "") +
+                  // Three sticky cells, one ladder: the body's first column
+                  // sits above the scrolling cells, the header row above
+                  // that, and the corner — which is both — above both.
+                  //
+                  // Only the header row takes a token: it is the layer
+                  // PRA-009 will care about. The other two are *internal*
+                  // ordering, and the wrapper's `isolate` is what keeps all
+                  // three from ever reaching a page bar (PRA-021).
+                  (stickyHeader ? "sticky top-0 z-(--z-table-header) " : "") +
                   (stickyFirstColumn && index === 0 ? "left-0 z-30" : "")
                 }
               >

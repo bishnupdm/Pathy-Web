@@ -303,6 +303,33 @@
    */
   --context-bar-height: 72px;
 
+  /* --- Stacking (PRA-021) -------------------------------------------------
+   * Four layers, and nothing between them. Before these, every sticky and
+   * floating element picked its own number: the patient identity bar and a
+   * table's sticky cells both sat at 10, the result sheet's identity strip
+   * had climbed to 30 to get over a table header at 20, and the only reason
+   * nothing collided was that the table headers never engaged at all.
+   *
+   *   page-sticky   an identity or context bar pinned to the scrollport
+   *   table-header  a sticky header *inside* a table or list
+   *   overlay       drawer, modal, command palette, menu, mobile drawer
+   *   toast         transient notices, above everything an overlay shows
+   *
+   * `table-header` sits above `page-sticky` numerically and still paints
+   * **below** it, because every scroll container holding sticky cells wears
+   * `isolate`. That confines its internal ladder — body column, header row,
+   * corner — to its own stacking context, so a table can order its own
+   * cells without ever reaching a page bar. Remove the `isolate` and a
+   * table header will climb over the patient identity it was scrolled past.
+   *
+   * Consumed as `z-(--z-page-sticky)`, the same way `--control-height-desktop`
+   * and `--context-bar-height` are. Nothing may invent a fifth layer.
+   */
+  --z-page-sticky: 10;
+  --z-table-header: 20;
+  --z-overlay: 50;
+  --z-toast: 60;
+
   /* --- Motion (DESIGN.md §59) --------------------------------------------- */
   --duration-fast: 120ms;
   --duration-default: 160ms;

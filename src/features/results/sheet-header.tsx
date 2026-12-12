@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import { formatDateTime } from "@/lib/format";
 import { PageHeader } from "@/components/ui/page-header";
+import { StickyBar } from "@/components/ui/sticky-bar";
 import { StatusBadge } from "@/components/status-badge";
 import { patientName } from "@/features/patients/types";
 import { SAMPLE_LABEL, SAMPLE_TONE } from "@/features/samples/types";
@@ -70,7 +71,7 @@ export function SheetHeaderPanel({
       {/* Sticky to the top of the scrolling area, opaque, and above the
           table's own sticky header. `top-0` lands on the scrollport's
           padding edge, which is the top of what the operator can see. */}
-      <div className="sticky top-0 z-30 -mt-xl bg-canvas pt-xl pb-sm">
+      <StickyBar className="-mt-xl bg-canvas pt-xl pb-sm">
         <div className="flex flex-wrap items-center gap-x-xl gap-y-sm rounded-xl border border-border bg-surface px-lg py-md">
           <Identity label="Patient">
             {patient ? (
@@ -116,7 +117,7 @@ export function SheetHeaderPanel({
             )}
           </Identity>
         </div>
-      </div>
+      </StickyBar>
 
       <p className="text-caption text-ink-muted">Specimen taken {formatDateTime(sheet.drawnAt)}.</p>
     </>

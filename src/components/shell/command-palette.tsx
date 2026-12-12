@@ -256,7 +256,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   const commandOffset = visibleHits.length;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center px-lg pt-[12vh]">
+    <div className="fixed inset-0 z-(--z-overlay) flex items-start justify-center px-lg pt-[12vh]">
       <div className="absolute inset-0 bg-ink/32" onClick={onClose} aria-hidden="true" />
 
       <div

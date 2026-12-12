@@ -4,7 +4,7 @@ import Link from "next/link";
 
 import { ageInYears } from "@/lib/format";
 import { formatMoney } from "@/lib/money";
-import { Surface } from "@/components/ui/surface";
+import { StickyBar } from "@/components/ui/sticky-bar";
 import { genderLabel, patientName } from "@/features/patients/types";
 import type { Patient, Visit } from "@/features/patients/types";
 import type { Order } from "@/features/orders/types";
@@ -81,12 +81,13 @@ export function ContextBar({
   const age = ageInYears(patient.dateOfBirth);
 
   return (
-    <Surface
+    <StickyBar
+      edge="bottom"
       level="band"
       as="aside"
       aria-label="This registration"
       // `no-print`: a bar pinned to a screen is not part of a receipt.
-      className="no-print sticky bottom-0 z-10 flex min-h-(--context-bar-height) flex-wrap items-center gap-x-xl gap-y-xs border-t border-border px-lg py-md"
+      className="no-print flex min-h-(--context-bar-height) flex-wrap items-center gap-x-xl gap-y-xs border-t border-border px-lg py-md"
     >
       <span className="flex min-w-0 flex-wrap items-baseline gap-x-sm">
         <Link href={`/patients/${patient.id}`} className="text-body text-ink hover:underline">
@@ -139,6 +140,6 @@ export function ContextBar({
           </span>
         </span>
       )}
-    </Surface>
+    </StickyBar>
   );
 }
