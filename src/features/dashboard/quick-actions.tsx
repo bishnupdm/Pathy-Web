@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ListChecks, Printer, UserPlus, type LucideIcon } from "lucide-react";
 
 import { useAuth } from "@/lib/auth-context";
+import { registrationDestination } from "@/components/shell/nav-items";
 import { Surface } from "@/components/ui/surface";
 
 /**
@@ -28,6 +29,8 @@ import { Surface } from "@/components/ui/surface";
  * is for rendering and authorises nothing — the server refuses regardless.
  */
 interface QuickAction {
+  /** Stable across a permission-dependent `href`, and the render key. */
+  id: string;
   href: string;
   label: string;
   description: string;
@@ -37,6 +40,9 @@ interface QuickAction {
 
 const ACTIONS: readonly QuickAction[] = [
   {
+    id: "register",
+    // The fallback. `registrationDestination` upgrades it to the
+    // workspace for a caller the rail would offer it to (PRA-030).
     href: "/patients",
     label: "Register a patient",
     description: "Search first — a duplicate is two histories that never meet.",
@@ -44,6 +50,7 @@ const ACTIONS: readonly QuickAction[] = [
     icon: UserPlus,
   },
   {
+    id: "labels",
     href: "/samples/labels",
     label: "Print sample labels",
     description: "A tray at a time, onto part-used A4 stock.",
@@ -51,6 +58,7 @@ const ACTIONS: readonly QuickAction[] = [
     icon: Printer,
   },
   {
+    id: "worklist",
     href: "/worklist",
     // As the rail names it (UI-18).
     label: "Open the laboratory worklist",
@@ -62,7 +70,12 @@ const ACTIONS: readonly QuickAction[] = [
 
 export function QuickActions() {
   const { can } = useAuth();
-  const actions = ACTIONS.filter((action) => can(action.permission));
+  // Visibility is unchanged — `patient:create` still decides whether the
+  // register action is offered at all. Only its destination is resolved.
+  const registerHref = registrationDestination(can);
+  const actions = ACTIONS.filter((action) => can(action.permission)).map((action) =>
+    action.id === "register" ? { ...action, href: registerHref } : action,
+  );
 
   if (actions.length === 0) return null;
 
@@ -79,7 +92,7 @@ export function QuickActions() {
         {actions.map((action) => {
           const Icon = action.icon;
           return (
-            <li key={action.href} className="border-b border-border last:border-b-0">
+            <li key={action.id} className="border-b border-border last:border-b-0">
               <Link
                 href={action.href}
                 className="flex gap-md px-xl py-md transition-colors duration-fast hover:bg-primary-soft/40"

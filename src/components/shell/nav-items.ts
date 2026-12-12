@@ -262,6 +262,38 @@ export function isVisible(item: NavItem, can: (permission: string) => boolean): 
   return item.anyOf.some((code) => can(code));
 }
 
+/** The Registration entry above, looked up once. */
+const REGISTRATION = OPERATIONS.find((item) => item.href === "/registration");
+
+/**
+ * Where "Register a patient" should take this caller.
+ *
+ * Two shortcuts offer that phrase — the dashboard's quick actions and the
+ * command palette — and both sent everybody to `/patients`, the first step
+ * of the five-page path the registration workspace was built to replace.
+ * `landingPath` was the only thing routing anyone to `/registration`
+ * (PRA-030).
+ *
+ * The answer is **the rail's own entry, resolved through `isVisible`**, for
+ * the reason `landing.ts` gives for doing the same: a shortcut that decided
+ * for itself could offer a destination the rail hides, or keep sending
+ * people to the slow path after the entry's gate changes. One rule, read by
+ * three callers.
+ *
+ * It falls back to `/patients` rather than to nothing, because the workspace
+ * opens a visit as well as registering a patient: somebody holding
+ * `patient:create` without `visit:create` is better served by the patient
+ * list than by a workspace that stops at stage ② — which is exactly what
+ * the entry's `anyOf` already says.
+ *
+ * This is a destination, never an authorisation: `/registration` checks its
+ * own permission and the server re-checks every request
+ * (docs/UI_UX.md §9.1).
+ */
+export function registrationDestination(can: (permission: string) => boolean): string {
+  return REGISTRATION !== undefined && isVisible(REGISTRATION, can) ? "/registration" : "/patients";
+}
+
 /**
  * Whether a nav entry is the one the current route belongs to.
  *
