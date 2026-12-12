@@ -8,6 +8,7 @@ import { appConfig } from "@/config/app";
 import { BrandLockup } from "./brand-lockup";
 import { isActive, isVisible, NAV_GROUPS } from "./nav-items";
 import type { NavItem } from "./nav-items";
+import { tenantIdentity } from "./tenant-identity";
 
 /**
  * The navigation rail — docs/DESIGN.md §14.
@@ -151,6 +152,9 @@ export function Sidebar({
     items: group.items.filter((item) => isVisible(item, can)),
   })).filter((group) => group.items.length > 0);
 
+  /** Which laboratory, and where in it. Shared with the mobile drawer. */
+  const identity = tenantIdentity(tenantCode, branchLabel);
+
   return (
     <aside
       className={
@@ -166,8 +170,16 @@ export function Sidebar({
         }
       >
         {collapsed ? (
-          <span title={appConfig.shortName}>
+          // 72px has no room for the identity line, so the `title` carries it
+          // — the same affordance this state already used for the product
+          // name. The `sr-only` copy beside it is because `title` is not
+          // reliably announced, and a collapsed rail must still be able to
+          // say which laboratory it belongs to.
+          <span
+            title={identity === "" ? appConfig.shortName : `${appConfig.shortName} · ${identity}`}
+          >
             <BrandLockup wordmark={false} />
+            {identity === "" ? null : <span className="sr-only-label">{identity}</span>}
           </span>
         ) : (
           <div className="min-w-0">
@@ -175,10 +187,16 @@ export function Sidebar({
             {/* The laboratory's code, not its name: the session payload
                 carries `tenantCode` and no display name, and widening the
                 API for a label is not this phase's call
-                (docs/UI_IMPLEMENTATION_PLAN.md §O.1). */}
-            <p className="mt-sm truncate text-caption text-sidebar-ink-muted">
-              {branchLabel ? ` · ${branchLabel}` : ""}
-            </p>
+                (docs/UI_IMPLEMENTATION_PLAN.md §O.1). The branch joins it
+                through `tenantIdentity`, which the mobile drawer also reads
+                so the two cannot say different things.
+
+                Omitted entirely when there is nothing to say: an empty
+                paragraph still occupies its `mt-sm`, which is the blank line
+                a single-branch membership used to get. */}
+            {identity === "" ? null : (
+              <p className="mt-sm truncate text-caption text-sidebar-ink-muted">{identity}</p>
+            )}
           </div>
         )}
       </div>

@@ -8,6 +8,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { useDialog } from "@/components/ui/use-dialog";
 import { BrandLockup } from "./brand-lockup";
 import { isActive, isVisible, NAV_GROUPS } from "./nav-items";
+import { tenantIdentity } from "./tenant-identity";
 import { ConnectionIndicator } from "./connection-indicator";
 
 /**
@@ -34,15 +35,20 @@ export function MobileNav({
   pathname,
   can,
   tenantCode,
+  branchLabel,
 }: {
   open: boolean;
   onClose: () => void;
   pathname: string;
   can: (permission: string) => boolean;
   tenantCode: string;
+  /** The selected branch, or a summary of the grant. As `Sidebar`. */
+  branchLabel: string;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
   useDialog(panelRef, { open, onClose });
+
+  const identity = tenantIdentity(tenantCode, branchLabel);
 
   if (!open) return null;
 
@@ -66,7 +72,13 @@ export function MobileNav({
         <div className="flex shrink-0 items-center justify-between gap-sm border-b border-sidebar-border px-lg py-lg">
           <div className="min-w-0">
             <BrandLockup wordmark />
-            <p className="mt-sm truncate text-caption text-sidebar-ink-muted">{tenantCode}</p>
+            {/* The same identity the rail shows, through the same function —
+                this drawer *is* the rail at this breakpoint, and the two
+                used to disagree: it named the laboratory and the rail did
+                not. Omitted when empty, as there. */}
+            {identity === "" ? null : (
+              <p className="mt-sm truncate text-caption text-sidebar-ink-muted">{identity}</p>
+            )}
           </div>
           <IconButton
             label="Close navigation"

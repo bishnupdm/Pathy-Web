@@ -121,3 +121,79 @@ describe("Sidebar, a closed group holding the current page", () => {
     expect(screen.queryByText("contains the current page")).toBeNull();
   });
 });
+
+/**
+ * Which laboratory the rail says you are in (PRA-001).
+ *
+ * `Sidebar` accepted `tenantCode` and never rendered it: the identity line
+ * was `{branchLabel ? ` · ${branchLabel}` : ""}`, so the expanded rail showed
+ * a branch behind a leading separator with nothing before it, an empty
+ * paragraph for a single-branch membership, and the laboratory's code
+ * nowhere at all. The mobile drawer rendered the code, so the two disagreed.
+ */
+describe("Sidebar identity", () => {
+  afterEach(cleanup);
+
+  function renderRail(tenantCode: string, branchLabel: string, collapsed = false) {
+    render(
+      <Sidebar
+        pathname="/dashboard"
+        can={() => true}
+        tenantCode={tenantCode}
+        branchLabel={branchLabel}
+        collapsed={collapsed}
+        onToggleCollapsed={() => {}}
+        badges={{}}
+      />,
+    );
+  }
+
+  it("names the laboratory and the branch together", () => {
+    renderRail("ALPHA", "Andheri");
+    expect(screen.getByText("ALPHA · Andheri")).toBeTruthy();
+  });
+
+  it("names the laboratory alone when no branch is chosen", () => {
+    renderRail("ALPHA", "");
+    expect(screen.getByText("ALPHA")).toBeTruthy();
+    // The bug: a separator with nothing before it.
+    expect(screen.queryByText(/^\s*·/)).toBeNull();
+  });
+
+  it("falls back to the branch alone rather than rendering a separator", () => {
+    renderRail("", "Andheri");
+    expect(screen.getByText("Andheri")).toBeTruthy();
+    expect(screen.queryByText(/·/)).toBeNull();
+  });
+
+  it("renders no identity paragraph at all when there is nothing to say", () => {
+    const { container } = render(
+      <Sidebar
+        pathname="/dashboard"
+        can={() => true}
+        tenantCode=""
+        branchLabel=""
+        collapsed={false}
+        onToggleCollapsed={() => {}}
+        badges={{}}
+      />,
+    );
+    // An empty <p> still occupies its `mt-sm`, which is the blank line a
+    // single-branch membership used to get.
+    expect(container.querySelector("aside p.mt-sm")).toBeNull();
+  });
+
+  it("still says which laboratory it is when collapsed to 72px", () => {
+    renderRail("ALPHA", "Andheri", true);
+    // 72px has no room for the line, so the identity moves to the `title`
+    // the collapsed state already used, and to an sr-only copy beside it
+    // because `title` is not reliably announced.
+    expect(document.querySelector('[title="Pramalis · ALPHA · Andheri"]')).toBeTruthy();
+    expect(screen.getByText("ALPHA · Andheri")).toBeTruthy();
+  });
+
+  it("keeps the product name in the collapsed tooltip when there is no tenant", () => {
+    renderRail("", "", true);
+    expect(document.querySelector('[title="Pramalis"]')).toBeTruthy();
+  });
+});

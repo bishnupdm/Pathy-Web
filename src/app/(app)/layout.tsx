@@ -162,6 +162,9 @@ function Shell({
         pathname={pathname}
         can={can}
         tenantCode={tenantCode}
+        // The same expression the rail is given, so the drawer it becomes
+        // below the tablet breakpoint shows the same identity.
+        branchLabel={canChoose ? (selected?.name ?? "All branches") : ""}
       />
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
