@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import Link from "next/link";
 import { ClipboardCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -9,7 +9,7 @@ import { useAuth } from "@/lib/auth-context";
 import { branchFilter, useBranch } from "@/lib/branch-context";
 import { usePaginatedList } from "@/lib/use-paginated-list";
 import { useRowCursor } from "@/lib/use-row-cursor";
-import { useUrlFilter } from "@/lib/use-url-filter";
+import { useUrlFilters } from "@/lib/use-url-filter";
 import { useCatalogueOptions } from "@/features/master-data/use-catalogue-options";
 import { Alert } from "@/components/ui/alert";
 import { DataTable, EmptyState } from "@/components/ui/data-table";
@@ -40,6 +40,11 @@ const TURNAROUND_LABEL: Record<string, string> = {
 };
 
 /** The stage a link asked for, when it asked for one this screen knows. */
+const idFrom = (raw: string | null): string => raw ?? "";
+
+/** Only the two values the control offers; anything else is "all". */
+const breachedFrom = (raw: string | null): string => (raw === "true" || raw === "false" ? raw : "");
+
 function stageFrom(requested: string | null): StageFilter {
   return WORKLIST_STAGES.includes(requested as WorklistStage) ? (requested as WorklistStage) : "";
 }
@@ -112,19 +117,25 @@ export default function WorklistPage() {
 
   // The stage lives in the URL: three of the queue strip's entries are
   // stages of this list, and each has to be a place to come back to (UI-15).
-  const [stage, setStage] = useUrlFilter<StageFilter>("stage", stageFrom);
-  const [departmentId, setDepartmentId] = useState("");
-  const [breached, setBreached] = useState("");
+  const [{ stage, departmentId, breached }, setFilters] = useUrlFilters({
+    stage: stageFrom,
+    departmentId: idFrom,
+    breached: breachedFrom,
+  });
   // The same picker every configuration screen uses for a master-data
   // reference, rather than a second fetch written here.
   const departments = useCatalogueOptions("departments");
 
-  const list = usePaginatedList<WorklistRow>("worklist", {
-    stage: stage === "" ? undefined : stage,
-    departmentId: departmentId === "" ? undefined : departmentId,
-    branchId: branchFilter(branchId),
-    breached: breached === "" ? undefined : breached,
-  });
+  const list = usePaginatedList<WorklistRow>(
+    "worklist",
+    {
+      stage: stage === "" ? undefined : stage,
+      departmentId: departmentId === "" ? undefined : departmentId,
+      branchId: branchFilter(branchId),
+      breached: breached === "" ? undefined : breached,
+    },
+    { urlState: true },
+  );
 
   /**
    * Where a row goes — one of three screens, chosen by the test's own
@@ -304,20 +315,24 @@ export default function WorklistPage() {
                 most when a dashboard tile set the filter on the way in
                 (docs/UI_UX.md §5.3). */}
             {stage === "" ? null : (
-              <FilterChip label="Stage" value={STAGE_LABEL[stage]} onRemove={() => setStage("")} />
+              <FilterChip
+                label="Stage"
+                value={STAGE_LABEL[stage]}
+                onRemove={() => setFilters({ stage: "" })}
+              />
             )}
             {departmentId === "" ? null : (
               <FilterChip
                 label="Department"
                 value={departmentName ?? "Selected"}
-                onRemove={() => setDepartmentId("")}
+                onRemove={() => setFilters({ departmentId: "" })}
               />
             )}
             {breached === "" ? null : (
               <FilterChip
                 label="Turnaround"
                 value={TURNAROUND_LABEL[breached] ?? breached}
-                onRemove={() => setBreached("")}
+                onRemove={() => setFilters({ breached: "" })}
               />
             )}
           </>
@@ -330,7 +345,7 @@ export default function WorklistPage() {
         <SegmentedControl<StageFilter>
           label="Stage"
           value={stage}
-          onChange={setStage}
+          onChange={(next) => setFilters({ stage: next })}
           segments={[
             { value: "", label: "All" },
             ...WORKLIST_STAGES.map((value) => ({ value, label: STAGE_LABEL[value] })),
@@ -342,7 +357,7 @@ export default function WorklistPage() {
             <select
               aria-label="Department"
               value={departmentId}
-              onChange={(event) => setDepartmentId(event.target.value)}
+              onChange={(event) => setFilters({ departmentId: event.target.value })}
               className={FILTER_CONTROL}
             >
               <option value="">All departments</option>
@@ -361,7 +376,7 @@ export default function WorklistPage() {
           <select
             aria-label="Turnaround"
             value={breached}
-            onChange={(event) => setBreached(event.target.value)}
+            onChange={(event) => setFilters({ breached: event.target.value })}
             className={FILTER_CONTROL}
           >
             <option value="">All</option>

@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { Search } from "lucide-react";
 
 import { useAuth } from "@/lib/auth-context";
 import { branchFilter, useBranch } from "@/lib/branch-context";
 import { usePaginatedList } from "@/lib/use-paginated-list";
+import { useUrlFilters } from "@/lib/use-url-filter";
 import { formatDateTime, todayIso } from "@/lib/format";
 import { formatMoney } from "@/lib/money";
 import { Alert } from "@/components/ui/alert";
@@ -35,22 +35,46 @@ import type { OrderPriority, OrderStatus, OrderSummary } from "@/features/orders
  * findable by scanning down the left edge rather than across to the fourth
  * column (docs/UI_IMPLEMENTATION_PLAN.md §F.8).
  */
+const ORDER_FILTERS: readonly (OrderStatus | "ALL")[] = [
+  "CONFIRMED",
+  "IN_PROGRESS",
+  "COMPLETED",
+  "CANCELLED",
+  "ALL",
+];
+
+/** Every order, unless narrowed. */
+const statusFrom = (raw: string | null): OrderStatus | "ALL" =>
+  ORDER_FILTERS.includes(raw as OrderStatus | "ALL") ? (raw as OrderStatus | "ALL") : "ALL";
+
+const priorityFrom = (raw: string | null): OrderPriority | "" =>
+  ORDER_PRIORITIES.includes(raw as OrderPriority) ? (raw as OrderPriority) : "";
+
+/** Today, unless the URL says otherwise — the default is unchanged. */
+const dateFrom = (raw: string | null): string => raw ?? todayIso();
+
 export default function OrdersPage() {
   const { can } = useAuth();
   const { branchId } = useBranch();
 
-  const [status, setStatus] = useState<OrderStatus | "ALL">("ALL");
-  const [priority, setPriority] = useState<OrderPriority | "">("");
-  const [from, setFrom] = useState(todayIso);
-  const [to, setTo] = useState(todayIso);
-
-  const list = usePaginatedList<OrderSummary>("orders", {
-    status,
-    priority: priority === "" ? undefined : priority,
-    branchId: branchFilter(branchId),
-    from: from === "" ? undefined : from,
-    to: to === "" ? undefined : to,
+  const [{ status, priority, from, to }, setFilters] = useUrlFilters({
+    status: statusFrom,
+    priority: priorityFrom,
+    from: dateFrom,
+    to: dateFrom,
   });
+
+  const list = usePaginatedList<OrderSummary>(
+    "orders",
+    {
+      status,
+      priority: priority === "" ? undefined : priority,
+      branchId: branchFilter(branchId),
+      from: from === "" ? undefined : from,
+      to: to === "" ? undefined : to,
+    },
+    { urlState: true },
+  );
 
   if (!can("order:read")) {
     return (
@@ -156,8 +180,7 @@ export default function OrdersPage() {
 
   function resetRange() {
     const value = todayIso();
-    setFrom(value);
-    setTo(value);
+    setFilters({ from: value, to: value });
   }
 
   return (
@@ -196,14 +219,14 @@ export default function OrdersPage() {
               <FilterChip
                 label="Status"
                 value={ORDER_LABEL[status]}
-                onRemove={() => setStatus("ALL")}
+                onRemove={() => setFilters({ status: "ALL" })}
               />
             )}
             {priority === "" ? null : (
               <FilterChip
                 label="Priority"
                 value={PRIORITY_LABEL[priority]}
-                onRemove={() => setPriority("")}
+                onRemove={() => setFilters({ priority: "" })}
               />
             )}
             {defaultRange ? null : (
@@ -220,7 +243,7 @@ export default function OrdersPage() {
           <select
             aria-label="Status"
             value={status}
-            onChange={(event) => setStatus(event.target.value as OrderStatus | "ALL")}
+            onChange={(event) => setFilters({ status: event.target.value as OrderStatus | "ALL" })}
             className={FILTER_CONTROL}
           >
             <option value="ALL">All</option>
@@ -235,7 +258,7 @@ export default function OrdersPage() {
           <select
             aria-label="Priority"
             value={priority}
-            onChange={(event) => setPriority(event.target.value as OrderPriority | "")}
+            onChange={(event) => setFilters({ priority: event.target.value as OrderPriority | "" })}
             className={FILTER_CONTROL}
           >
             <option value="">Any</option>
@@ -251,8 +274,7 @@ export default function OrdersPage() {
           from={from}
           to={to}
           onChange={(range) => {
-            setFrom(range.from);
-            setTo(range.to);
+            setFilters({ from: range.from, to: range.to });
           }}
         />
       </FilterBar>

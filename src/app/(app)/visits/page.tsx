@@ -8,6 +8,7 @@ import { ApiError, apiData } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
 import { branchFilter, useBranch } from "@/lib/branch-context";
 import { usePaginatedList } from "@/lib/use-paginated-list";
+import { useUrlFilters } from "@/lib/use-url-filter";
 import { useToast } from "@/lib/use-toast";
 import { formatDateTime, todayIso } from "@/lib/format";
 import { Alert } from "@/components/ui/alert";
@@ -26,6 +27,21 @@ import { VISIT_LABEL, VISIT_TONE, patientName } from "@/features/patients/types"
 import type { Visit, VisitStatus } from "@/features/patients/types";
 
 type StatusFilter = VisitStatus | "ALL";
+
+const VISIT_FILTERS: readonly StatusFilter[] = ["OPEN", "COMPLETED", "CANCELLED", "ALL"];
+
+/** Open visits are the screen's question, so that is what absence means. */
+const statusFrom = (raw: string | null): StatusFilter =>
+  VISIT_FILTERS.includes(raw as StatusFilter) ? (raw as StatusFilter) : "OPEN";
+
+/**
+ * Today, unless the URL says otherwise.
+ *
+ * The default is dynamic on purpose, and unchanged: absence has always
+ * meant "today", so a bare `/visits` is today's list whenever it is opened.
+ * A chosen date is written out and is then stable in a shared link.
+ */
+const dateFrom = (raw: string | null): string => raw ?? todayIso();
 
 /**
  * The visit list — the branch's working day.
@@ -53,21 +69,27 @@ export default function VisitsPage() {
   const { branchId } = useBranch();
   const toast = useToast();
 
-  const [status, setStatus] = useState<StatusFilter>("OPEN");
-  const [from, setFrom] = useState(todayIso);
-  const [to, setTo] = useState(todayIso);
+  const [{ status, from, to }, setFilters] = useUrlFilters({
+    status: statusFrom,
+    from: dateFrom,
+    to: dateFrom,
+  });
 
   /** The visit a cancellation is being confirmed for. Terminal, so it asks. */
   const [cancelling, setCancelling] = useState<Visit | null>(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const list = usePaginatedList<Visit>("visits", {
-    status,
-    branchId: branchFilter(branchId),
-    from: from === "" ? undefined : from,
-    to: to === "" ? undefined : to,
-  });
+  const list = usePaginatedList<Visit>(
+    "visits",
+    {
+      status,
+      branchId: branchFilter(branchId),
+      from: from === "" ? undefined : from,
+      to: to === "" ? undefined : to,
+    },
+    { urlState: true },
+  );
 
   const canUpdate = can("visit:update");
   const canOrder = can("order:create");
@@ -233,8 +255,7 @@ export default function VisitsPage() {
 
   function resetRange() {
     const value = todayIso();
-    setFrom(value);
-    setTo(value);
+    setFilters({ from: value, to: value });
   }
 
   return (
@@ -273,7 +294,7 @@ export default function VisitsPage() {
               <FilterChip
                 label="Status"
                 value={status === "ALL" ? "All" : VISIT_LABEL[status]}
-                onRemove={() => setStatus("OPEN")}
+                onRemove={() => setFilters({ status: "OPEN" })}
               />
             ) : null}
             {/* A chip means "not the default". The default is today, so an
@@ -292,7 +313,7 @@ export default function VisitsPage() {
         <SegmentedControl
           label="Status"
           value={status}
-          onChange={setStatus}
+          onChange={(next) => setFilters({ status: next })}
           segments={[
             { value: "OPEN", label: "Open" },
             { value: "COMPLETED", label: "Completed" },
@@ -305,8 +326,7 @@ export default function VisitsPage() {
           from={from}
           to={to}
           onChange={(range) => {
-            setFrom(range.from);
-            setTo(range.to);
+            setFilters({ from: range.from, to: range.to });
           }}
         />
       </FilterBar>

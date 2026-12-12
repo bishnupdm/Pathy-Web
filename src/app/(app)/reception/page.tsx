@@ -98,10 +98,13 @@ function ReceptionDesk() {
   /** The scan box, so focus can be returned to it after every accept. */
   const scanBox = useRef<HTMLInputElement>(null);
 
-  const queue = usePaginatedList<Sample>("samples", {
-    status: "COLLECTED",
-    branchId: branchFilter(branchId),
-  });
+  // No filters of its own — but the page a clerk is on survives a trip to a
+  // specimen and back, which is the whole of PRA-015 here.
+  const queue = usePaginatedList<Sample>(
+    "samples",
+    { status: "COLLECTED", branchId: branchFilter(branchId) },
+    { urlState: true },
+  );
 
   function focusScanBox() {
     scanBox.current?.focus();

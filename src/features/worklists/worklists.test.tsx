@@ -80,7 +80,34 @@ vi.mock("@/lib/auth-context", () => ({
   }),
 }));
 
-const route = { pathname: "/samples", params: new URLSearchParams() };
+const routeState = { pathname: "/samples", params: new URLSearchParams() };
+
+/**
+ * The route, kept in step with `window.location`.
+ *
+ * `useUrlFilters` reads the live query string when it writes — that is what
+ * lets a debounced search merge into a filter chosen since it was scheduled
+ * (PRA-015). So a harness that only moved a mocked `useSearchParams` would
+ * leave the hook looking at a different URL from the one the test set up.
+ */
+const route = {
+  get pathname() {
+    return routeState.pathname;
+  },
+  set pathname(value: string) {
+    routeState.pathname = value;
+    window.history.replaceState(null, "", value + window.location.search);
+  },
+  get params() {
+    return routeState.params;
+  },
+  set params(value: URLSearchParams) {
+    routeState.params = value;
+    const query = value.toString();
+    const path = routeState.pathname;
+    window.history.replaceState(null, "", query === "" ? path : path + "?" + query);
+  },
+};
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   usePathname: () => route.pathname,
@@ -422,12 +449,13 @@ describe("awaiting generation", () => {
     answers.current["/api/v1/orders"] = { data: [], meta: { total: 0 } };
     await renderReports();
 
-    const replaceState = vi.spyOn(window.history, "replaceState");
+    // A deliberate filter change pushes now, so Back can undo it (PRA-015).
+    const pushState = vi.spyOn(window.history, "pushState");
     await userEvent.click(screen.getByRole("button", { name: "Remove the view filter" }));
 
     // The URL is what changes; the screen follows it.
-    expect(replaceState).toHaveBeenCalled();
-    expect(String(replaceState.mock.calls.at(-1)?.[2])).not.toContain("awaiting-generation");
+    expect(pushState).toHaveBeenCalled();
+    expect(String(pushState.mock.calls.at(-1)?.[2])).not.toContain("awaiting-generation");
     expect(screen.queryByText("Every completed order, not only the unreported ones")).toBeNull();
   });
 });
@@ -495,13 +523,14 @@ describe("every view lands on the list it names", () => {
       expect(calls.length).toBeGreaterThan(0);
     });
 
-    const replaceState = vi.spyOn(window.history, "replaceState");
+    // A deliberate filter change pushes now, so Back can undo it (PRA-015).
+    const pushState = vi.spyOn(window.history, "pushState");
     await userEvent.click(screen.getByRole("radio", { name: "Drawn" }));
 
-    expect(String(replaceState.mock.calls.at(-1)?.[2])).toContain("status=COLLECTED");
+    expect(String(pushState.mock.calls.at(-1)?.[2])).toContain("status=COLLECTED");
     await waitFor(() => {
       expect(calls).toContain("GET /api/v1/samples?page=1&pageSize=25&status=COLLECTED");
     });
-    replaceState.mockRestore();
+    pushState.mockRestore();
   });
 });

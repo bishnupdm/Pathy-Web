@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { Search } from "lucide-react";
 
 import { useAuth } from "@/lib/auth-context";
 import { branchFilter, useBranch } from "@/lib/branch-context";
 import { usePaginatedList } from "@/lib/use-paginated-list";
+import { useUrlFilters } from "@/lib/use-url-filter";
 import { formatDateTime } from "@/lib/format";
 import { formatMoney } from "@/lib/money";
 import { Alert } from "@/components/ui/alert";
@@ -24,6 +24,21 @@ import { INVOICE_LABEL, INVOICE_TONE } from "@/features/billing/types";
 import type { Invoice, InvoiceStatus } from "@/features/billing/types";
 
 type StatusFilter = InvoiceStatus | "ALL" | "OUTSTANDING";
+
+const STATUS_FILTERS: readonly StatusFilter[] = [
+  "OUTSTANDING",
+  "ISSUED",
+  "PARTIALLY_PAID",
+  "PAID",
+  "CANCELLED",
+  "ALL",
+];
+
+/** Owing is the screen's opinion, so it is what absence means. */
+const statusFrom = (raw: string | null): StatusFilter =>
+  STATUS_FILTERS.includes(raw as StatusFilter) ? (raw as StatusFilter) : "OUTSTANDING";
+
+const dateFrom = (raw: string | null): string => raw ?? "";
 
 const STATUS_FILTER_LABEL: Record<StatusFilter, string> = {
   OUTSTANDING: "Owing",
@@ -64,16 +79,25 @@ export default function BillingPage() {
   const { can } = useAuth();
   const { branchId } = useBranch();
 
-  const [status, setStatus] = useState<StatusFilter>("OUTSTANDING");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-
-  const list = usePaginatedList<Invoice>("invoices", {
-    status,
-    branchId: branchFilter(branchId),
-    from: from === "" ? undefined : from,
-    to: to === "" ? undefined : to,
+  // Page, search and every filter live on the URL, so the ledger is a place
+  // you can link to and come back to (PRA-015). `?status=PAID` was silently
+  // ignored before this.
+  const [{ status, from, to }, setFilters] = useUrlFilters({
+    status: statusFrom,
+    from: dateFrom,
+    to: dateFrom,
   });
+
+  const list = usePaginatedList<Invoice>(
+    "invoices",
+    {
+      status,
+      branchId: branchFilter(branchId),
+      from: from === "" ? undefined : from,
+      to: to === "" ? undefined : to,
+    },
+    { urlState: true },
+  );
 
   if (!can("billing:read")) {
     return (
@@ -217,7 +241,7 @@ export default function BillingPage() {
               <FilterChip
                 label="Status"
                 value={STATUS_FILTER_LABEL[status]}
-                onRemove={() => setStatus("OUTSTANDING")}
+                onRemove={() => setFilters({ status: "OUTSTANDING" })}
               />
             )}
             {/* Unlike visits and orders, the default here is **no** date
@@ -226,10 +250,7 @@ export default function BillingPage() {
               <FilterChip
                 label="Raised"
                 value={`${from || "…"} – ${to || "…"}`}
-                onRemove={() => {
-                  setFrom("");
-                  setTo("");
-                }}
+                onRemove={() => setFilters({ from: "", to: "" })}
               />
             ) : null}
           </>
@@ -239,7 +260,7 @@ export default function BillingPage() {
           <select
             aria-label="Status"
             value={status}
-            onChange={(event) => setStatus(event.target.value as StatusFilter)}
+            onChange={(event) => setFilters({ status: event.target.value as StatusFilter })}
             className={FILTER_CONTROL}
           >
             <option value="OUTSTANDING">Owing</option>
@@ -256,8 +277,7 @@ export default function BillingPage() {
           from={from}
           to={to}
           onChange={(range) => {
-            setFrom(range.from);
-            setTo(range.to);
+            setFilters({ from: range.from, to: range.to });
           }}
         />
       </FilterBar>

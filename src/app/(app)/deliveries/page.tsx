@@ -7,7 +7,7 @@ import { ApiError, apiData } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
 import { branchFilter, useBranch } from "@/lib/branch-context";
 import { usePaginatedList } from "@/lib/use-paginated-list";
-import { useUrlFilter } from "@/lib/use-url-filter";
+import { useUrlFilters } from "@/lib/use-url-filter";
 import { useToast } from "@/lib/use-toast";
 import { Alert } from "@/components/ui/alert";
 import { EmptyState } from "@/components/ui/data-table";
@@ -43,6 +43,9 @@ const STATUS_FILTER_LABEL: Record<StatusFilter, string> = {
  * on the default would show a different set from the figure that was
  * clicked (docs/UI_UX.md §5.3).
  */
+const channelFrom = (raw: string | null): DeliveryChannel | "" =>
+  DELIVERY_CHANNELS.includes(raw as DeliveryChannel) ? (raw as DeliveryChannel) : "";
+
 function statusFrom(requested: string | null): StatusFilter {
   if (requested === "ALL") return "ALL";
   if (DELIVERY_STATUSES.includes(requested as DeliveryStatus)) return requested as DeliveryStatus;
@@ -77,16 +80,22 @@ export default function DeliveriesPage() {
 
   // Queued and Failed are two of the queue strip's entries, so the status
   // is the URL's rather than this screen's alone (UI-15).
-  const [status, setStatus] = useUrlFilter<StatusFilter>("status", statusFrom);
-  const [channel, setChannel] = useState<DeliveryChannel | "">("");
+  const [{ status, channel }, setFilters] = useUrlFilters({
+    status: statusFrom,
+    channel: channelFrom,
+  });
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const list = usePaginatedList<Delivery>("deliveries", {
-    status,
-    channel: channel === "" ? undefined : channel,
-    branchId: branchFilter(branchId),
-  });
+  const list = usePaginatedList<Delivery>(
+    "deliveries",
+    {
+      status,
+      channel: channel === "" ? undefined : channel,
+      branchId: branchFilter(branchId),
+    },
+    { urlState: true },
+  );
 
   if (!can("report:read")) {
     return (
@@ -151,14 +160,14 @@ export default function DeliveriesPage() {
               <FilterChip
                 label="Status"
                 value={STATUS_FILTER_LABEL[status]}
-                onRemove={() => setStatus("FAILED")}
+                onRemove={() => setFilters({ status: "FAILED" })}
               />
             )}
             {channel === "" ? null : (
               <FilterChip
                 label="Channel"
                 value={CHANNEL_LABEL[channel]}
-                onRemove={() => setChannel("")}
+                onRemove={() => setFilters({ channel: "" })}
               />
             )}
           </>
@@ -169,7 +178,7 @@ export default function DeliveriesPage() {
         <SegmentedControl<StatusFilter>
           label="Status"
           value={status}
-          onChange={setStatus}
+          onChange={(next) => setFilters({ status: next })}
           segments={[
             { value: "FAILED", label: "Failed" },
             { value: "PENDING", label: "Queued" },
@@ -181,7 +190,7 @@ export default function DeliveriesPage() {
           <select
             aria-label="Status"
             value={status}
-            onChange={(event) => setStatus(event.target.value as StatusFilter)}
+            onChange={(event) => setFilters({ status: event.target.value as StatusFilter })}
             className={FILTER_CONTROL}
           >
             {DELIVERY_STATUSES.map((value) => (
@@ -197,7 +206,9 @@ export default function DeliveriesPage() {
           <select
             aria-label="Channel"
             value={channel}
-            onChange={(event) => setChannel(event.target.value as DeliveryChannel | "")}
+            onChange={(event) =>
+              setFilters({ channel: event.target.value as DeliveryChannel | "" })
+            }
             className={FILTER_CONTROL}
           >
             <option value="">Every channel</option>

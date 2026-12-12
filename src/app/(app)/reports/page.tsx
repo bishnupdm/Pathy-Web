@@ -90,10 +90,11 @@ export default function ReportsPage() {
     clears: ["view"],
   });
 
-  const list = usePaginatedList<Report>("reports", {
-    status,
-    branchId: branchFilter(branchId),
-  });
+  const list = usePaginatedList<Report>(
+    "reports",
+    { status, branchId: branchFilter(branchId) },
+    { urlState: true },
+  );
 
   const generating = view === "awaiting-generation";
 

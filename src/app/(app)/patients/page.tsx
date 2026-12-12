@@ -7,6 +7,7 @@ import { UserPlus } from "lucide-react";
 
 import { useAuth } from "@/lib/auth-context";
 import { usePaginatedList } from "@/lib/use-paginated-list";
+import { useUrlFilter } from "@/lib/use-url-filter";
 import { useToast } from "@/lib/use-toast";
 import { ageInYears, formatDate } from "@/lib/format";
 import { Alert } from "@/components/ui/alert";
@@ -41,15 +42,20 @@ import type { Patient } from "@/features/patients/types";
  * navigates, and the two real links remain for the keyboard
  * (docs/UI_IMPLEMENTATION_PLAN.md §F.2).
  */
+/** No date chosen is the default, so absence is how it is written. */
+const dateParam = (raw: string | null): string => raw ?? "";
+
 export default function PatientsPage() {
   const { can } = useAuth();
   const router = useRouter();
   const toast = useToast();
 
-  const [dateOfBirth, setDateOfBirth] = useState("");
-  const list = usePaginatedList<Patient>("patients", {
-    dateOfBirth: dateOfBirth === "" ? undefined : dateOfBirth,
-  });
+  const [dateOfBirth, setDateOfBirth] = useUrlFilter("dateOfBirth", dateParam);
+  const list = usePaginatedList<Patient>(
+    "patients",
+    { dateOfBirth: dateOfBirth === "" ? undefined : dateOfBirth },
+    { urlState: true },
+  );
 
   const [registering, setRegistering] = useState(false);
 

@@ -8,7 +8,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import { branchFilter, useBranch } from "@/lib/branch-context";
 import { usePaginatedList } from "@/lib/use-paginated-list";
-import { useUrlFilter } from "@/lib/use-url-filter";
+import { useUrlFilters } from "@/lib/use-url-filter";
 import { useToast } from "@/lib/use-toast";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -50,6 +50,8 @@ const STATUS_FILTER_LABEL: Record<StatusFilter, string> = {
  * Unrecognised values fall back rather than being passed to the API: a
  * query string is user input like any other.
  */
+const dateFrom = (raw: string | null): string => raw ?? "";
+
 function statusFrom(requested: string | null): StatusFilter {
   if (requested === "ALL" || requested === "OUTSTANDING") return requested;
   if (SAMPLE_STATUSES.includes(requested as SampleStatus)) return requested as SampleStatus;
@@ -104,7 +106,11 @@ export default function SamplesPage() {
 
   // The filter is the URL's, so "To draw" and "Awaiting reception" are
   // places this screen can be linked into and come back to (UI-15).
-  const [status, setStatus] = useUrlFilter<StatusFilter>("status", statusFrom);
+  const [{ status, from, to }, setFilters] = useUrlFilters({
+    status: statusFrom,
+    from: dateFrom,
+    to: dateFrom,
+  });
 
   /**
    * One order's specimens, when a link asked for them.
@@ -151,8 +157,6 @@ export default function SamplesPage() {
    * it is written. This is the billing ledger's reasoning, on specimens
    * (docs/DESIGN.md §39, §79).
    */
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
 
   /** The specimen a rejection is being written for, if any. */
   const [rejecting, setRejecting] = useState<Sample | null>(null);
@@ -160,13 +164,17 @@ export default function SamplesPage() {
   // `OUTSTANDING` is a filter the API understands, exactly as the billing
   // ledger's is. Narrowing a page client-side instead would leave the row
   // count describing a different set from the rows.
-  const list = usePaginatedList<Sample>("samples", {
-    status,
-    orderId: orderId ?? undefined,
-    branchId: branchFilter(branchId),
-    from: from === "" ? undefined : from,
-    to: to === "" ? undefined : to,
-  });
+  const list = usePaginatedList<Sample>(
+    "samples",
+    {
+      status,
+      orderId: orderId ?? undefined,
+      branchId: branchFilter(branchId),
+      from: from === "" ? undefined : from,
+      to: to === "" ? undefined : to,
+    },
+    { urlState: true },
+  );
 
   /**
    * A scan, resolved server-side.
@@ -271,7 +279,7 @@ export default function SamplesPage() {
               <FilterChip
                 label="Status"
                 value={STATUS_FILTER_LABEL[status]}
-                onRemove={() => setStatus("OUTSTANDING")}
+                onRemove={() => setFilters({ status: "OUTSTANDING" })}
               />
             )}
             {/* As on the billing ledger, the default is **no** date bound,
@@ -281,10 +289,7 @@ export default function SamplesPage() {
               <FilterChip
                 label="Planned"
                 value={`${from || "…"} – ${to || "…"}`}
-                onRemove={() => {
-                  setFrom("");
-                  setTo("");
-                }}
+                onRemove={() => setFilters({ from: "", to: "" })}
               />
             ) : null}
           </>
@@ -310,7 +315,7 @@ export default function SamplesPage() {
         <SegmentedControl<StatusFilter>
           label="Stage"
           value={status}
-          onChange={setStatus}
+          onChange={(next) => setFilters({ status: next })}
           segments={[
             { value: "OUTSTANDING", label: "Outstanding" },
             { value: "PENDING", label: "To draw" },
@@ -322,7 +327,7 @@ export default function SamplesPage() {
           <select
             aria-label="Status"
             value={status}
-            onChange={(event) => setStatus(event.target.value as StatusFilter)}
+            onChange={(event) => setFilters({ status: event.target.value as StatusFilter })}
             className={FILTER_CONTROL}
           >
             <option value="OUTSTANDING">Outstanding</option>
@@ -348,8 +353,7 @@ export default function SamplesPage() {
           from={from}
           to={to}
           onChange={(range) => {
-            setFrom(range.from);
-            setTo(range.to);
+            setFilters({ from: range.from, to: range.to });
           }}
         />
       </FilterBar>
