@@ -71,7 +71,7 @@ export function SheetHeaderPanel({
       {/* Sticky to the top of the scrolling area, opaque, and above the
           table's own sticky header. `top-0` lands on the scrollport's
           padding edge, which is the top of what the operator can see. */}
-      <StickyBar className="-mt-xl bg-canvas pt-xl pb-sm">
+      <StickyBar className="-mt-xl bg-surface pt-xl pb-sm">
         <div className="flex flex-wrap items-center gap-x-xl gap-y-sm rounded-xl border border-border bg-surface px-lg py-md">
           <Identity label="Patient">
             {patient ? (

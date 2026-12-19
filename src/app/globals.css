@@ -100,6 +100,15 @@
    *   sidebar-ink        11.61:1 on the rail
    *   sidebar-ink-muted   5.40:1 on the rail
    *
+   * sidebar-ink-muted currently paints nothing. Every label on the rail —
+   * entries, group headings, the identity line, the collapse control and
+   * the count badges — was moved to sidebar-ink, so the rail reads at
+   * 11.61:1 throughout and the current entry is distinguished by its
+   * sidebar-active-bg fill and aria-current alone, which is what
+   * DESIGN.md §14 names as the active signal. The token is kept rather
+   * than removed: it is still the documented second step of this palette
+   * (DESIGN.md §5), and it is what a quieter rail would reach for again.
+   *
    * The rail is not flat: it descends from `sidebar` at the head to
    * `sidebar-deep` at the foot — `.bg-sidebar-gradient` below, and the one
    * gradient the application has (DESIGN.md §5, §14). The two ratios above
@@ -430,6 +439,109 @@
    * light side of the application. */
   .bg-sidebar-gradient :focus-visible {
     outline-color: var(--color-sidebar-ink);
+  }
+
+  /* The quick-action pill at the head of the rail (DESIGN.md §14).
+   *
+   * This is the second gradient in the application, and the rule that bars
+   * one is also what permits it: §5 bars a gradient "anywhere a value is
+   * read", and this sits on the rail — the only component that carries no
+   * data. It is a sheen rather than a colour ramp, white to
+   * `surface-subtle`, one step of the same neutral. `primary` on the
+   * darkest stop is 10.21:1 and 11.61:1 at the top of the same pill, so
+   * the sheen costs the label 1.4 of a ratio it has ten of.
+   *
+   * A glow, not a drop shadow: a dark shadow is invisible against a dark
+   * rail, and lifting the pill off the rail is the whole point of it.
+   * Hover takes the sheen away rather than adding to it — the pill lights
+   * to flat white, which reads as the surface coming up to meet the
+   * pointer.
+   *
+   * ORDER MATTERS. The ring above is scoped to every descendant of the
+   * rail and is white, which on this white pill is 1:1 — invisible, the
+   * exact failure that rule exists to fix, mirrored. The override below
+   * carries the same specificity (0,2,0), so it wins only by coming
+   * after it. Do not move this block above it.
+   *
+   * `position: relative` plus `overflow: hidden` exist for the hover
+   * sweep below — clipping it to the capsule — and clip nothing else: a
+   * box's own `box-shadow` paints outside its border box regardless of
+   * that same box's `overflow`, so the glow above is untouched by it. */
+  .quick-action {
+    position: relative;
+    overflow: hidden;
+    background-color: var(--color-surface);
+    background-image: linear-gradient(
+      to bottom,
+      var(--color-surface) 0%,
+      var(--color-surface) 45%,
+      var(--color-surface-subtle) 100%
+    );
+    box-shadow:
+      0 1px 2px rgba(10, 33, 30, 0.35),
+      0 0 12px rgba(255, 255, 255, 0.14);
+  }
+
+  .quick-action:hover {
+    background-image: none;
+    box-shadow:
+      0 1px 3px rgba(10, 33, 30, 0.4),
+      0 0 16px rgba(255, 255, 255, 0.22);
+  }
+
+  /* The hover shine: one diagonal highlight sweeping left to right, not a
+   * repeating glint. §58 bars "decorative floating animations" and
+   * "marketing-style motion" precisely because they run with nothing to
+   * trigger them; this is a state transition like the dropdowns and modals
+   * §58 names, gated on `:hover` and scoped to the one pill that asked
+   * for it rather than a class any button can pick up.
+   *
+   * The pill's own face is already white, on hover flat white (above), so
+   * a white streak carries no contrast against it on its own — simultaneous
+   * contrast is what makes it read as "shiny" instead of invisible. The
+   * gradient therefore flanks the bright core with a faint `primary`-toned
+   * dip on each side before fading to transparent: the dip reads as a
+   * sliver of shadow the light is rolling over, which is what makes the
+   * peak beside it look brighter than the flat white it is crossing.
+   *
+   * The band is drawn at double width and parked at `-130%`, past the
+   * clipped edge, so nothing is visible at rest. Hover only sets the
+   * transition — `transform` has no base-rule transition — so leaving
+   * before the sweep finishes resets it instantly rather than animating
+   * backward, and it is ready to run again on the next hover.
+   *
+   * No reduced-motion query needed here: the blanket rule at the foot of
+   * this file already forces every `transition-duration` to 0.01ms, which
+   * collapses this to an instant, static highlight instead of a sweep. */
+  .quick-action::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      100deg,
+      transparent 32%,
+      rgba(23, 63, 58, 0.1) 42%,
+      rgba(255, 255, 255, 0.95) 49%,
+      rgba(255, 255, 255, 0.95) 51%,
+      rgba(23, 63, 58, 0.1) 58%,
+      transparent 68%
+    );
+    transform: translateX(-130%);
+    pointer-events: none;
+  }
+
+  .quick-action:hover::after {
+    transform: translateX(130%);
+    transition: transform 0.65s ease-out;
+  }
+
+  .quick-action:active {
+    background-image: none;
+    box-shadow: 0 1px 1px rgba(10, 33, 30, 0.45);
+  }
+
+  .quick-action:focus-visible {
+    outline-color: var(--color-primary);
   }
 
   /* The rail's own scrollbar (DESIGN.md §14) — the nav list in the rail and

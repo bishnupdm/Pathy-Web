@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 
 import { ApiError, apiData } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
+import { tabHref } from "@/features/operations/tabs";
 import { branchFilter, useBranch } from "@/lib/branch-context";
 import { formatMoney } from "@/lib/money";
 import { landingPath } from "@/components/shell/landing";
@@ -199,14 +200,14 @@ export default function DashboardPage() {
             label: "Awaiting collection",
             value: String(samples.awaitingCollection),
             support: "Specimens not yet drawn",
-            href: "/samples",
+            href: tabHref("collection"),
           },
           {
             key: "awaitingReception" as const,
             label: "Awaiting reception",
             value: String(samples.awaitingReception),
             support: "Drawn, not yet received",
-            href: "/samples",
+            href: tabHref("collection"),
           },
         ]
       : []),
@@ -218,7 +219,7 @@ export default function DashboardPage() {
             label: "Awaiting results",
             value: String(samples.awaitingResults),
             support: "Received, nothing reported yet",
-            href: "/samples?status=RECEIVED",
+            href: tabHref("collection", { status: "RECEIVED" }),
           },
         ]),
     ...(results
@@ -228,7 +229,7 @@ export default function DashboardPage() {
             label: "Awaiting verification",
             value: String(results.awaitingVerification),
             support: "Reported, not yet signed off",
-            href: "/worklist?stage=AWAITING_VERIFICATION",
+            href: tabHref("laboratory", { stage: "AWAITING_VERIFICATION" }),
           },
         ]
       : []),
@@ -239,7 +240,7 @@ export default function DashboardPage() {
             label: "Awaiting release",
             value: String(reports.awaitingRelease),
             support: "Generated, not yet sent",
-            href: "/reports?status=AWAITING_RELEASE",
+            href: tabHref("reports", { status: "AWAITING_RELEASE" }),
           },
         ]
       : []),
@@ -276,7 +277,7 @@ export default function DashboardPage() {
             key: "specimens" as const,
             title: "Specimens awaiting collection",
             empty: "Nothing is waiting to be drawn.",
-            viewAllHref: "/samples",
+            viewAllHref: tabHref("collection"),
             rows: samples.oldestPending.map((sample) => ({
               key: sample.id,
               href: `/samples/${sample.id}`,
@@ -314,7 +315,7 @@ export default function DashboardPage() {
             key: "verification" as const,
             title: "Results awaiting verification",
             empty: "Nothing is waiting to be signed off.",
-            viewAllHref: "/worklist?stage=AWAITING_VERIFICATION",
+            viewAllHref: tabHref("laboratory", { stage: "AWAITING_VERIFICATION" }),
             rows: results.oldestAwaiting.map((row) => ({
               key: row.orderItemId,
               href: `/results/${row.orderItemId}`,
@@ -335,7 +336,7 @@ export default function DashboardPage() {
             key: "release" as const,
             title: "Reports awaiting release",
             empty: "Nothing is waiting to go out.",
-            viewAllHref: "/reports?status=AWAITING_RELEASE",
+            viewAllHref: tabHref("reports", { status: "AWAITING_RELEASE" }),
             rows: reports.oldestAwaiting.map((row) => ({
               key: row.id,
               href: `/reports/${row.id}`,

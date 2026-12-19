@@ -1,6 +1,8 @@
 "use client";
 
+import { useRef } from "react";
 import type { ReactNode } from "react";
+import Link from "next/link";
 
 /**
  * Tabs within a detail screen — docs/DESIGN.md §14 (two levels of
@@ -13,9 +15,9 @@ import type { ReactNode } from "react";
  *
  * ## Links, not state, where the tab is a place
  *
- * `TabLink` keeps the tab in the URL, so a reload and a shared link land on
- * the same panel. `Tabs` with `onChange` is for a purely visual split that
- * nobody would bookmark. Prefer the former.
+ * `TabLinks` (below) keeps the tab in the URL, so a reload and a shared link
+ * land on the same panel. `Tabs` with `onChange` is for a purely visual split
+ * that nobody would bookmark. Prefer the former.
  *
  * Scrolls horizontally below the tablet breakpoint rather than wrapping —
  * a wrapped tab row changes height and pushes the content down.
@@ -153,6 +155,111 @@ export function TabPanel({
   return (
     <div id={id} role="tabpanel" aria-labelledby={labelledBy} tabIndex={0} className="outline-none">
       {children}
+    </div>
+  );
+}
+
+/**
+ * A tab row whose tabs are **places** — one `<Link>` each, selected by the
+ * URL rather than by state.
+ *
+ * Promised by this file's own docstring since UI-13 and implemented when the
+ * four operational queues became one screen (`/operations`): a tab that
+ * replaced a route has to keep what a route gave you — bookmarkable,
+ * shareable, middle-clickable, and restored on reload. `Tabs` above is still
+ * the right component for a split nobody would bookmark.
+ *
+ * ## Manual activation, because selecting is navigating
+ *
+ * Arrows move **focus**; Enter follows the link. That is the ARIA tabs
+ * pattern's manual-activation variant, and it is the correct one here — with
+ * automatic activation, arrowing across four tabs would fire four
+ * navigations and four rounds of requests.
+ */
+export interface TabLinkItem<T extends string> {
+  value: T;
+  label: string;
+  href: string;
+  /** A count beside the label. Omit rather than show zero, or where unknown. */
+  count?: number;
+}
+
+export function TabLinks<T extends string>({
+  label,
+  value,
+  tabs,
+  className = "",
+}: {
+  label: string;
+  value: T;
+  tabs: readonly TabLinkItem<T>[];
+  className?: string;
+}) {
+  const refs = useRef(new Map<T, HTMLAnchorElement>());
+
+  function onKeyDown(event: React.KeyboardEvent) {
+    const index = tabs.findIndex((tab) => tab.value === value);
+    if (index < 0) return;
+
+    const focus = (position: number) => {
+      const wrapped = ((position % tabs.length) + tabs.length) % tabs.length;
+      const next = tabs[wrapped];
+      if (next) refs.current.get(next.value)?.focus();
+    };
+
+    if (event.key === "ArrowRight") {
+      event.preventDefault();
+      focus(index + 1);
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      focus(index - 1);
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      focus(0);
+    } else if (event.key === "End") {
+      event.preventDefault();
+      focus(tabs.length - 1);
+    }
+  }
+
+  return (
+    <div
+      role="tablist"
+      aria-label={label}
+      onKeyDown={onKeyDown}
+      className={`flex gap-xs overflow-x-auto border-b border-border ${className}`}
+    >
+      {tabs.map((tab) => {
+        const selected = tab.value === value;
+        return (
+          <Link
+            key={tab.value}
+            href={tab.href}
+            role="tab"
+            aria-selected={selected}
+            aria-current={selected ? "page" : undefined}
+            tabIndex={selected ? 0 : -1}
+            ref={(node) => {
+              if (node) refs.current.set(tab.value, node);
+              else refs.current.delete(tab.value);
+            }}
+            className={
+              "flex items-center gap-xs border-b-2 px-md py-sm text-body whitespace-nowrap transition-colors duration-fast " +
+              "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary " +
+              (selected
+                ? "border-primary font-semibold text-primary"
+                : "border-transparent text-ink-secondary hover:border-border-strong hover:text-ink")
+            }
+          >
+            {tab.label}
+            {tab.count === undefined ? null : (
+              <span className="text-caption text-ink-muted" data-numeric>
+                {tab.count}
+              </span>
+            )}
+          </Link>
+        );
+      })}
     </div>
   );
 }

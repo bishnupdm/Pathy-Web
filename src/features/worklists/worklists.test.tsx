@@ -5,6 +5,8 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 
 import { NAV_GROUPS } from "@/components/shell/nav-items";
+import { OPERATIONS_TABS } from "@/features/operations/tabs";
+import type { OperationsTabId } from "@/features/operations/tabs";
 import { QUEUE_VIEWS, currentView, viewHref, visibleViews } from "./definitions";
 
 /**
@@ -170,13 +172,20 @@ afterEach(() => {
 // ------------------------------------------------------------ definitions
 
 describe("the queue definitions", () => {
-  it("names only queues an existing screen serves", () => {
-    const hrefs = new Set(NAV_GROUPS.flatMap((group) => group.items.map((item) => item.href)));
+  it("names only queues an existing tab serves", () => {
+    const tabs = new Set(OPERATIONS_TABS.map((tab) => tab.id));
 
     for (const view of QUEUE_VIEWS) {
-      expect(hrefs.has(view.screen), `${view.id} hangs off ${view.screen}`).toBe(true);
-      expect(viewHref(view)).toContain("?");
+      expect(tabs.has(view.tab), `${view.id} hangs off ${view.tab}`).toBe(true);
+      // Every pill is a URL on the merged screen, carrying its tab and its
+      // filters (§S.4.5).
+      expect(viewHref(view)).toContain(`/operations?tab=${view.tab}`);
     }
+  });
+
+  it("still hangs the merged screen off a rail entry", () => {
+    const hrefs = new Set(NAV_GROUPS.flatMap((group) => group.items.map((item) => item.href)));
+    expect(hrefs.has("/operations")).toBe(true);
   });
 
   it("names no queue the server cannot answer", () => {
@@ -214,9 +223,10 @@ describe("the queue definitions", () => {
   });
 
   it("does not hand a referring doctor the laboratory's queues", () => {
-    // `result:read` describes a doctor too, which is why `/worklist` is
-    // gated on it **and** one of result:enter / result:verify /
-    // dashboard:read. The strip asks the rail rather than asking again.
+    // `result:read` describes a doctor too, which is why the `laboratory`
+    // tab is gated on it **and** one of result:enter / result:verify /
+    // dashboard:read. The strip asks the tab rather than asking again — the
+    // merge had to carry this gate across or re-open the leak (§S.3 S-6).
     const seen = ids(ROLES.doctor);
     expect(seen).not.toContain("entry-not-started");
     expect(seen).not.toContain("entry-in-progress");
@@ -246,44 +256,44 @@ describe("the queue definitions", () => {
   });
 
   it("matches the current view by every parameter it names, and no other", () => {
-    const at = (pathname: string, query = "") =>
-      currentView(pathname, new URLSearchParams(query))?.id ?? null;
+    const at = (tab: OperationsTabId, query = "") =>
+      currentView(tab, new URLSearchParams(query))?.id ?? null;
 
     // Paging through a queue is still that queue.
-    expect(at("/samples", "status=PENDING&page=3")).toBe("to-draw");
-    expect(at("/samples", "status=COLLECTED")).toBe("awaiting-reception");
-    // `/samples` opens on OUTSTANDING, which spans both of its queues: the
+    expect(at("collection", "status=PENDING&page=3")).toBe("to-draw");
+    expect(at("collection", "status=COLLECTED")).toBe("awaiting-reception");
+    // Collection opens on OUTSTANDING, which spans both of its queues: the
     // list is wider than either, so neither is marked.
-    expect(at("/samples")).toBeNull();
-    expect(at("/samples", "status=RECEIVED")).toBeNull();
-    // A stage on the wrong screen is not a queue.
-    expect(at("/worklist", "status=PENDING")).toBeNull();
-    expect(at("/worklist", "stage=PENDING")).toBe("entry-not-started");
+    expect(at("collection")).toBeNull();
+    expect(at("collection", "status=RECEIVED")).toBeNull();
+    // A stage on the wrong tab is not a queue.
+    expect(at("laboratory", "status=PENDING")).toBeNull();
+    expect(at("laboratory", "stage=PENDING")).toBe("entry-not-started");
   });
 
-  it("marks a screen that is sitting on one of these queues by default", () => {
-    const at = (pathname: string, query = "") =>
-      currentView(pathname, new URLSearchParams(query))?.id ?? null;
+  it("marks a tab that is sitting on one of these queues by default", () => {
+    const at = (tab: OperationsTabId, query = "") =>
+      currentView(tab, new URLSearchParams(query))?.id ?? null;
 
-    // `/reports` opens on what is waiting to go out, and a filter equal to
-    // a screen's default is written by leaving the parameter off — so this
+    // The reports tab opens on what is waiting to go out, and a filter equal
+    // to a tab's default is written by leaving the parameter off — so this
     // state has to mark the queue it is actually showing.
-    expect(at("/reports")).toBe("awaiting-release");
-    expect(at("/deliveries")).toBe("delivery-failed");
+    expect(at("reports")).toBe("awaiting-release");
+    expect(at("deliveries")).toBe("delivery-failed");
 
-    // Never two at once, and never one the screen has been moved off.
-    expect(at("/reports", "view=awaiting-generation")).toBe("awaiting-generation");
-    expect(at("/reports", "status=RELEASED")).toBeNull();
-    expect(at("/deliveries", "status=SENT")).toBeNull();
+    // Never two at once, and never one the tab has been moved off.
+    expect(at("reports", "view=awaiting-generation")).toBe("awaiting-generation");
+    expect(at("reports", "status=RELEASED")).toBeNull();
+    expect(at("deliveries", "status=SENT")).toBeNull();
   });
 });
 
 // ----------------------------------------------------------------- strip
 
 describe("the queue strip", () => {
-  async function renderStrip() {
+  async function renderStrip(tab: OperationsTabId = "collection") {
     const { WorklistSurface } = await import("./worklist-surface");
-    return render(<WorklistSurface />);
+    return render(<WorklistSurface tab={tab} />);
   }
 
   it("renders a link per queue, to the queue's own URL", async () => {
@@ -293,14 +303,28 @@ describe("the queue strip", () => {
     const strip = screen.getByRole("navigation", { name: "Operational queues" });
     expect(within(strip).getByRole("link", { name: "To draw" })).toHaveProperty(
       "href",
-      expect.stringContaining("/samples?status=PENDING") as unknown as string,
+      expect.stringContaining("/operations?tab=collection&status=PENDING") as unknown as string,
     );
+  });
+
+  it("carries only the open tab's queues, not all nine", async () => {
+    // The whole point of the merge: a pill is a filter on the list below it,
+    // never a jump to another screen (§S.4.5). Moving between queues is the
+    // tab row's job.
+    // A verifier holds all four tabs, so all nine queues are theirs — and
+    // they still see only the two that belong to the tab they are standing on.
+    permissions.current = ROLES.verifier;
+    await renderStrip("deliveries");
+
+    const strip = screen.getByRole("navigation", { name: "Operational queues" });
+    expect(within(strip).getByRole("link", { name: "Queued" })).toBeTruthy();
+    expect(within(strip).queryByRole("link", { name: "To draw" })).toBeNull();
+    expect(within(strip).queryByRole("link", { name: "Awaiting release" })).toBeNull();
   });
 
   it("marks the queue the screen is showing, for a reader as well", async () => {
     permissions.current = ROLES.collector;
-    route.pathname = "/samples";
-    route.params = new URLSearchParams("status=COLLECTED");
+    route.params = new URLSearchParams("tab=collection&status=COLLECTED");
     await renderStrip();
 
     expect(screen.getByRole("link", { name: "Awaiting reception" })).toHaveProperty(
@@ -323,6 +347,15 @@ describe("the queue strip", () => {
   it("renders nothing at all rather than an empty strip", async () => {
     permissions.current = ROLES.accountant;
     const { container } = await renderStrip();
+    expect(container.firstChild).toBeNull();
+  });
+
+  it("renders nothing for a tab whose queues this caller cannot see", async () => {
+    // A doctor holds `report:read` and so may stand on the reports tab, but
+    // generation is not theirs — one pill left, which is the list already in
+    // front of them rather than a choice.
+    permissions.current = ROLES.doctor;
+    const { container } = await renderStrip("reports");
     expect(container.firstChild).toBeNull();
   });
 
@@ -359,8 +392,7 @@ describe("awaiting generation", () => {
 
   async function renderReports() {
     permissions.current = ROLES.verifier;
-    route.pathname = "/reports";
-    const { default: ReportsPage } = await import("@/app/(app)/reports/page");
+    const { ReportsScreen: ReportsPage } = await import("@/features/reports/reports-screen");
     return render(<ReportsPage />);
   }
 
@@ -463,18 +495,27 @@ describe("awaiting generation", () => {
 // ------------------------------------------------- the screens behind them
 
 /**
- * Acceptance 1, per screen: the URL a view names is the request the screen
+ * Acceptance 1, per queue: the URL a view names is the request the screen
  * issues, which is what makes the view a place to come back to rather than
  * a filter somebody has to set again.
+ *
+ * Rendered through the **merged screen** since the four queues became tabs
+ * of it (§S.4.5) — that is the wiring a pill now exercises: the tab resolves,
+ * the tab's screen reads the same filters off the same URL, and the strip is
+ * rendered once by the page rather than four times by the screens.
  */
 describe("every view lands on the list it names", () => {
-  it("opens the specimen list on the stage the view asked for", async () => {
-    permissions.current = ROLES.collector;
-    route.pathname = "/samples";
-    route.params = new URLSearchParams("status=PENDING");
+  async function openTab(tab: string, query: string, grants: readonly string[]) {
+    permissions.current = grants;
+    route.pathname = "/operations";
+    route.params = new URLSearchParams(`tab=${tab}&${query}`);
 
-    const { default: SamplesPage } = await import("@/app/(app)/samples/page");
-    render(<SamplesPage />);
+    const { default: OperationsPage } = await import("@/app/(app)/operations/page");
+    render(<OperationsPage />);
+  }
+
+  it("opens the specimen list on the stage the view asked for", async () => {
+    await openTab("collection", "status=PENDING", ROLES.collector);
 
     await waitFor(() => {
       expect(calls).toContain("GET /api/v1/samples?page=1&pageSize=25&status=PENDING");
@@ -483,12 +524,7 @@ describe("every view lands on the list it names", () => {
   });
 
   it("opens the worklist on the stage the view asked for", async () => {
-    permissions.current = ROLES.technician;
-    route.pathname = "/worklist";
-    route.params = new URLSearchParams("stage=IN_PROGRESS");
-
-    const { default: WorklistPage } = await import("@/app/(app)/worklist/page");
-    render(<WorklistPage />);
+    await openTab("laboratory", "stage=IN_PROGRESS", ROLES.technician);
 
     await waitFor(() => {
       expect(calls).toContain("GET /api/v1/worklist?page=1&pageSize=25&stage=IN_PROGRESS");
@@ -497,17 +533,23 @@ describe("every view lands on the list it names", () => {
   });
 
   it("opens the delivery list on the status the view asked for", async () => {
-    permissions.current = ROLES.verifier;
-    route.pathname = "/deliveries";
-    route.params = new URLSearchParams("status=PENDING");
-
-    const { default: DeliveriesPage } = await import("@/app/(app)/deliveries/page");
-    render(<DeliveriesPage />);
+    await openTab("deliveries", "status=PENDING", ROLES.verifier);
 
     await waitFor(() => {
       expect(calls).toContain("GET /api/v1/deliveries?page=1&pageSize=25&status=PENDING");
     });
     expect(screen.getByRole("navigation", { name: "Operational queues" })).toBeTruthy();
+  });
+
+  it("falls back to a tab this caller holds rather than refusing", async () => {
+    // A stale bookmark naming somebody else's queue. §S.4.5: a closed tab is
+    // absent, and the screen lands on work rather than on an error.
+    await openTab("deliveries", "status=PENDING", ROLES.collector);
+
+    await waitFor(() => {
+      expect(calls.some((call) => call.includes("/api/v1/samples"))).toBe(true);
+    });
+    expect(calls.some((call) => call.includes("/api/v1/deliveries"))).toBe(false);
   });
 
   it("puts a filter chosen on the screen onto the URL", async () => {
@@ -517,7 +559,7 @@ describe("every view lands on the list it names", () => {
     route.pathname = "/samples";
     route.params = new URLSearchParams("status=PENDING");
 
-    const { default: SamplesPage } = await import("@/app/(app)/samples/page");
+    const { CollectionScreen: SamplesPage } = await import("@/features/samples/collection-screen");
     render(<SamplesPage />);
     await waitFor(() => {
       expect(calls.length).toBeGreaterThan(0);

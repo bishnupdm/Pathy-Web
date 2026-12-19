@@ -865,7 +865,7 @@ describe("Specimen reception", () => {
 describe("the collection list", () => {
   async function renderList() {
     permissions.current = ["sample:read", "sample:collect"];
-    const { default: SamplesPage } = await import("@/app/(app)/samples/page");
+    const { CollectionScreen: SamplesPage } = await import("@/features/samples/collection-screen");
     const view = render(<SamplesPage />);
     await waitFor(() => {
       expect(calls.length).toBeGreaterThan(0);
@@ -950,7 +950,7 @@ describe("the collection list", () => {
   });
 
   it("refuses the screen to somebody who cannot read a specimen", async () => {
-    const { default: SamplesPage } = await import("@/app/(app)/samples/page");
+    const { CollectionScreen: SamplesPage } = await import("@/features/samples/collection-screen");
     permissions.current = [];
     render(<SamplesPage />);
 

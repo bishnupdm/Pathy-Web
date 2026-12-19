@@ -5,6 +5,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { ALL_BRANCHES, branchFilter } from "@/lib/branch-context";
+import { visibleTabs } from "@/features/operations/tabs";
 import { isActive, isVisible, NAV_GROUPS, OPERATIONS } from "./nav-items";
 
 /**
@@ -287,12 +288,47 @@ function operationsFor(codes: readonly string[]): string[] {
   return OPERATIONS.filter((item) => isVisible(item, can)).map((item) => item.label);
 }
 
+/**
+ * The `/operations` tabs a caller would be offered.
+ *
+ * The four queues were four rail entries until they were merged (§S.4.5), so
+ * what `operationsFor` used to assert about `Collection`, `Laboratory`,
+ * `Reports` and `Deliveries` is asserted here instead. Nothing about who sees
+ * which queue changed — only where the gate is written.
+ */
+function tabsFor(codes: readonly string[]): string[] {
+  const can = (permission: string) => codes.includes(permission);
+  return visibleTabs(can).map((tab) => tab.label);
+}
+
 describe("isVisible", () => {
   const entry = { href: "/x", label: "X", permission: "a:read", icon: () => null } as never;
 
   it("requires the entry's own permission", () => {
     expect(isVisible(entry, (p) => p === "a:read")).toBe(true);
     expect(isVisible(entry, () => false)).toBe(false);
+  });
+
+  it("lets one entry bring its own predicate, and takes it as the whole gate", () => {
+    // `Operations` is visible when any of its four tabs is — a disjunction of
+    // conjunctions that `permission` + `anyOf` cannot express (§S.4.5).
+    const predicated = {
+      href: "/y",
+      label: "Y",
+      icon: () => null,
+      visibleWhen: (can: (p: string) => boolean) => can("b:read") || can("c:read"),
+    } as never;
+
+    expect(isVisible(predicated, (p) => p === "b:read")).toBe(true);
+    expect(isVisible(predicated, (p) => p === "c:read")).toBe(true);
+    expect(isVisible(predicated, () => false)).toBe(false);
+  });
+
+  it("denies an entry that declares no gate at all", () => {
+    // Default-deny: a missing gate is a mistake, and the safe reading of a
+    // mistake is "nobody" rather than "everybody".
+    const ungated = { href: "/z", label: "Z", icon: () => null } as never;
+    expect(isVisible(ungated, () => true)).toBe(false);
   });
 
   it("requires the permission AND one of anyOf, when anyOf is present", () => {
@@ -308,57 +344,33 @@ describe("isVisible", () => {
 });
 
 describe("navigation for the default roles", () => {
+  // `Visits`, `Orders`, `Queues`, `Specimen reception` and `Billing` are
+  // pulled from the rail for now, regardless of permission — see
+  // HIDDEN_PAGES.md at the repo root. `operationsFor` reflects that; it is
+  // `tabsFor` (reading `visibleTabs` directly, untouched by the hide) that
+  // still carries each role's fine-grained queue access below. `Bills` is
+  // the one new entry alongside them — same `billing:read` gate as the
+  // hidden `Billing` entry, a different screen.
   it("shows a receptionist the front-desk entries and no laboratory queue", () => {
-    // `Registration` arrived with UI-13 and is gated on `patient:create`
-    // **and** `visit:create` — the two acts the workspace performs. It is
-    // first because that is where the front desk's day starts.
-    expect(operationsFor(DEFAULT_ROLES.receptionist)).toEqual([
-      "Registration",
-      "Patients",
-      "Visits",
-      "Orders",
-      "Reports",
-      "Deliveries",
-      "Billing",
-    ]);
-  });
-
-  it("shows no registration workspace to a role that cannot open a visit", () => {
-    // Every other default role lacks `patient:create`, `visit:create` or
-    // both, and a workspace that stopped at step ② would be worse than the
-    // patient list they already have.
-    for (const role of [
-      DEFAULT_ROLES.technician,
-      DEFAULT_ROLES.verifier,
-      DEFAULT_ROLES.sampleCollector,
-      DEFAULT_ROLES.branchManager,
-      DEFAULT_ROLES.accountant,
-      DEFAULT_ROLES.doctor,
-    ]) {
-      expect(operationsFor(role)).not.toContain("Registration");
-    }
+    expect(operationsFor(DEFAULT_ROLES.receptionist)).toEqual(["Patients", "Bills"]);
+    // No `sample:read` and no `result:read`: two of the four queues are not
+    // theirs, and they are absent from the tab row rather than disabled.
+    expect(tabsFor(DEFAULT_ROLES.receptionist)).toEqual(["Reports", "Deliveries"]);
   });
 
   it("shows a sample collector only collection and its context", () => {
-    expect(operationsFor(DEFAULT_ROLES.sampleCollector)).toEqual([
-      "Patients",
-      "Visits",
-      "Orders",
-      "Collection",
-    ]);
+    expect(operationsFor(DEFAULT_ROLES.sampleCollector)).toEqual(["Patients"]);
+    // One tab, which is the merge's one real cost: they reach `/operations`
+    // and find only the queue they work.
+    expect(tabsFor(DEFAULT_ROLES.sampleCollector)).toEqual(["Collection"]);
   });
 
   it("shows a technician the reception desk and the laboratory queue", () => {
-    // `Specimen reception` arrived with UI-17 and is gated on
-    // `sample:receive` — which the Technician role holds and the Verifier,
-    // Collector and Branch Manager roles do not.
-    expect(operationsFor(DEFAULT_ROLES.technician)).toEqual([
-      "Patients",
-      "Orders",
-      "Collection",
-      "Specimen reception",
-      "Laboratory",
-    ]);
+    expect(operationsFor(DEFAULT_ROLES.technician)).toEqual(["Patients"]);
+    // `sample:receive` — held by the Technician role and not by the
+    // Verifier, Collector or Branch Manager roles — still decides the tab
+    // row even though `Specimen reception`'s own rail entry is hidden.
+    expect(tabsFor(DEFAULT_ROLES.technician)).toEqual(["Collection", "Laboratory"]);
   });
 
   it("shows no reception desk to roles that cannot receive", () => {
@@ -373,9 +385,8 @@ describe("navigation for the default roles", () => {
   });
 
   it("shows a verifier the queue and both report surfaces", () => {
-    expect(operationsFor(DEFAULT_ROLES.verifier)).toEqual([
-      "Patients",
-      "Orders",
+    expect(operationsFor(DEFAULT_ROLES.verifier)).toEqual(["Patients"]);
+    expect(tabsFor(DEFAULT_ROLES.verifier)).toEqual([
       "Collection",
       "Laboratory",
       "Reports",
@@ -384,33 +395,36 @@ describe("navigation for the default roles", () => {
   });
 
   it("shows a branch manager everything they oversee, laboratory included", () => {
-    // `result:read` plus `dashboard:read` — "you oversee the branch".
-    expect(operationsFor(DEFAULT_ROLES.branchManager)).toContain("Laboratory");
+    // `result:read` plus `dashboard:read` — "you oversee the branch" — still
+    // decides the tab row; `Queues`' own rail entry is hidden regardless.
+    expect(operationsFor(DEFAULT_ROLES.branchManager)).not.toContain("Queues");
+    expect(tabsFor(DEFAULT_ROLES.branchManager)).toContain("Laboratory");
   });
 
   it("shows an accountant no laboratory queue despite dashboard:read", () => {
-    // Excluded by the base `result:read`, not by `anyOf`.
-    expect(operationsFor(DEFAULT_ROLES.accountant)).toEqual([
-      "Dashboard",
-      "Patients",
-      "Orders",
-      "Billing",
-    ]);
+    // Excluded by the base `result:read`, not by `anyOf`. Holding none of the
+    // four tabs, they are offered no `Operations` entry either (which is now
+    // true of every role, `Queues` being hidden outright).
+    expect(operationsFor(DEFAULT_ROLES.accountant)).toEqual(["Dashboard", "Patients", "Bills"]);
+    expect(tabsFor(DEFAULT_ROLES.accountant)).toEqual([]);
   });
 
   it("shows a referring doctor neither the worklist nor the delivery queue", () => {
-    expect(operationsFor(DEFAULT_ROLES.doctor)).toEqual(["Patients", "Orders", "Reports"]);
+    expect(operationsFor(DEFAULT_ROLES.doctor)).toEqual(["Patients"]);
+    // `tabsFor` is where this still shows: the two queues it used to hide
+    // from them must not arrive with it even once `Queues` itself is back —
+    // `result:read` alone describes a doctor (§S.3 S-6) and `report:deliver`
+    // is not theirs (PRA-034).
+    expect(tabsFor(DEFAULT_ROLES.doctor)).toEqual(["Reports"]);
   });
 
   it("never offers an entry for a route that does not exist", () => {
     // §84: a navigation entry is never added for a module that is not
-    // built. `Specimen reception` joined the rail with UI-17 and
-    // `Registration` with UI-13, each when its route was built. Inventory
-    // and audit have no module at all — `audit:read` has no controller
-    // behind it — so neither may appear until one exists.
+    // built. `Specimen reception` joined the rail with UI-17, when its route
+    // was built. Inventory and audit have no module at all — `audit:read`
+    // has no controller behind it — so neither may appear until one exists.
     const labels = NAV_GROUPS.flatMap((group) => group.items.map((item) => item.label));
     expect(labels).toContain("Specimen reception");
-    expect(labels).toContain("Registration");
     expect(labels).not.toContain("Inventory");
     expect(labels).not.toContain("Audit");
   });

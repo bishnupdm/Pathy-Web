@@ -9,17 +9,26 @@ import { appConfig } from "@/config/app";
  * light page. The rail is `sidebar` descending to `sidebar-deep`
  * (docs/DESIGN.md §14), so neither can be laid straight onto it.
  *
- * The two halves are therefore treated differently, and the reason is in
- * the artwork rather than in taste:
+ * **Both halves reverse.** `brightness-0 invert` takes every opaque pixel
+ * to white and leaves the alpha untouched, which is the reverse lockup a
+ * brand sheet would ship. Neither half needs a tile, which is what keeps
+ * the head of the rail dark.
  *
- * - **The mark keeps its colour, on a `surface` tile.** It is built from
- *   two opaque tones, teal over navy, so flattening it to a single ink
- *   would merge them and swallow the cross inside the P. A tile is the
- *   honest way to show a full-colour mark on a dark field.
- * - **The wordmark is one tone, so it reverses.** `brightness-0 invert`
- *   takes every opaque pixel to white and leaves the alpha alone, which is
- *   the reverse lockup a brand sheet would ship. It needs no tile, which is
- *   what keeps the head of the rail dark.
+ * The mark used to be the exception: it was shown in full colour on a
+ * `surface` tile, on the reasoning that it is built from two opaque tones,
+ * teal over navy, and that flattening it to one ink would merge them and
+ * swallow the cross inside the P. The first half of that is true and the
+ * conclusion did not follow — **the cross is not ink, it is a hole.**
+ * Measured from `IconLogo.png`: of 7,115 opaque pixels, 0 are near-white,
+ * and the cross and the gap between the swoosh and the bowl are alpha-0.
+ * Reversing therefore keeps every boundary that carries the mark's shape,
+ * because each is drawn as transparency rather than as a change of tone.
+ * The cross reads as rail-green through a white P, which is more contrast
+ * than it had sitting on a white tile, not less.
+ *
+ * What is genuinely lost is the teal-to-navy modelling and the mint of the
+ * swoosh. That is the ordinary cost of a one-colour reverse lockup, and it
+ * is the trade the wordmark beside it has always made.
  *
  * The wordmark is cropped to its own band. Measured from the file: the
  * wordmark inks rows 20–88 of 139 and the strapline rows 105–117. At the
@@ -32,7 +41,10 @@ import { appConfig } from "@/config/app";
 export function BrandLockup({ wordmark }: { wordmark: boolean }) {
   return (
     <div className="flex items-center gap-sm">
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-surface">
+      {/* The box stays 36px with the tile gone: `sidebar.tsx` puts the nav
+          icon column on the same left edge as this mark, so changing its
+          footprint would pull the whole rail out of alignment. */}
+      <span className="flex size-9 shrink-0 items-center justify-center">
         <Image
           src="/IconLogo.png"
           // Decorative when the wordmark is beside it: the wordmark's own
@@ -40,7 +52,7 @@ export function BrandLockup({ wordmark }: { wordmark: boolean }) {
           alt={wordmark ? "" : appConfig.shortName}
           width={126}
           height={138}
-          className="h-7 w-auto"
+          className="h-8 w-auto brightness-0 invert"
           priority
         />
       </span>

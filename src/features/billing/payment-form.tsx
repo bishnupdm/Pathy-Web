@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 
 import { ApiError, apiData } from "@/lib/api-client";
-import { formatMoney, halfMoney, subtractMoney, toMinorUnits } from "@/lib/money";
+import { AMOUNT_PATTERN, formatMoney, halfMoney, subtractMoney, toMinorUnits } from "@/lib/money";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
@@ -12,9 +12,6 @@ import { MoneySummary } from "@/components/ui/money-summary";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { METHOD_LABEL, PAYMENT_METHODS } from "./types";
 import type { Invoice, Payment, PaymentMethod } from "./types";
-
-/** The same shape the API validates: positive, at most two decimal places. */
-const AMOUNT_PATTERN = /^\d{1,10}(\.\d{1,2})?$/;
 
 /** Settling the whole balance, or taking something towards it. */
 type Settlement = "full" | "part";

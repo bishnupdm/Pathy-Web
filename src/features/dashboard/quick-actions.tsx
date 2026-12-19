@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ListChecks, Printer, UserPlus, type LucideIcon } from "lucide-react";
 
 import { useAuth } from "@/lib/auth-context";
-import { registrationDestination } from "@/components/shell/nav-items";
+import { tabHref } from "@/features/operations/tabs";
 import { Surface } from "@/components/ui/surface";
 
 /**
@@ -41,8 +41,8 @@ interface QuickAction {
 const ACTIONS: readonly QuickAction[] = [
   {
     id: "register",
-    // The fallback. `registrationDestination` upgrades it to the
-    // workspace for a caller the rail would offer it to (PRA-030).
+    // The patient list: searching first is the act, and registering is the
+    // button on it that opens the form.
     href: "/patients",
     label: "Register a patient",
     description: "Search first — a duplicate is two histories that never meet.",
@@ -59,7 +59,7 @@ const ACTIONS: readonly QuickAction[] = [
   },
   {
     id: "worklist",
-    href: "/worklist",
+    href: tabHref("laboratory"),
     // As the rail names it (UI-18).
     label: "Open the laboratory worklist",
     description: "Everything the laboratory still owes, oldest and most urgent first.",
@@ -70,12 +70,7 @@ const ACTIONS: readonly QuickAction[] = [
 
 export function QuickActions() {
   const { can } = useAuth();
-  // Visibility is unchanged — `patient:create` still decides whether the
-  // register action is offered at all. Only its destination is resolved.
-  const registerHref = registrationDestination(can);
-  const actions = ACTIONS.filter((action) => can(action.permission)).map((action) =>
-    action.id === "register" ? { ...action, href: registerHref } : action,
-  );
+  const actions = ACTIONS.filter((action) => can(action.permission));
 
   if (actions.length === 0) return null;
 

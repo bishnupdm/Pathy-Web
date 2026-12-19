@@ -22,7 +22,7 @@ import { Surface } from "./surface";
  *   cannot overlap.
  * - Patient detail bleeds `-mx-xxl` to meet the page gutter.
  * - The result sheet pulls `-mt-xl` to cancel the scrollport's top padding.
- * - Two of them are `Surface level="band"`; two are bare `bg-canvas`.
+ * - Two of them are `Surface level="band"`; two are bare `bg-surface`.
  *
  * So this is a positioning primitive, not a layout. It exists so that no
  * fifth bar can pick its own number — and so that raising the page layer
@@ -40,7 +40,7 @@ export function StickyBar({
   edge?: "top" | "bottom";
   /**
    * Renders through `Surface` at this level. Omit for a bare element — the
-   * two bars that paint themselves `bg-canvas` rather than taking a surface.
+   * two bars that paint themselves `bg-surface` rather than taking a surface.
    */
   level?: "flat" | "outline" | "raised" | "band";
   /** `aside` or `section` where the content warrants a landmark. */

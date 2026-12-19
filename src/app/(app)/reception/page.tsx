@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ScanLine } from "lucide-react";
 
 import { useAuth } from "@/lib/auth-context";
+import { tabHref } from "@/features/operations/tabs";
 import { branchFilter, useBranch } from "@/lib/branch-context";
 import { usePaginatedList } from "@/lib/use-paginated-list";
 import { useToast } from "@/lib/use-toast";
@@ -278,7 +279,7 @@ function ReceptionDesk() {
         title="Specimen reception"
         description="Scan each tube as it arrives. Accept it into the laboratory, or refuse it with a reason."
         action={
-          <Link href="/samples">
+          <Link href={tabHref("collection")}>
             <Button type="button" variant="secondary">
               Collection
             </Button>

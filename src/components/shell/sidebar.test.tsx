@@ -1,9 +1,23 @@
 // @vitest-environment jsdom
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 import { Sidebar } from "./sidebar";
+
+/**
+ * The rail renders one control that navigates on its own — the Quick Bill
+ * pill — so these suites need a router. The factory only closes over
+ * `routerPush`; it is read when a render calls `useRouter`, by which time
+ * the binding exists. `restoreMocks` in `vitest.config.mts` clears the
+ * recorded calls between cases.
+ */
+const routerPush = vi.fn();
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: routerPush, replace: vi.fn(), prefetch: vi.fn() }),
+  usePathname: () => "/dashboard",
+  useSearchParams: () => new URLSearchParams(),
+}));
 
 /**
  * The collapsed rail's hover label.
@@ -195,5 +209,80 @@ describe("Sidebar identity", () => {
   it("keeps the product name in the collapsed tooltip when there is no tenant", () => {
     renderRail("", "", true);
     expect(document.querySelector('[title="Pramalis"]')).toBeTruthy();
+  });
+});
+
+/**
+ * The quick-action pill.
+ *
+ * It opens the quick-bill sheet, and it is still a button rather than a
+ * link: it is an action the rail offers, not an entry in the navigation it
+ * deliberately sits outside. These cover where it sits, that a 72px rail
+ * can still say what it is, and that it goes where it says it goes.
+ */
+describe("Quick Bill", () => {
+  afterEach(cleanup);
+
+  function renderRail(collapsed = false) {
+    render(
+      <Sidebar
+        pathname="/dashboard"
+        can={() => true}
+        tenantCode="T1"
+        branchLabel=""
+        collapsed={collapsed}
+        onToggleCollapsed={() => {}}
+        badges={{}}
+      />,
+    );
+    return screen.getByRole("button", { name: "Quick Bill" });
+  }
+
+  it("sits above the first group, which is Operations", () => {
+    const button = renderRail();
+    const [first] = screen.getAllByRole("link");
+    if (!first) throw new Error("expected the rail to render at least one nav link");
+    expect(screen.getByText("Operations")).toBeTruthy();
+    expect(button.compareDocumentPosition(first)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it("is an action, so it is not inside the navigation landmark", () => {
+    const button = renderRail();
+    const nav = screen.getByRole("navigation", { name: "Main navigation" });
+    expect(nav.contains(button)).toBe(false);
+  });
+
+  it("keeps its accessible name when the rail collapses to 72px", () => {
+    // The visible label goes to `sr-only` at 72px; the name must not go
+    // with it, or the button becomes an unlabelled plus sign.
+    expect(renderRail(true)).toBeTruthy();
+  });
+
+  it("takes the rail's shared label on hover when collapsed, as an entry does", () => {
+    const button = renderRail(true);
+    expect(document.querySelector("span.fixed")).toBeNull();
+    fireEvent.mouseEnter(button);
+    expect(document.querySelector("span.fixed")?.textContent).toBe("Quick Bill");
+    fireEvent.mouseLeave(button);
+    expect(document.querySelector("span.fixed")).toBeNull();
+  });
+
+  it("stays silent on hover when the rail is open and the label is already read", () => {
+    fireEvent.mouseEnter(renderRail());
+    expect(document.querySelector("span.fixed")).toBeNull();
+  });
+
+  it("opens the quick-bill sheet", () => {
+    fireEvent.click(renderRail());
+    expect(routerPush.mock.calls).toEqual([["/quickbill"]]);
+  });
+
+  it("takes its tooltip down on the way, so it does not outlive the screen", () => {
+    // The collapsed rail's label is `fixed` and lives in the shell, not in
+    // the button — nothing unmounts it when the route changes under it.
+    const button = renderRail(true);
+    fireEvent.mouseEnter(button);
+    fireEvent.click(button);
+    expect(document.querySelector("span.fixed")).toBeNull();
   });
 });

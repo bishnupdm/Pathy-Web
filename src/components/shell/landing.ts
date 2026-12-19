@@ -3,7 +3,9 @@
 import { derivePersona } from "@/features/dashboard/use-persona";
 import type { Persona } from "@/features/dashboard/use-persona";
 
-import { isVisible, NAV_GROUPS } from "./nav-items";
+import { isTabVisible, TAB_BY_ID, tabHref } from "@/features/operations/tabs";
+
+import { isHidden, isVisible, NAV_GROUPS } from "./nav-items";
 import type { NavItem } from "./nav-items";
 
 /**
@@ -54,19 +56,19 @@ import type { NavItem } from "./nav-items";
  * attention right now", and it already reorders itself per persona.
  */
 const PREFERRED: Record<Persona, readonly string[]> = {
-  // `/registration` first from UI-13: it is the screen the whole
-  // register-order-bill path now happens on, and landing a receptionist on
-  // the patient list instead would be the same miss this file was written
-  // to fix, one level up. It falls through to `/patients` for anybody whose
-  // grants do not open the workspace — the candidate is resolved through
-  // the rail entry's own gate, like every other.
-  reception: ["/registration", "/patients", "/visits", "/orders"],
-  collection: ["/samples", "/reception"],
-  // The bench, then the desk it receives at — `/worklist` is hidden from a
-  // caller without `result:read`, and a technician holding only
+  // The patient list first: it is where a walk-in is searched for before
+  // anything is written, and the register-order-bill path starts from the
+  // record it finds or creates.
+  reception: ["/patients", "/visits", "/orders"],
+  // A tab of `/operations` since the merge (§S.4.5), named by its URL so a
+  // collector still lands on the collection queue rather than on whichever
+  // tab happens to come first in the row.
+  collection: [tabHref("collection"), "/reception"],
+  // The bench, then the desk it receives at — the `laboratory` tab is hidden
+  // from a caller without `result:read`, and a technician holding only
   // `result:enter` should still land on work rather than on a patient list.
-  technician: ["/worklist", "/reception", "/samples"],
-  pathologist: ["/worklist", "/reports"],
+  technician: [tabHref("laboratory"), "/reception", tabHref("collection")],
+  pathologist: [tabHref("laboratory"), tabHref("reports")],
   billing: ["/billing"],
   manager: [],
   general: [],
@@ -79,8 +81,8 @@ const PREFERRED: Record<Persona, readonly string[]> = {
  * because it holds `payment:create` and that test comes before the
  * registration one. For the dashboard's question — which figure to lead
  * with — leading a front desk with the day's money is defensible. For this
- * question it is not: a receptionist's first screen is the register, not
- * the ledger.
+ * question it is not: a receptionist's first screen is the patient the day
+ * starts with, not the ledger.
  *
  * So the tie-break is here, where the landing decision lives, and
  * `derivePersona` is left exactly as it is. Changing the order there would
@@ -125,9 +127,50 @@ export function landingPath(can: (permission: string) => boolean): string | null
   ];
 
   for (const href of candidates) {
-    const item = ITEM_BY_HREF.get(href);
-    if (item !== undefined && isVisible(item, can)) return href;
+    if (reachable(href, can)) return href;
   }
 
   return null;
+}
+
+/**
+ * Whether this caller can actually open a candidate destination.
+ *
+ * Two kinds now, because three of the personas lead with a **tab** of
+ * `/operations` rather than a route of its own (§S.4.5):
+ *
+ * - a tab URL is resolved against that tab's own gate, so a technician is
+ *   still landed on the bench and a collector on the collection queue —
+ *   landing on `/operations` bare would hand whoever holds several tabs
+ *   whichever one comes first in the row, which is not what any of them does
+ *   all day;
+ * - anything else is a rail entry, resolved exactly as before.
+ *
+ * Unknown destinations answer `false`. A landing route that cannot be
+ * resolved must not be navigated to — that is the bug this module exists for.
+ */
+function reachable(href: string, can: (permission: string) => boolean): boolean {
+  const [path = "", query = ""] = href.split("?");
+
+  // A tab query (`/operations?tab=collection`) resolves against the tab's
+  // own gate below, bypassing `isVisible` entirely — so a page pulled from
+  // the rail via `HIDDEN_HREFS` (see HIDDEN_PAGES.md) needs its own check
+  // here, or a persona preferring a tab of it would still be auto-landed on
+  // a page nobody can navigate to from the rail.
+  if (isHidden(path)) return false;
+
+  if (path === "/operations") {
+    const asked = new URLSearchParams(query).get("tab");
+    const tab = asked === null ? undefined : TAB_BY_ID.get(asked);
+    // A bare `/operations` is reachable when any tab is, which is exactly
+    // what its rail entry already asks.
+    if (tab === undefined) {
+      const entry = ITEM_BY_HREF.get("/operations");
+      return entry !== undefined && isVisible(entry, can);
+    }
+    return isTabVisible(tab, can);
+  }
+
+  const item = ITEM_BY_HREF.get(href);
+  return item !== undefined && isVisible(item, can);
 }

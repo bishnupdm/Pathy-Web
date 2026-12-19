@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import { isTabVisible, OPERATIONS_TABS, TAB_BY_ID } from "@/features/operations/tabs";
+
 import { landingPath } from "./landing";
-import { isVisible, NAV_GROUPS } from "./nav-items";
+import { isHidden, isVisible, NAV_GROUPS } from "./nav-items";
 
 /**
  * Where a signed-in user starts — docs/UI_UX.md §4.2.1.
@@ -140,20 +142,62 @@ const ROLES = {
   doctor: ["patient:read", "order:read", "result:read", "report:read"],
 } as const;
 
-/** Every permission code any nav entry mentions, for the sweep below. */
+/**
+ * Every permission code that unlocks anything in the rail — the entries' own,
+ * plus the four `/operations` tabs', which is where those gates live since
+ * the merge (§S.4.5). Without the tabs' codes the single-permission sweep
+ * below would stop exercising four of the queues it was written to cover.
+ */
 const NAV_PERMISSIONS = [
-  ...new Set(
-    NAV_GROUPS.flatMap((group) =>
-      group.items.flatMap((item) => [item.permission, ...(item.anyOf ?? [])]),
+  ...new Set([
+    ...NAV_GROUPS.flatMap((group) =>
+      group.items.flatMap((item) => [
+        ...(item.permission === undefined ? [] : [item.permission]),
+        ...(item.anyOf ?? []),
+      ]),
     ),
-  ),
+    ...OPERATIONS_TABS.flatMap((tab) => [tab.permission, ...(tab.anyOf ?? [])]),
+  ]),
 ];
 
-/** The nav entry at a route, so a destination can be re-checked. */
-function entryAt(href: string) {
+/**
+ * Whether a landing destination is one this caller can actually open.
+ *
+ * Two kinds since the merge: a tab of `/operations`, checked against that
+ * tab's own gate, and a rail entry, checked as before. This mirrors
+ * `reachable` in `landing.ts` deliberately rather than importing it — the
+ * point of the sweep is to catch the two disagreeing.
+ */
+function opens(href: string, by: (permission: string) => boolean): boolean {
+  const [path = "", query = ""] = href.split("?");
+
+  // Mirrors the `isHidden` short-circuit in `reachable` (HIDDEN_PAGES.md) —
+  // without it this mirror would disagree with `reachable` about a tab of a
+  // page pulled from the rail, which is exactly the drift this sweep exists
+  // to catch.
+  if (isHidden(path)) return false;
+
+  if (path === "/operations") {
+    const asked = new URLSearchParams(query).get("tab");
+
+    // A bare `/operations` comes from the declared-order fallback and is
+    // reachable exactly when its rail entry is — which is "any tab at all",
+    // so the screen resolves one for whoever arrives.
+    if (asked === null) {
+      const entry = NAV_GROUPS.flatMap((group) => [...group.items]).find(
+        (item) => item.href === "/operations",
+      );
+      return entry !== undefined && isVisible(entry, by);
+    }
+
+    const tab = TAB_BY_ID.get(asked);
+    expect(tab, `${href} does not name a known tab`).toBeDefined();
+    return tab !== undefined && isTabVisible(tab, by);
+  }
+
   const entry = NAV_GROUPS.flatMap((group) => [...group.items]).find((item) => item.href === href);
   expect(entry, `${href} is not a navigation entry`).toBeDefined();
-  return entry;
+  return entry !== undefined && isVisible(entry, by);
 }
 
 describe("landingPath", () => {
@@ -166,31 +210,27 @@ describe("landingPath", () => {
   });
 
   it("sends each role without a dashboard grant to the work it does", () => {
-    // UI-13 built the registration workspace, so a receptionist's work is
-    // no longer "the patient list" — it is the screen the whole
-    // register-order-bill path happens on.
-    expect(landingPath(can(ROLES.receptionist))).toBe("/registration");
-    expect(landingPath(can(ROLES.collector))).toBe("/samples");
-    expect(landingPath(can(ROLES.technician))).toBe("/worklist");
-    expect(landingPath(can(ROLES.verifier))).toBe("/worklist");
+    expect(landingPath(can(ROLES.receptionist))).toBe("/patients");
+    // `/operations` is pulled from the rail for now (HIDDEN_PAGES.md), so a
+    // collector, technician and verifier no longer have a tab of it to land
+    // on — all three fall through to `/patients`, which `patient:read`
+    // still grants every one of them.
+    expect(landingPath(can(ROLES.collector))).toBe("/patients");
+    expect(landingPath(can(ROLES.technician))).toBe("/patients");
+    expect(landingPath(can(ROLES.verifier))).toBe("/patients");
   });
 
-  it("starts a front desk at the register rather than the ledger", () => {
+  it("starts a front desk at the patient list rather than the ledger", () => {
     // The default Receptionist holds `payment:create`, so `derivePersona`
     // calls them billing — right for which dashboard figure to lead with,
     // wrong for which screen to open. The tie-break is on registration
     // rights, so an accountant is unaffected.
     expect(
       landingPath(can(["patient:create", "visit:create", "patient:read", "payment:create"])),
-    ).toBe("/registration");
-    expect(landingPath(can(["payment:create", "billing:read", "patient:read"]))).toBe("/billing");
-  });
-
-  it("falls back to the patient list where the workspace is not open to them", () => {
-    // `/registration` needs `patient:create` **and** `visit:create`.
-    // Somebody who may register but not open a visit is better served by
-    // the list than by a workspace that stops at step ②.
-    expect(landingPath(can(["patient:create", "patient:read"]))).toBe("/patients");
+    ).toBe("/patients");
+    // `/billing` is hidden for now too (HIDDEN_PAGES.md), so this session's
+    // only reachable screen left is the patient list.
+    expect(landingPath(can(["payment:create", "billing:read", "patient:read"]))).toBe("/patients");
   });
 
   it("does not send a referring doctor to the laboratory's queue", () => {
@@ -202,9 +242,12 @@ describe("landingPath", () => {
 
   it("reads the permissions, not a role name", () => {
     // Same grants, named nothing at all: a laboratory that calls its
-    // technicians "Bench 2" lands them in the same place.
-    expect(landingPath(can(["result:read", "result:enter"]))).toBe("/worklist");
-    expect(landingPath(can(["sample:read", "sample:collect"]))).toBe("/samples");
+    // technicians "Bench 2" lands them in the same place. Both of these
+    // sessions' only operational screens are the hidden `/operations` tabs
+    // (HIDDEN_PAGES.md), and neither holds `patient:read` to fall back on,
+    // so there is deliberately nowhere left to send them.
+    expect(landingPath(can(["result:read", "result:enter"]))).toBeNull();
+    expect(landingPath(can(["sample:read", "sample:collect"]))).toBeNull();
   });
 
   it("falls back through the rail's own order for an unfamiliar grant", () => {
@@ -212,9 +255,11 @@ describe("landingPath", () => {
     // the first entry they can see is in administration.
     expect(landingPath(can(["user:read"]))).toBe("/settings/members");
     expect(landingPath(can(["masterdata:read"]))).toBe("/master-data/tests");
-    // Billing alone, with no payment rights: persona `general`, and the
-    // declared order finds the one screen they hold.
-    expect(landingPath(can(["billing:read"]))).toBe("/billing");
+    // Billing alone, with no payment rights: persona `general`. `/billing`
+    // itself is hidden for now (HIDDEN_PAGES.md), but `Bills` shares its
+    // `billing:read` gate and is not hidden, so that is where this grant
+    // lands.
+    expect(landingPath(can(["billing:read"]))).toBe("/bills");
   });
 
   it("has nowhere to send a membership that grants nothing", () => {
@@ -237,9 +282,8 @@ describe("landingPath", () => {
       const destination = landingPath(can(permissions));
       if (destination === null) continue;
 
-      const entry = entryAt(destination);
       expect(
-        entry !== undefined && isVisible(entry, can(permissions)),
+        opens(destination, can(permissions)),
         `${destination} is not visible to ${permissions.join(", ") || "a session with no grants"}`,
       ).toBe(true);
     }

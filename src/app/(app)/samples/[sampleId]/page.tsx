@@ -5,6 +5,7 @@ import Link from "next/link";
 
 import { ApiError, apiData } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
+import { tabHref } from "@/features/operations/tabs";
 import { resultHref } from "@/features/results/types";
 import { formatDateTime } from "@/lib/format";
 import { useToast } from "@/lib/use-toast";
@@ -184,7 +185,7 @@ export default function SampleDetailPage({ params }: { params: Promise<{ sampleI
   return (
     <div className="flex flex-col gap-xl">
       <PageHeader
-        crumbs={[{ label: "Collection", href: "/samples" }, { label: sample.barcode }]}
+        crumbs={[{ label: "Collection", href: tabHref("collection") }, { label: sample.barcode }]}
         // The barcode is the title, in mono, because the job this screen
         // supports is holding a tube and confirming it is the right one.
         title={sample.barcode}

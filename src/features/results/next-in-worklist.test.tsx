@@ -180,7 +180,7 @@ describe("NextInWorklist", () => {
       expect(screen.getByRole("link", { name: "Back to the worklist" })).toBeTruthy();
     });
     expect(screen.getByRole("link", { name: "Back to the worklist" }).getAttribute("href")).toBe(
-      "/worklist?stage=AWAITING_VERIFICATION",
+      "/operations?tab=laboratory&stage=AWAITING_VERIFICATION",
     );
   });
 

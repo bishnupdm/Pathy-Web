@@ -22,7 +22,26 @@ export interface CatalogueOption {
  * dropdown could not load is worse than one offering an empty dropdown.
  */
 export function useCatalogueOptions(resource: string): CatalogueOption[] {
+  return useCatalogueOptionsState(resource).options;
+}
+
+/**
+ * The same read, with whether it has answered yet.
+ *
+ * A `<select>` does not need this — an empty dropdown and a loading one
+ * look the same and read the same. A screen that says something *about* the
+ * emptiness does: "no departments are configured" and "the departments have
+ * not arrived yet" are different sentences, and a list that returns `[]` in
+ * both cases cannot choose between them. Both are served by one fetch so
+ * neither can drift from the other.
+ */
+export function useCatalogueOptionsState(resource: string): {
+  options: CatalogueOption[];
+  /** True until the request has answered, successfully or not. */
+  loading: boolean;
+} {
   const [options, setOptions] = useState<CatalogueOption[]>([]);
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -39,13 +58,20 @@ export function useCatalogueOptions(resource: string): CatalogueOption[] {
             label: row.code ? `${row.name} (${row.code})` : row.name,
           })),
         );
+        setLoadedFor(resource);
       })
       .catch(() => {
-        if (!controller.signal.aborted) setOptions([]);
+        if (controller.signal.aborted) return;
+        setOptions([]);
+        // A failure has answered too: the screen should say there is
+        // nothing rather than spin for ever.
+        setLoadedFor(resource);
       });
 
     return () => controller.abort();
   }, [resource]);
 
-  return options;
+  // Compared against the resource in force, so switching resource is a
+  // loading state again rather than the previous one's answer.
+  return { options, loading: loadedFor !== resource };
 }

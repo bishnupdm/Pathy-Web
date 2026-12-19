@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 
 import { useAuth } from "@/lib/auth-context";
 import { Surface } from "@/components/ui/surface";
-import { currentView, viewHref, visibleViews } from "./definitions";
+import type { OperationsTabId } from "@/features/operations/tabs";
+import { currentView, viewHref, viewsForTab } from "./definitions";
 
 /**
  * The operational queues, as a strip on the screen that owns them —
@@ -14,8 +15,15 @@ import { currentView, viewHref, visibleViews } from "./definitions";
  * Before this, the laboratory's queues existed only as filter positions on
  * four generic lists (§R.2 A-1): a verifier who had just signed the last
  * result had no list telling them a report was now due, and nobody could
- * see the queues *as a set* from anywhere. This is that set — on all four
- * screens, so the next piece of work is one click away from the last.
+ * see the queues *as a set* from anywhere.
+ *
+ * ## Since the merge it carries one tab's queues, not all nine
+ *
+ * The set is now the tab row itself (§S.4.5), and this strip narrows the tab
+ * you are standing in. All nine pills on all four screens is what made these
+ * screens confusing: a pill sat directly above a screen's own filter row,
+ * looked like part of it, and navigated somewhere else when clicked. A pill
+ * is now a filter on the list below it and nothing else.
  *
  * ## Links, not controls
  *
@@ -33,16 +41,25 @@ import { currentView, viewHref, visibleViews } from "./definitions";
  * reports (UI-18), and each screen's own `meta.total` for the queue
  * actually open.
  */
-export function WorklistSurface({ className = "" }: { className?: string }) {
+export function WorklistSurface({
+  tab,
+  className = "",
+}: {
+  /** The open tab, as `resolveTab` settled it — never re-derived here. */
+  tab: OperationsTabId;
+  className?: string;
+}) {
   const { can } = useAuth();
-  const pathname = usePathname();
   const params = useSearchParams();
 
-  const views = visibleViews(can);
-  if (views.length === 0) return null;
+  // A tab with one queue or none renders no strip: a lone pill duplicating
+  // the list already on screen is noise, and this band exists to offer a
+  // choice.
+  const views = viewsForTab(tab, can);
+  if (views.length < 2) return null;
 
-  // One queue at most, decided for the screen rather than per pill.
-  const current = currentView(pathname, params);
+  // One queue at most, decided for the tab rather than per pill.
+  const current = currentView(tab, params);
 
   return (
     <Surface

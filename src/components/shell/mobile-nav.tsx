@@ -7,6 +7,7 @@ import { X } from "lucide-react";
 import { IconButton } from "@/components/ui/icon-button";
 import { useDialog } from "@/components/ui/use-dialog";
 import { BrandLockup } from "./brand-lockup";
+import { QuickBillButton } from "./quick-bill";
 import { isActive, isVisible, NAV_GROUPS } from "./nav-items";
 import { tenantIdentity } from "./tenant-identity";
 import { ConnectionIndicator } from "./connection-indicator";
@@ -77,16 +78,18 @@ export function MobileNav({
                 used to disagree: it named the laboratory and the rail did
                 not. Omitted when empty, as there. */}
             {identity === "" ? null : (
-              <p className="mt-sm truncate text-caption text-sidebar-ink-muted">{identity}</p>
+              <p className="mt-sm truncate text-caption text-sidebar-ink">{identity}</p>
             )}
           </div>
           <IconButton
             label="Close navigation"
             icon={<X aria-hidden="true" className="size-4" />}
             onClick={onClose}
-            className="text-sidebar-ink-muted hover:bg-sidebar-active-bg hover:text-sidebar-ink"
+            className="text-sidebar-ink hover:bg-sidebar-active-bg"
           />
         </div>
+
+        <QuickBillButton touch onNavigate={onClose} />
 
         <nav
           aria-label="Main navigation"
@@ -94,7 +97,7 @@ export function MobileNav({
         >
           {groups.map((group) => (
             <div key={group.id} className="flex flex-col gap-xs">
-              <p className="px-md pt-md pb-xs text-caption font-semibold text-sidebar-ink-muted">
+              <p className="px-md pt-md pb-xs text-caption font-semibold text-sidebar-ink">
                 {group.label}
               </p>
               {group.items.map((item) => {
@@ -114,7 +117,7 @@ export function MobileNav({
                       "flex min-h-[44px] items-center gap-sm rounded-md px-md py-sm text-body transition-colors duration-fast " +
                       (active
                         ? "bg-sidebar-active-bg font-medium text-sidebar-ink"
-                        : "text-sidebar-ink-muted hover:bg-sidebar-ink/6 hover:text-sidebar-ink")
+                        : "text-sidebar-ink hover:bg-sidebar-ink/6")
                     }
                   >
                     <Icon aria-hidden="true" className="size-4 shrink-0" />

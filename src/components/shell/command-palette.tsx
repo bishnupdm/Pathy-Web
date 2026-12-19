@@ -6,9 +6,9 @@ import { CornerDownLeft, Search } from "lucide-react";
 
 import { apiRequest } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
+import { tabHref } from "@/features/operations/tabs";
 import { branchFilter, useBranch } from "@/lib/branch-context";
 import { useDialog } from "@/components/ui/use-dialog";
-import { registrationDestination } from "./nav-items";
 
 /**
  * Global search and commands — docs/DESIGN.md §16.
@@ -72,13 +72,13 @@ const COMMANDS: readonly Command[] = [
     // Named as the rail names it, so the palette and the sidebar do not
     // offer the same destination under two words (UI-18).
     label: "Open the laboratory worklist",
-    href: "/worklist",
+    href: tabHref("laboratory"),
     permission: "result:read",
   },
   {
     id: "samples",
     label: "Open the collection worklist",
-    href: "/samples",
+    href: tabHref("collection"),
     permission: "sample:read",
   },
   {
@@ -131,18 +131,11 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
 
   const commands = useMemo(
     () =>
-      COMMANDS.filter((command) => can(command.permission))
-        // Visibility is unchanged — `patient:create` still decides whether
-        // the register command is offered. Only its destination is resolved,
-        // through the rail's own entry (PRA-030).
-        .map((command) =>
-          command.id === "register" ? { ...command, href: registrationDestination(can) } : command,
-        )
-        .filter((command) =>
-          query.trim() === ""
-            ? true
-            : command.label.toLowerCase().includes(query.trim().toLowerCase()),
-        ),
+      COMMANDS.filter((command) => can(command.permission)).filter((command) =>
+        query.trim() === ""
+          ? true
+          : command.label.toLowerCase().includes(query.trim().toLowerCase()),
+      ),
     [can, query],
   );
 

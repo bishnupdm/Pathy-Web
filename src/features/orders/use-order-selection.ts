@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 
 import { ApiError, apiData } from "@/lib/api-client";
-import { formatMoney, subtractMoney, sumMoney, toMinorUnits } from "@/lib/money";
+import { AMOUNT_PATTERN, formatMoney, subtractMoney, sumMoney, toMinorUnits } from "@/lib/money";
 import type { Order, OrderPriority, Orderable, OrderableTest } from "./types";
 
 /**
@@ -23,15 +23,11 @@ export type Selection = Choice & {
 };
 
 /**
- * `OrderItemDto.discount` on the server, character for character.
- *
- * Mirrored rather than imported because the browser has no access to the
- * DTO, and duplicated deliberately: the alternative is a receptionist
- * discovering a typo in a discount from a 400 after they have committed in
- * front of the patient. The server is still the authority — this only moves
- * the same refusal earlier.
+ * Re-exported so the two order screens keep importing it from the hook
+ * that governs their lines. It lives in `lib/money.ts` now, with the rest
+ * of the money rules and with the two other screens that need it.
  */
-export const AMOUNT_PATTERN = /^\d{1,10}(\.\d{1,2})?$/;
+export { AMOUNT_PATTERN };
 
 /**
  * What is wrong with a line's discount, in the words of the rule refusing

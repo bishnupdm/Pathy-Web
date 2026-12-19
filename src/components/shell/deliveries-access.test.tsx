@@ -4,10 +4,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen } from "@testing-library/react";
 
 import { isVisible, OPERATIONS } from "./nav-items";
+import { isTabVisible, TAB_BY_ID } from "@/features/operations/tabs";
 import { isViewVisible, QUEUE_VIEWS } from "@/features/worklists/definitions";
 
 /**
- * Who reaches `/deliveries`, and by which door (PRA-034).
+ * Who reaches the deliveries queue, and by which door (PRA-034).
  *
  * The rail gated the entry on `report:deliver` alone while the screen
  * guarded on `report:read`, so a custom role holding only the first was
@@ -21,9 +22,14 @@ import { isViewVisible, QUEUE_VIEWS } from "@/features/worklists/definitions";
  *   POST /deliveries/:id/retry  report:deliver   put it back on the queue
  *
  * So the screen genuinely needs **both**: the read to show anything, the
- * grant to be the person who acts on it. The rail now says that, through
- * the same `anyOf` mechanism Specimen reception already uses, and the page
- * guard is unchanged — it matches `GET /deliveries` exactly.
+ * grant to be the person who acts on it. That gate now sits on the
+ * `deliveries` **tab** rather than a rail entry — the four queues were merged
+ * into `/operations` (§S.4.5) and one entry cannot carry four gates — through
+ * the same `anyOf` mechanism Specimen reception uses. The page guard is
+ * unchanged: it matches `GET /deliveries` exactly.
+ *
+ * The merge is exactly the kind of change that could have quietly undone
+ * PRA-034, so this suite asserts the tab's gate as well as the screen's.
  *
  * Navigation visibility and route authorisation are asserted separately
  * throughout. Neither stands in for the other: `can(...)` is for rendering
@@ -33,7 +39,11 @@ import { isViewVisible, QUEUE_VIEWS } from "@/features/worklists/definitions";
 const can = (permissions: readonly string[]) => (permission: string) =>
   permissions.includes(permission);
 
-const DELIVERIES = OPERATIONS.find((item) => item.href === "/deliveries");
+/** The tab that now carries the gate the rail entry used to. */
+const DELIVERIES = TAB_BY_ID.get("deliveries");
+
+/** The one rail entry the four queues collapsed into. */
+const OPERATIONS_ENTRY = OPERATIONS.find((item) => item.href === "/operations");
 
 /** Seeded roles, from `labman-server/src/roles/permission-catalogue.ts`. */
 const ROLES = {
@@ -56,7 +66,7 @@ const READ_ONLY = ["report:read"];
 
 // ------------------------------------------------------- navigation entry
 
-describe("the Deliveries navigation entry", () => {
+describe("the Deliveries tab gate", () => {
   it("is offered to every seeded role that actually delivers", () => {
     for (const role of [
       ROLES.administrator,
@@ -64,38 +74,57 @@ describe("the Deliveries navigation entry", () => {
       ROLES.receptionist,
       ROLES.verifier,
     ]) {
-      expect(DELIVERIES !== undefined && isVisible(DELIVERIES, can(role))).toBe(true);
+      expect(DELIVERIES !== undefined && isTabVisible(DELIVERIES, can(role))).toBe(true);
     }
   });
 
   it("stays hidden from a referring doctor, which is why it is not gated on report:read", () => {
-    expect(DELIVERIES !== undefined && isVisible(DELIVERIES, can(ROLES.doctor))).toBe(false);
+    expect(DELIVERIES !== undefined && isTabVisible(DELIVERIES, can(ROLES.doctor))).toBe(false);
   });
 
   it("is hidden from a role holding neither half", () => {
-    expect(DELIVERIES !== undefined && isVisible(DELIVERIES, can(ROLES.collector))).toBe(false);
-    expect(DELIVERIES !== undefined && isVisible(DELIVERIES, can([]))).toBe(false);
+    expect(DELIVERIES !== undefined && isTabVisible(DELIVERIES, can(ROLES.collector))).toBe(false);
+    expect(DELIVERIES !== undefined && isTabVisible(DELIVERIES, can([]))).toBe(false);
   });
 
   it("is hidden from a role that may act but cannot read — the entry that opened on a refusal", () => {
-    expect(DELIVERIES !== undefined && isVisible(DELIVERIES, can(DELIVER_ONLY))).toBe(false);
+    expect(DELIVERIES !== undefined && isTabVisible(DELIVERIES, can(DELIVER_ONLY))).toBe(false);
   });
 
   it("is hidden from a read-only role, which keeps the audience narrow", () => {
-    expect(DELIVERIES !== undefined && isVisible(DELIVERIES, can(READ_ONLY))).toBe(false);
+    expect(DELIVERIES !== undefined && isTabVisible(DELIVERIES, can(READ_ONLY))).toBe(false);
   });
 
   it("appears exactly when both halves are held", () => {
     expect(
-      DELIVERIES !== undefined && isVisible(DELIVERIES, can(["report:deliver", "report:read"])),
+      DELIVERIES !== undefined && isTabVisible(DELIVERIES, can(["report:deliver", "report:read"])),
     ).toBe(true);
+  });
+
+  it("does not leak through the merged rail entry", () => {
+    // `Operations` would be visible to anyone holding *any* tab — a doctor
+    // included, for the reports tab, which is theirs — but its rail entry
+    // is pulled for now regardless of permission (HIDDEN_PAGES.md), so that
+    // half of the claim is moot until it comes back. What must not happen,
+    // hidden or not, is the deliveries tab coming with it.
+    expect(OPERATIONS_ENTRY !== undefined && isVisible(OPERATIONS_ENTRY, can(ROLES.doctor))).toBe(
+      false,
+    );
+    expect(DELIVERIES !== undefined && isTabVisible(DELIVERIES, can(ROLES.doctor))).toBe(false);
+
+    // And a caller with none of the four tabs sees no entry at all — true
+    // before the hide and trivially true now.
+    expect(OPERATIONS_ENTRY !== undefined && isVisible(OPERATIONS_ENTRY, can([]))).toBe(false);
+    expect(OPERATIONS_ENTRY !== undefined && isVisible(OPERATIONS_ENTRY, can(DELIVER_ONLY))).toBe(
+      false,
+    );
   });
 });
 
 describe("the delivery queue views", () => {
-  const deliveryViews = QUEUE_VIEWS.filter((view) => view.screen === "/deliveries");
+  const deliveryViews = QUEUE_VIEWS.filter((view) => view.tab === "deliveries");
 
-  it("follow the entry's gate rather than a second rule", () => {
+  it("follow the tab's gate rather than a second rule", () => {
     expect(deliveryViews.length).toBeGreaterThan(0);
 
     for (const view of deliveryViews) {
@@ -132,7 +161,7 @@ vi.mock("@/lib/use-toast", () => ({
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
-  usePathname: () => "/deliveries",
+  usePathname: () => "/operations",
   useSearchParams: () => new URLSearchParams(),
 }));
 
@@ -140,7 +169,7 @@ afterEach(cleanup);
 
 async function openDeliveries(given: readonly string[]) {
   permissions = given;
-  const { default: DeliveriesPage } = await import("@/app/(app)/deliveries/page");
+  const { DeliveriesScreen: DeliveriesPage } = await import("@/features/reports/deliveries-screen");
 
   await act(async () => {
     render(<DeliveriesPage />);
@@ -150,7 +179,7 @@ async function openDeliveries(given: readonly string[]) {
 /** Whether the screen rendered its work, rather than a refusal. */
 const refused = () => screen.queryByText(/do not have permission to view deliveries/i) !== null;
 
-describe("the /deliveries route guard", () => {
+describe("the deliveries screen guard", () => {
   it("opens for a role holding both halves", async () => {
     await openDeliveries(ROLES.receptionist);
     expect(refused()).toBe(false);

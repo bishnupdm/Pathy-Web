@@ -113,11 +113,11 @@ describe("every list screen restores its view from the URL", () => {
     expect(asked("orders")).toContain("from=2026-01-01");
   });
 
-  it("/samples — status, dates, and the order context it does not own", async () => {
+  it("?tab=collection — status, dates, and the order context it does not own", async () => {
     await open(
-      "/samples",
-      "status=RECEIVED&from=2026-02-01&to=2026-02-28&orderId=o-1&page=3",
-      () => import("@/app/(app)/samples/page"),
+      "/operations",
+      "tab=collection&status=RECEIVED&from=2026-02-01&to=2026-02-28&orderId=o-1&page=3",
+      () => import("@/app/(app)/operations/page"),
     );
 
     await waitFor(() => expect(asked("samples")).toContain("status=RECEIVED"));
@@ -134,11 +134,11 @@ describe("every list screen restores its view from the URL", () => {
     expect(asked("samples")).toContain("status=COLLECTED");
   });
 
-  it("/worklist — stage, department and turnaround", async () => {
+  it("?tab=laboratory — stage, department and turnaround", async () => {
     await open(
-      "/worklist",
-      "stage=AWAITING_VERIFICATION&departmentId=d-1&breached=true&page=2",
-      () => import("@/app/(app)/worklist/page"),
+      "/operations",
+      "tab=laboratory&stage=AWAITING_VERIFICATION&departmentId=d-1&breached=true&page=2",
+      () => import("@/app/(app)/operations/page"),
     );
 
     await waitFor(() => expect(asked("worklist")).toContain("stage=AWAITING_VERIFICATION"));
@@ -147,11 +147,11 @@ describe("every list screen restores its view from the URL", () => {
     expect(asked("worklist")).toContain("page=2");
   });
 
-  it("/reports — status and page", async () => {
+  it("?tab=reports — status and page", async () => {
     await open(
-      "/reports",
-      "status=RELEASED&page=2&search=rpt",
-      () => import("@/app/(app)/reports/page"),
+      "/operations",
+      "tab=reports&status=RELEASED&page=2&search=rpt",
+      () => import("@/app/(app)/operations/page"),
     );
 
     await waitFor(() => expect(asked("reports")).toContain("status=RELEASED"));
@@ -159,11 +159,11 @@ describe("every list screen restores its view from the URL", () => {
     expect(asked("reports")).toContain("search=rpt");
   });
 
-  it("/deliveries — status and channel", async () => {
+  it("?tab=deliveries — status and channel", async () => {
     await open(
-      "/deliveries",
-      "status=SENT&channel=EMAIL&page=2",
-      () => import("@/app/(app)/deliveries/page"),
+      "/operations",
+      "tab=deliveries&status=SENT&channel=EMAIL&page=2",
+      () => import("@/app/(app)/operations/page"),
     );
 
     await waitFor(() => expect(asked("deliveries")).toContain("status=SENT"));
@@ -271,48 +271,55 @@ describe("a pending search when the reader presses Back", () => {
 
 describe("the links the application itself emits", () => {
   it("every dashboard tile lands on the state it names", async () => {
-    // Taken from the tiles rather than retyped, so a changed tile fails here.
-    const tiles: [string, string, string, string][] = [
-      ["/samples", "status=RECEIVED", "samples", "status=RECEIVED"],
-      ["/worklist", "stage=AWAITING_VERIFICATION", "worklist", "stage=AWAITING_VERIFICATION"],
-      ["/reports", "status=AWAITING_RELEASE", "reports", "status=AWAITING_RELEASE"],
+    // Built with the same helper the tiles use, so a changed tab id or a
+    // dropped filter fails here rather than in somebody's browser.
+    const { tabHref } = await import("@/features/operations/tabs");
+
+    const tiles: [string, string][] = [
+      [tabHref("collection", { status: "RECEIVED" }), "samples"],
+      [tabHref("laboratory", { stage: "AWAITING_VERIFICATION" }), "worklist"],
+      [tabHref("reports", { status: "AWAITING_RELEASE" }), "reports"],
     ];
 
-    for (const [path, query, resource, expected] of tiles) {
+    for (const [href, resource] of tiles) {
       cleanup();
       requests.length = 0;
-      await open(path, query, () =>
-        path === "/samples"
-          ? import("@/app/(app)/samples/page")
-          : path === "/worklist"
-            ? import("@/app/(app)/worklist/page")
-            : import("@/app/(app)/reports/page"),
-      );
-      await waitFor(() => expect(asked(resource)).toContain(expected));
+      const [path, query = ""] = href.split("?");
+      await open(path ?? "", query, () => import("@/app/(app)/operations/page"));
+
+      // Every filter the tile named, not just the first.
+      for (const [key, value] of new URLSearchParams(query)) {
+        if (key === "tab") continue;
+        await waitFor(() => expect(asked(resource)).toContain(`${key}=${value}`));
+      }
     }
   });
 
   it("every queue-band view lands on the state it names", async () => {
-    const { QUEUE_VIEWS } = await import("@/features/worklists/definitions");
+    const { QUEUE_VIEWS, viewHref } = await import("@/features/worklists/definitions");
 
-    const screens: Record<string, [string, () => Promise<{ default: React.FC }>]> = {
-      "/samples": ["samples", () => import("@/app/(app)/samples/page")],
-      "/worklist": ["worklist", () => import("@/app/(app)/worklist/page")],
-      "/deliveries": ["deliveries", () => import("@/app/(app)/deliveries/page")],
+    // Keyed on the tab that owns the data, which is what a view names since
+    // the merge (§S.4.5). The `reports` tab's generation view asks a
+    // different endpoint; the band's own suite covers it.
+    const resources: Partial<Record<string, string>> = {
+      collection: "samples",
+      laboratory: "worklist",
+      deliveries: "deliveries",
     };
 
     for (const view of QUEUE_VIEWS) {
-      const screen = screens[view.screen];
-      // `/reports`'s generation view asks a different endpoint; the band's
-      // own suite covers it.
-      if (screen === undefined) continue;
+      const resource = resources[view.tab];
+      if (resource === undefined) continue;
 
       cleanup();
       requests.length = 0;
-      const [resource, load] = screen;
-      const query = new URLSearchParams(view.query).toString();
 
-      await open(view.screen, query, load);
+      // The href the pill actually emits, parsed rather than rebuilt — so a
+      // view that stops carrying its tab fails here.
+      const [path, query = ""] = viewHref(view).split("?");
+      expect(path).toBe("/operations");
+
+      await open(path ?? "", query, () => import("@/app/(app)/operations/page"));
       for (const [key, value] of Object.entries(view.query)) {
         await waitFor(() => expect(asked(resource)).toContain(`${key}=${value}`));
       }

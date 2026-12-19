@@ -8,6 +8,7 @@ import { useSearchParams } from "next/navigation";
 import { apiRequest } from "@/lib/api-client";
 import { branchFilter, useBranch } from "@/lib/branch-context";
 import { Surface } from "@/components/ui/surface";
+import { tabHref } from "@/features/operations/tabs";
 import { PRIORITY_LABEL } from "@/features/orders/types";
 import { RESULT_TYPE_LABEL, resultHref } from "./types";
 import type { WorklistRow } from "./types";
@@ -18,7 +19,7 @@ import type { WorklistRow } from "./types";
  *
  * §4.4 has documented this destination since the first cycle and nothing
  * implemented it: a technologist working fifteen results down the queue
- * submitted, went back to `/worklist`, and scrolled to find where they had
+ * submitted, went back to the worklist, and scrolled to find where they had
  * been. Fifteen round trips for one morning's work.
  *
  * ## It offers the queue the technologist is actually working
@@ -153,16 +154,16 @@ export function NextInWorklist({
 
   if (submissions === 0 || !resolved) return null;
 
-  const worklistHref = (() => {
-    const query = new URLSearchParams(
-      Object.fromEntries(
-        CONTEXT_KEYS.map((key) => [key, searchParams.get(key) ?? ""]).filter(
-          ([, value]) => value !== "",
-        ),
+  // Back to the queue being worked — the `laboratory` tab, carrying the same
+  // filters the sheet was opened with (§S.4.5; `/worklist` redirects here).
+  const worklistHref = tabHref(
+    "laboratory",
+    Object.fromEntries(
+      CONTEXT_KEYS.map((key) => [key, searchParams.get(key) ?? ""]).filter(
+        ([, value]) => value !== "",
       ),
-    ).toString();
-    return query === "" ? "/worklist" : `/worklist?${query}`;
-  })();
+    ),
+  );
 
   return (
     <Surface

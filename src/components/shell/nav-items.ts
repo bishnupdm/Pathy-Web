@@ -1,28 +1,26 @@
+import { navVisibleWhen } from "@/features/operations/tabs";
+
 import {
   Building,
   Building2,
   Bug,
   CalendarCheck,
   ClipboardList,
-  ClipboardPlus,
-  FileCheck2,
   FileText,
   FlaskConical,
   LayoutDashboard,
-  ListChecks,
   Package,
   PackageCheck,
   PackageOpen,
   Pill,
   Receipt,
-  Send,
   ShieldCheck,
   Stamp,
   Stethoscope,
   TestTube,
-  TestTubes,
   Users,
   UsersRound,
+  Workflow,
   type LucideIcon,
 } from "lucide-react";
 
@@ -40,8 +38,16 @@ import {
 export interface NavItem {
   href: string;
   label: string;
-  /** Required. A caller without this code never sees the entry. */
-  permission: string;
+  /**
+   * The code a caller must hold to see the entry.
+   *
+   * Optional only because one entry's gate cannot be written as a code —
+   * see `visibleWhen`. **Every entry declares one or the other**, and
+   * `isVisible` denies an entry declaring neither: a missing gate must never
+   * read as "visible to everybody", which is the same default-deny rule
+   * `JwtAuthGuard` applies on the server.
+   */
+  permission?: string;
   /**
    * An additional "and one of these" condition, for the one entry whose
    * audience `permission` alone cannot describe.
@@ -58,6 +64,24 @@ export interface NavItem {
    * code describes their audience exactly.
    */
   anyOf?: readonly string[];
+  /**
+   * A gate `permission` and `anyOf` cannot express between them, for the one
+   * entry that needs it.
+   *
+   * `Operations` is visible when **any** of its four tabs is, and those four
+   * gates are four different shapes — `sample:read`; `result:read` *and* one
+   * of three; `report:read`; `report:deliver` *and* `report:read`. That is a
+   * disjunction of conjunctions, and `permission` + `anyOf` is a conjunction
+   * of one disjunction. Rather than contort the shape every other entry
+   * depends on, the one entry that needs more brings its own predicate — and
+   * brings it from `features/operations/tabs.ts`, so the rail and the tab row
+   * cannot disagree about who sees what.
+   *
+   * Where it is present it is the **whole** gate, and `permission` is
+   * omitted — two half-gates on one entry would be two places to look when
+   * asking who sees it.
+   */
+  visibleWhen?: (can: (permission: string) => boolean) => boolean;
   icon: LucideIcon;
   /**
    * Which dashboard figure, if any, belongs beside this entry.
@@ -79,29 +103,51 @@ export const OPERATIONS: readonly NavItem[] = [
     permission: "dashboard:read",
     icon: LayoutDashboard,
   },
-  // The front desk's own screen (Phase UI-13). Before Patients because it
-  // is where a receptionist's day starts: registering a walk-in, ordering
-  // their tests and taking their money without leaving the page.
-  //
-  // `anyOf: ["visit:create"]` is "and also", as on Specimen reception: the
-  // workspace registers a patient *and* opens their visit, so somebody who
-  // may do only the first is better served by `/patients` than by a
-  // workspace that stops at step ②.
-  {
-    href: "/registration",
-    label: "Registration",
-    permission: "patient:create",
-    anyOf: ["visit:create"],
-    icon: ClipboardPlus,
-  },
   { href: "/patients", label: "Patients", permission: "patient:read", icon: Users },
+  // The all-bills ledger (distinct from the hidden `/billing` entry above —
+  // see HIDDEN_PAGES.md). Same data, same permission; a different screen.
+  { href: "/bills", label: "Bills", permission: "billing:read", icon: Receipt },
   { href: "/visits", label: "Visits", permission: "visit:read", icon: CalendarCheck },
   { href: "/orders", label: "Orders", permission: "order:read", icon: ClipboardList },
-  // "Collection" rather than "Samples": the entry names the work, not the
-  // table. A collector and a technologist both looked at "Samples" and had
-  // to open it to find out whose list it was
-  // (docs/UI_IMPLEMENTATION_PLAN.md §S.4).
-  { href: "/samples", label: "Collection", permission: "sample:read", icon: TestTubes },
+  // **Operations — the four queues on one screen.**
+  //
+  // `Collection`, `Laboratory`, `Reports` and `Deliveries` were four entries
+  // here until they were merged into `/operations` by explicit instruction.
+  // §S.4.1 had declined that merge and §G.2 states the rule it followed —
+  // *do not merge the entities, remove the navigation between them* — so the
+  // reversal is recorded in §S.4.5 rather than left to contradict these
+  // comments. The four routes redirect in and keep their filters.
+  //
+  // What the four entries' comments recorded is not lost, it moved:
+  // `features/operations/tabs.ts` carries each tab's label and gate with the
+  // reasoning for both, including the two `anyOf` conditions that keep a
+  // referring doctor off the bench's queue (§S.3 S-6) and a caller holding
+  // only `report:deliver` off a screen that would refuse them (PRA-034).
+  //
+  // **No badge.** `Laboratory` carried the awaiting-verification count and
+  // `Reports` the awaiting-release one; one entry cannot carry two unrelated
+  // figures, and adding them would report a number describing neither — the
+  // rule `docs/UI_UX.md` §5.3 already states for queue pills. Both figures
+  // now sit on the tab they belong to, from the same hook and the same two
+  // server-side definitions. The cost is that they are no longer legible
+  // from elsewhere in the rail; the dashboard still carries both.
+  {
+    href: "/operations",
+    // **"Queues", not "Operations"** — the group is already called
+    // Operations, and an entry repeating its own group's heading reads as a
+    // mis-render. "Queues" is the word `QUEUE_VIEWS`, `docs/UI_UX.md` §5.3
+    // and `docs/DESIGN.md` §39 already use for exactly these nine things, and
+    // the route stays `/operations` because a label need not be its path —
+    // `Collection` was `/samples` and `Laboratory` was `/worklist` on the
+    // same reasoning (§S.4.1).
+    label: "Queues",
+    // No `permission`: there is no single code all four tabs imply, so the
+    // predicate is the whole gate. It reads the same tab list the tab row
+    // does, which is what stops the rail and the screen disagreeing about
+    // who sees what.
+    visibleWhen: navVisibleWhen,
+    icon: Workflow,
+  },
   // Specimen reception (Phase UI-17). Its own entry rather than a filter on
   // Collection: receiving has a permission of its own that a collector does
   // not hold, and the screen is a scan-accept-scan loop that keeps focus in
@@ -117,55 +163,6 @@ export const OPERATIONS: readonly NavItem[] = [
     permission: "sample:receive",
     anyOf: ["sample:read"],
     icon: PackageCheck,
-  },
-  // The department worklist (docs/PHASES.md Phase 11.5), labelled
-  // "Laboratory" because "Worklist" named neither the place nor the work
-  // and every role read it differently (§S.4).
-  //
-  // `result:read` rather than `result:enter`, because a verifier opens the
-  // same screen for a different reason (docs/DESIGN.md §64) — and `anyOf`
-  // on top, because `result:read` alone also describes a referring doctor.
-  {
-    href: "/worklist",
-    label: "Laboratory",
-    permission: "result:read",
-    anyOf: ["result:enter", "result:verify", "dashboard:read"],
-    icon: ListChecks,
-    badge: "worklist",
-  },
-  // Reports (docs/PHASES.md Phase 12.2). Between the worklist and billing
-  // because that is where it falls in the day: results are verified, the
-  // report goes out, the invoice is settled.
-  {
-    href: "/reports",
-    label: "Reports",
-    permission: "report:read",
-    icon: FileCheck2,
-    badge: "reports",
-  },
-  // Deliveries (docs/PHASES.md Phase 12.3). Its own entry rather than a tab
-  // on reports: "what has failed to reach a patient today" is a question
-  // somebody asks without a report already in mind.
-  //
-  // `report:deliver`, not `report:read`. Sending a released report is its
-  // own grant (Phase 12.3), and "which patients has a report failed to
-  // reach" is a question for whoever will do something about it. Gated on
-  // `report:read` this entry also appeared for a referring doctor (§S.3
-  // S-6).
-  //
-  // `anyOf: ["report:read"]` is "and also", not "or" — the same shape, for
-  // the same reason, as Specimen reception above. The server separates the
-  // two acts deliberately: `GET /deliveries` is `report:read` and
-  // `POST /deliveries/:id/retry` is `report:deliver`. So the screen needs
-  // **both** — the read to list anything at all, the grant to do something
-  // about it — and `report:deliver` alone bought an entry that opened on a
-  // refusal (PRA-034).
-  {
-    href: "/deliveries",
-    label: "Deliveries",
-    permission: "report:deliver",
-    anyOf: ["report:read"],
-    icon: Send,
   },
   { href: "/billing", label: "Billing", permission: "billing:read", icon: Receipt },
 ];
@@ -261,6 +258,27 @@ export const NAV_GROUPS: readonly NavGroup[] = [
 ];
 
 /**
+ * Routes pulled from the rail and the mobile drawer **temporarily** —
+ * see `HIDDEN_PAGES.md` at the repo root for why and how to bring one back.
+ * The entries above are untouched; this is the one place that keeps them
+ * off both menus while the underlying pages stay fully built and reachable
+ * by direct URL.
+ */
+const HIDDEN_HREFS: ReadonlySet<string> = new Set([
+  "/visits",
+  "/orders",
+  "/operations",
+  "/reception",
+  "/billing",
+]);
+
+/** Exported so `landing.ts` can keep its own `/operations` tab resolution
+ * from disagreeing with this list — see the note there. */
+export function isHidden(href: string): boolean {
+  return HIDDEN_HREFS.has(href);
+}
+
+/**
  * Whether this caller sees this entry.
  *
  * The one place the rule lives, so the rail and the mobile drawer cannot
@@ -271,41 +289,14 @@ export const NAV_GROUPS: readonly NavGroup[] = [
  * anyway and authorises nothing (docs/UI_UX.md §9.1).
  */
 export function isVisible(item: NavItem, can: (permission: string) => boolean): boolean {
+  if (HIDDEN_HREFS.has(item.href)) return false;
+  if (item.visibleWhen !== undefined) return item.visibleWhen(can);
+  // Default-deny: an entry with neither gate is a mistake, and the safe
+  // reading of a mistake is "nobody", never "everybody".
+  if (item.permission === undefined) return false;
   if (!can(item.permission)) return false;
   if (item.anyOf === undefined) return true;
   return item.anyOf.some((code) => can(code));
-}
-
-/** The Registration entry above, looked up once. */
-const REGISTRATION = OPERATIONS.find((item) => item.href === "/registration");
-
-/**
- * Where "Register a patient" should take this caller.
- *
- * Two shortcuts offer that phrase — the dashboard's quick actions and the
- * command palette — and both sent everybody to `/patients`, the first step
- * of the five-page path the registration workspace was built to replace.
- * `landingPath` was the only thing routing anyone to `/registration`
- * (PRA-030).
- *
- * The answer is **the rail's own entry, resolved through `isVisible`**, for
- * the reason `landing.ts` gives for doing the same: a shortcut that decided
- * for itself could offer a destination the rail hides, or keep sending
- * people to the slow path after the entry's gate changes. One rule, read by
- * three callers.
- *
- * It falls back to `/patients` rather than to nothing, because the workspace
- * opens a visit as well as registering a patient: somebody holding
- * `patient:create` without `visit:create` is better served by the patient
- * list than by a workspace that stops at stage ② — which is exactly what
- * the entry's `anyOf` already says.
- *
- * This is a destination, never an authorisation: `/registration` checks its
- * own permission and the server re-checks every request
- * (docs/UI_UX.md §9.1).
- */
-export function registrationDestination(can: (permission: string) => boolean): string {
-  return REGISTRATION !== undefined && isVisible(REGISTRATION, can) ? "/registration" : "/patients";
 }
 
 /**

@@ -125,8 +125,11 @@ describe("/login", () => {
     store.current = signedInAs(["sample:read", "sample:collect", "patient:read"]);
     await renderLogin();
 
+    // Would be `tabHref("collection")`, but `/operations` is pulled from the
+    // rail for now (HIDDEN_PAGES.md) — `landingPath` falls through to the
+    // next screen this grant actually opens.
     await waitFor(() => {
-      expect(replace).toHaveBeenCalledWith("/samples");
+      expect(replace).toHaveBeenCalledWith("/patients");
     });
   });
 
@@ -142,15 +145,18 @@ describe("/login", () => {
   it("decides from the session that arrived, not the one that was ending", async () => {
     // The bug this guards: `can` captured in the submit handler belongs to
     // the signed-out session, so a destination chosen there is the fallback
-    // for everybody. The technician below must reach the worklist.
+    // for everybody. The technician below must reach a screen their own
+    // permissions actually open.
     await renderLogin();
 
     await userEvent.type(screen.getByLabelText(/Email/), "t@example.test");
     await userEvent.type(screen.getByLabelText(/Password/), "correct horse");
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
+    // Would be `tabHref("laboratory")`, but `/operations` is hidden for now
+    // (HIDDEN_PAGES.md); this grant's `masterdata:read` is what is left.
     await waitFor(() => {
-      expect(replace).toHaveBeenCalledWith("/worklist");
+      expect(replace).toHaveBeenCalledWith("/master-data/tests");
     });
     expect(replace).not.toHaveBeenCalledWith("/patients");
   });
@@ -181,37 +187,42 @@ describe("/dashboard", () => {
     expect(replace).not.toHaveBeenCalled();
   });
 
-  it("sends a collector on to collection rather than to the patient list", async () => {
+  it("sends a collector on to the patient list now that collection is hidden", async () => {
+    // Would be `tabHref("collection")`, but `/operations` is pulled from the
+    // rail for now (HIDDEN_PAGES.md) — `patient:read` is what is left.
     store.current = signedInAs(["sample:read", "sample:collect", "patient:read"]);
     await renderDashboard();
 
     await waitFor(() => {
-      expect(replace).toHaveBeenCalledWith("/samples");
+      expect(replace).toHaveBeenCalledWith("/patients");
     });
     // A figure it may not read is never requested.
     expect(requested).not.toContain("/api/v1/dashboard");
   });
 
-  it("sends a technician on to the worklist", async () => {
+  it("has nowhere to send a technician once the worklist is hidden and tells them so", async () => {
+    // This grant has neither `patient:read` nor `masterdata:read`, and its
+    // one operational screen — `tabHref("laboratory")` — is pulled from the
+    // rail for now (HIDDEN_PAGES.md). `landingPath` returns `null`, and the
+    // guard at `onward !== null` means this does not bounce anywhere.
     store.current = signedInAs(["result:read", "result:enter", "sample:read"]);
     await renderDashboard();
 
-    await waitFor(() => {
-      expect(replace).toHaveBeenCalledWith("/worklist");
-    });
+    expect(await screen.findByText("No screens available")).toBeDefined();
+    expect(replace).not.toHaveBeenCalled();
   });
 
   it("does not send a caller without patient:read to the patient list", async () => {
     // The old fallback's worst case: a verifier-like grant with no
-    // `patient:read` landed on a screen that refuses them.
+    // `patient:read` landed on a screen that refuses them. With
+    // `tabHref("laboratory")` also hidden for now (HIDDEN_PAGES.md), this
+    // grant now has nowhere at all — which must still never be `/patients`.
     store.current = signedInAs(["result:read", "result:verify", "report:read"]);
     await renderDashboard();
 
-    await waitFor(() => {
-      expect(replace).toHaveBeenCalled();
-    });
+    expect(await screen.findByText("No screens available")).toBeDefined();
     expect(replace).not.toHaveBeenCalledWith("/patients");
-    expect(replace).toHaveBeenCalledWith("/worklist");
+    expect(replace).not.toHaveBeenCalled();
   });
 
   it("says so rather than redirecting when there is nowhere to send them", async () => {

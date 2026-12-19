@@ -11,6 +11,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { DetailSkeleton } from "@/components/ui/skeleton";
 import { Surface } from "@/components/ui/surface";
 import { StatusBadge } from "@/components/status-badge";
+import { tabHref } from "@/features/operations/tabs";
 import { DeliveryPanel } from "@/features/reports/delivery-panel";
 import { ReportActions, openReportPdf } from "@/features/reports/report-actions";
 import { VersionCard } from "@/features/reports/version-card";
@@ -119,7 +120,7 @@ export default function ReportPage({ params }: { params: Promise<{ reportId: str
   return (
     <div className="flex flex-col gap-xl">
       <PageHeader
-        crumbs={[{ label: "Reports", href: "/reports" }, { label: report.reportNumber }]}
+        crumbs={[{ label: "Reports", href: tabHref("reports") }, { label: report.reportNumber }]}
         title={report.reportNumber}
         status={
           <StatusBadge tone={REPORT_TONE[report.status]}>{REPORT_LABEL[report.status]}</StatusBadge>

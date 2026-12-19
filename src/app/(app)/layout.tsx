@@ -11,7 +11,7 @@ import { ConnectionIndicator, OfflineBanner } from "@/components/shell/connectio
 import { Header } from "@/components/shell/header";
 import { MobileNav } from "@/components/shell/mobile-nav";
 import { Sidebar, useSidebarCollapsed } from "@/components/shell/sidebar";
-import { useNavBadges } from "@/components/shell/use-nav-badges";
+import type { NavBadges } from "@/components/shell/sidebar";
 
 /**
  * Authenticated application shell — docs/DESIGN.md §13, §14, §15.
@@ -89,29 +89,25 @@ function Shell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const { branchId, selected, canChoose } = useBranch();
+  // `branchId` is gone from here with the rail's badges: it was only ever
+  // read to scope those two requests, and `/operations` now scopes its own.
+  const { selected, canChoose } = useBranch();
   const [collapsed, toggleCollapsed] = useSidebarCollapsed();
   const [navOpen, setNavOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
 
-  // Counts come from the dashboard when this caller may read it, and from
-  // the worklist and report lists when they may not — which is the case for
-  // the default Technician and Verifier roles, the two the counts exist for
-  // (docs/UI_IMPLEMENTATION_PLAN.md §S.3 S-3). Either way the figure is one
-  // the server already defines, scoped to the same branch, so the rail and
-  // the screen cannot disagree. Nothing is requested without its
-  // permission, and a figure this caller cannot see is absent, not zero.
-  const badges = useNavBadges(
-    useMemo(
-      () => ({
-        dashboard: can("dashboard:read"),
-        results: can("result:read"),
-        reports: can("report:read"),
-      }),
-      [can],
-    ),
-    branchId,
-  );
+  // **No rail badges since the four queues were merged** (§S.4.5). They hung
+  // on `Laboratory` and `Reports`; one `Operations` entry cannot carry two
+  // unrelated figures, and adding them would report a number describing
+  // neither — the rule `docs/UI_UX.md` §5.3 states for queue pills.
+  //
+  // Both figures moved to the tabs they belong to, where `/operations` calls
+  // `useNavBadges` with these same grants. So the fetch did not multiply; it
+  // moved to the one screen that renders it, and the shell no longer asks for
+  // two counts on every page that is not the rail's business. The `badges`
+  // prop stays on `Sidebar` — the mechanism is sound and the next entry that
+  // earns a count should not have to rebuild it.
+  const badges: NavBadges = useMemo(() => ({}), []);
 
   // ⌘K / Ctrl+K opens the palette anywhere (docs/DESIGN.md §16). Guarded so
   // it never fires while someone is typing into a field: a technician
@@ -135,7 +131,7 @@ function Shell({
   }, []);
 
   return (
-    <div className="app-shell flex h-dvh overflow-hidden bg-canvas">
+    <div className="app-shell flex h-dvh overflow-hidden bg-surface">
       {/* The keyboard's way past the navigation. First in the DOM so it is
           the very first tab stop (docs/UI_IMPLEMENTATION_PLAN.md §J.2 #7). */}
       <a

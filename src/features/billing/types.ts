@@ -40,6 +40,17 @@ export interface Invoice {
     orderNumber: string;
     patientId: string;
     patient?: Patient;
+    /**
+     * The visit the order was placed on — joined in only for the referring
+     * doctor it may name. "Referred by" is the visit's property, never the
+     * order's or the invoice's own (`docs/DATABASE.md`'s visit/order/invoice
+     * inheritance chain) — there is deliberately no `invoice.doctor`.
+     */
+    visit?: {
+      id: string;
+      visitNumber: string;
+      doctor?: { id: string; name: string } | null;
+    } | null;
   } | null;
   branch?: { id: string; name: string } | null;
 }

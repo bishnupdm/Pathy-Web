@@ -1,7 +1,7 @@
 "use client";
 
-import { isVisible, NAV_GROUPS } from "@/components/shell/nav-items";
-import type { NavItem } from "@/components/shell/nav-items";
+import { isTabVisible, TAB_BY_ID, tabHref } from "@/features/operations/tabs";
+import type { OperationsTabId } from "@/features/operations/tabs";
 import { DELIVERY_LABEL } from "@/features/reports/delivery-types";
 import { STAGE_LABEL } from "@/features/results/types";
 
@@ -50,12 +50,14 @@ export interface QueueView {
   /** One line saying what is in it, for the screen that lands on it. */
   description: string;
   /**
-   * The screen that owns the data.
+   * The tab of `/operations` that owns the data.
    *
-   * It must be a navigation entry, because that entry's gate is this view's
-   * gate — see `isViewVisible`.
+   * It must be one of `OPERATIONS_TABS`, because that tab's gate is this
+   * view's gate — see `isViewVisible`. It was the screen's route until the
+   * four queues were merged (§S.4.5); the gate moved with it, which is what
+   * keeps a referring doctor off the bench's queue through a pill.
    */
-  screen: string;
+  tab: OperationsTabId;
   /** The query that *is* this view. Every pair must be on the URL. */
   query: Readonly<Record<string, string>>;
   /**
@@ -67,11 +69,11 @@ export interface QueueView {
   /**
    * True where this queue is also what its screen opens on.
    *
-   * Two of them are: `/reports` opens on what is waiting to go out and
-   * `/deliveries` on what has failed (docs/UI_UX.md §5.2). Their URLs carry
-   * no parameter in that state — a filter equal to the screen's default is
-   * written by *absence* — so without this the strip would mark nothing
-   * while plainly showing one of its own queues. The other screens' defaults
+   * Two of them are: the `reports` tab opens on what is waiting to go out
+   * and `deliveries` on what has failed (docs/UI_UX.md §5.2). Their URLs
+   * carry no parameter in that state — a filter equal to the tab's default
+   * is written by *absence* — so without this the strip would mark nothing
+   * while plainly showing one of its own queues. The other tabs' defaults
    * are wider than any single queue and are marked by nothing, correctly.
    */
   isScreenDefault?: true;
@@ -90,35 +92,35 @@ export const QUEUE_VIEWS: readonly QueueView[] = [
     id: "to-draw",
     label: "To draw",
     description: "Specimens planned and not yet taken from the patient.",
-    screen: "/samples",
+    tab: "collection",
     query: { status: "PENDING" },
   },
   {
     id: "awaiting-reception",
     label: "Awaiting reception",
     description: "Drawn specimens the laboratory has not accepted yet.",
-    screen: "/samples",
+    tab: "collection",
     query: { status: "COLLECTED" },
   },
   {
     id: "entry-not-started",
     label: STAGE_LABEL.PENDING,
     description: "Received specimens with nothing reported against them yet.",
-    screen: "/worklist",
+    tab: "laboratory",
     query: { stage: "PENDING" },
   },
   {
     id: "entry-in-progress",
     label: STAGE_LABEL.IN_PROGRESS,
     description: "Drafts saved, nothing stated — somebody has started these.",
-    screen: "/worklist",
+    tab: "laboratory",
     query: { stage: "IN_PROGRESS" },
   },
   {
     id: "awaiting-verification",
     label: STAGE_LABEL.AWAITING_VERIFICATION,
     description: "Results stated and waiting for somebody else to stand behind them.",
-    screen: "/worklist",
+    tab: "laboratory",
     query: { stage: "AWAITING_VERIFICATION" },
   },
   {
@@ -127,7 +129,7 @@ export const QUEUE_VIEWS: readonly QueueView[] = [
     id: "awaiting-generation",
     label: "Awaiting generation",
     description: "Orders whose work is finished. Some may already have a report.",
-    screen: "/reports",
+    tab: "reports",
     query: { view: "awaiting-generation" },
     // `report:generate` because generating is what this queue is for, and
     // `order:read` because the list it reads is the order list. The screen's
@@ -138,7 +140,7 @@ export const QUEUE_VIEWS: readonly QueueView[] = [
     id: "awaiting-release",
     label: "Awaiting release",
     description: "Generated and amended reports that have not gone to the patient.",
-    screen: "/reports",
+    tab: "reports",
     query: { status: "AWAITING_RELEASE" },
     isScreenDefault: true,
   },
@@ -146,42 +148,38 @@ export const QUEUE_VIEWS: readonly QueueView[] = [
     id: "delivery-queued",
     label: DELIVERY_LABEL.PENDING,
     description: "Reports the queue still has to send.",
-    screen: "/deliveries",
+    tab: "deliveries",
     query: { status: "PENDING" },
   },
   {
     id: "delivery-failed",
     label: DELIVERY_LABEL.FAILED,
     description: "Reports the queue gave up on. These need a person.",
-    screen: "/deliveries",
+    tab: "deliveries",
     query: { status: "FAILED" },
     isScreenDefault: true,
   },
 ];
 
-const NAV_ITEM_BY_HREF = new Map<string, NavItem>(
-  NAV_GROUPS.flatMap((group) => group.items.map((item) => [item.href, item] as const)),
-);
-
 /**
  * Whether this caller is offered this view.
  *
- * **The screen's rail entry is the gate**, plus any extra codes the view
- * names. Deriving it rather than restating it is what keeps the strip from
- * re-opening something the rail closed: `/worklist` is gated on
+ * **The owning tab's gate is this view's gate**, plus any extra codes the
+ * view names. Deriving it rather than restating it is what keeps the strip
+ * from re-opening something the tab row closed: `laboratory` is gated on
  * `result:read` **and** one of `result:enter` / `result:verify` /
  * `dashboard:read`, because `result:read` alone also describes a referring
  * doctor (§S.3 S-6). A strip that asked only for `result:read` would hand
- * that doctor the bench's queue from the reports screen — exactly the leak
- * UI-18 closed.
+ * that doctor the bench's queue — exactly the leak UI-18 closed, which the
+ * merge had to be careful not to re-open.
  *
  * Rendering only, like every other `can(...)` in this app: the screen
  * declares its own permission and the server re-checks every request
  * (docs/UI_UX.md §9.1).
  */
 export function isViewVisible(view: QueueView, can: (permission: string) => boolean): boolean {
-  const entry = NAV_ITEM_BY_HREF.get(view.screen);
-  if (entry === undefined || !isVisible(entry, can)) return false;
+  const tab = TAB_BY_ID.get(view.tab);
+  if (tab === undefined || !isTabVisible(tab, can)) return false;
   return (view.permissions ?? []).every((code) => can(code));
 }
 
@@ -189,43 +187,64 @@ export function visibleViews(can: (permission: string) => boolean): QueueView[] 
   return QUEUE_VIEWS.filter((view) => isViewVisible(view, can));
 }
 
-/** The URL that is this view. */
+/**
+ * The queues of one tab — what the strip renders.
+ *
+ * Only the open tab's, which is the whole point of the merge. The strip used
+ * to carry all nine on all four screens, so a pill sat directly above a
+ * filter row looking like part of it while actually navigating to another
+ * screen — the single thing that made these four pages confusing. Moving
+ * between queues is now the tab row's job, and the strip narrows what is
+ * already in front of you. It means what it looks like.
+ */
+export function viewsForTab(
+  tab: OperationsTabId,
+  can: (permission: string) => boolean,
+): QueueView[] {
+  return QUEUE_VIEWS.filter((view) => view.tab === tab && isViewVisible(view, can));
+}
+
+/** The URL that is this view: its tab, carrying its filters. */
 export function viewHref(view: QueueView): string {
-  return `${view.screen}?${new URLSearchParams(view.query).toString()}`;
+  return tabHref(view.tab, view.query);
 }
 
 /**
  * Which queue this URL is showing, if any.
  *
- * Answered for the screen as a whole rather than per view, because the two
+ * Answered for the open tab as a whole rather than per view, because the two
  * rules interact and **at most one queue may ever be marked**:
  *
  * 1. A view whose every named parameter is on the URL is the one. Anything
  *    else there — a page, a search, a date — is ignored: paging through a
  *    queue is still that queue.
- * 2. Failing that, a screen carrying none of its queues' parameters is
- *    sitting on its own default, which for `/reports` and `/deliveries`
- *    *is* one of these queues. Any of those parameters being present means
- *    the screen has been moved off that default, and then nothing is marked.
+ * 2. Failing that, a tab carrying none of its queues' parameters is sitting
+ *    on its own default, which for `reports` and `deliveries` *is* one of
+ *    these queues. Any of those parameters being present means the tab has
+ *    been moved off that default, and then nothing is marked.
  *
- * So `/reports` marks Awaiting release, `/reports?view=awaiting-generation`
- * marks Awaiting generation and not both, `/reports?status=RELEASED` marks
- * nothing, and `/samples` marks nothing either — its default spans two of
- * these queues, and claiming the list is narrower than it is would be worse
+ * So `?tab=reports` marks Awaiting release, `?tab=reports&view=awaiting-generation`
+ * marks Awaiting generation and not both, `?tab=reports&status=RELEASED` marks
+ * nothing, and `?tab=collection` marks nothing either — its default spans two
+ * of these queues, and claiming the list is narrower than it is would be worse
  * than claiming nothing.
+ *
+ * The tab comes from the URL rather than the pathname now; `resolveTab` is
+ * what decides which tab is actually open, so the caller passes the resolved
+ * id rather than this re-deriving it and the two disagreeing.
  */
-export function currentView(pathname: string, params: URLSearchParams): QueueView | null {
-  const onScreen = QUEUE_VIEWS.filter((view) => view.screen === pathname);
+export function currentView(tab: OperationsTabId, params: URLSearchParams): QueueView | null {
+  const onTab = QUEUE_VIEWS.filter((view) => view.tab === tab);
 
-  const exact = onScreen.find((view) =>
+  const exact = onTab.find((view) =>
     Object.entries(view.query).every(([key, value]) => params.get(key) === value),
   );
   if (exact !== undefined) return exact;
 
-  const fallback = onScreen.find((view) => view.isScreenDefault === true);
+  const fallback = onTab.find((view) => view.isScreenDefault === true);
   if (fallback === undefined) return null;
 
-  const keys = new Set(onScreen.flatMap((view) => Object.keys(view.query)));
+  const keys = new Set(onTab.flatMap((view) => Object.keys(view.query)));
   const moved = [...keys].some((key) => params.get(key) !== null);
 
   return moved ? null : fallback;

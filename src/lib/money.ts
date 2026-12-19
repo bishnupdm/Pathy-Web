@@ -13,6 +13,20 @@
  * exact.
  */
 
+/**
+ * The shape an amount must take — `OrderItemDto.discount` and
+ * `CreateInvoiceDto.additionalDiscount` on the server, character for
+ * character.
+ *
+ * Mirrored rather than imported because the browser has no access to the
+ * DTOs, and kept **here** rather than beside each screen that needs it: it
+ * was written out three times, which is three chances for one of them to
+ * drift into accepting something the server refuses. The server is still
+ * the authority — this only moves the same refusal earlier, to before a
+ * receptionist has committed in front of the patient.
+ */
+export const AMOUNT_PATTERN = /^\d{1,10}(\.\d{1,2})?$/;
+
 /** Two decimal places, matching NUMERIC(12,2). */
 const SCALE = 2n;
 const MINOR_PER_MAJOR = 100n;
@@ -75,6 +89,30 @@ export function subtractMoney(a: string, b: string): string {
 export function halfMoney(value: string): string {
   // bigint division truncates toward zero, which is the floor for a balance.
   return fromMinorUnits(toMinorUnits(value) / 2n);
+}
+
+/**
+ * A percentage of an amount, rounded **down** to the paisa.
+ *
+ * `CreateInvoiceDto.additionalDiscount` is an absolute amount and never a
+ * percentage, and its own comment says why: "a percentage has to be
+ * multiplied out somewhere, and the only place that can be done without a
+ * rounding decision is in front of the person making it." This is that
+ * multiplication, and it is the reason the screen offering a `%` shows the
+ * rupee figure it comes to — the amount is what is agreed with the patient,
+ * what is sent, and what the server stores.
+ *
+ * Exact, like everything else here: the percentage is read as basis points
+ * (`"12.5"` → `1250`) through the same parser as an amount, so nothing goes
+ * through a double on the way.
+ *
+ * Down rather than nearest, so a discount can never round *up* past what
+ * was offered. Both arguments are expected non-negative, which is what
+ * makes bigint's truncation toward zero a floor.
+ */
+export function percentOf(value: string, percent: string): string {
+  const basisPoints = toMinorUnits(percent);
+  return fromMinorUnits((toMinorUnits(value) * basisPoints) / 10_000n);
 }
 
 /**

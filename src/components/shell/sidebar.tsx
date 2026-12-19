@@ -7,6 +7,7 @@ import { ChevronDown, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { appConfig } from "@/config/app";
 import { BrandLockup } from "./brand-lockup";
 import { isActive, isVisible, NAV_GROUPS } from "./nav-items";
+import { QuickBillButton } from "./quick-bill";
 import type { NavItem } from "./nav-items";
 import { tenantIdentity } from "./tenant-identity";
 
@@ -195,11 +196,13 @@ export function Sidebar({
                 paragraph still occupies its `mt-sm`, which is the blank line
                 a single-branch membership used to get. */}
             {identity === "" ? null : (
-              <p className="mt-sm truncate text-caption text-sidebar-ink-muted">{identity}</p>
+              <p className="mt-sm truncate text-caption text-sidebar-ink">{identity}</p>
             )}
           </div>
         )}
       </div>
+
+      <QuickBillButton collapsed={collapsed} onHoverLabel={handleHoverLabel} />
 
       <nav
         aria-label="Main navigation"
@@ -225,15 +228,16 @@ export function Sidebar({
                   onClick={() => toggleGroup(group.id)}
                   aria-expanded={!closed}
                   className={
-                    "flex items-center justify-between gap-sm rounded-md px-sm pb-xs text-caption font-medium transition-colors duration-fast hover:text-sidebar-ink " +
-                    (holdsCurrent ? "text-sidebar-ink" : "text-sidebar-ink-muted")
+                    "flex items-center justify-between gap-sm rounded-md px-sm pb-xs text-caption font-medium text-sidebar-ink transition-colors duration-fast"
                   }
                 >
                   <span className="flex items-center gap-xs">
                     {group.label}
-                    {/* Not colour alone (WCAG 1.4.1): the brighter label is
-                        paired with a mark, and with a phrase for anyone who
-                        cannot see either. */}
+                    {/* The mark is the whole signal, not half of it. The
+                        heading used to brighten from `sidebar-ink-muted` to
+                        `sidebar-ink` as well; every rail label is now white,
+                        so the dot and the phrase carry it alone — which is
+                        what WCAG 1.4.1 asks for anyway. */}
                     {holdsCurrent ? (
                       <>
                         <span aria-hidden="true" className="size-1.5 rounded-pill bg-sidebar-ink" />
@@ -249,7 +253,7 @@ export function Sidebar({
                   />
                 </button>
               ) : (
-                <p className="px-sm pb-xs text-caption font-medium text-sidebar-ink-muted">
+                <p className="px-sm pb-xs text-caption font-medium text-sidebar-ink">
                   {group.label}
                 </p>
               )}
@@ -307,7 +311,7 @@ export function Sidebar({
           aria-pressed={collapsed}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          className="shrink-0 rounded-md p-xs text-sidebar-ink-muted transition-colors duration-fast hover:bg-sidebar-ink/6 hover:text-sidebar-ink"
+          className="shrink-0 rounded-md p-xs text-sidebar-ink transition-colors duration-fast hover:bg-sidebar-ink/6"
         >
           {collapsed ? (
             <PanelLeftOpen aria-hidden="true" className="size-4" />
@@ -376,7 +380,7 @@ function SidebarLink({
             // rail made every row impersonate the current page. An alpha
             // modifier on `sidebar-ink` rather than a sixth rail token —
             // the active badge below already takes one.
-            "text-sidebar-ink-muted hover:bg-sidebar-ink/6 hover:text-sidebar-ink")
+            "text-sidebar-ink hover:bg-sidebar-ink/6")
       }
     >
       <span className="relative shrink-0">
@@ -406,7 +410,7 @@ function SidebarLink({
               ? "sr-only-label"
               : active
                 ? "bg-sidebar-ink/16 text-sidebar-ink"
-                : "bg-sidebar-active-bg text-sidebar-ink-muted")
+                : "bg-sidebar-active-bg text-sidebar-ink")
           }
         >
           {badge}
