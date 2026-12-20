@@ -1,20 +1,20 @@
 "use client";
 
 import { use, useEffect, useState } from "react";
-import Link from "next/link";
 
 import { ApiError, apiData } from "@/lib/api-client";
-import { formatDateTime } from "@/lib/format";
 import { Alert } from "@/components/ui/alert";
-import { DescriptionList, Fact } from "@/components/ui/description-list";
 import { PageHeader } from "@/components/ui/page-header";
 import { DetailSkeleton } from "@/components/ui/skeleton";
-import { Surface } from "@/components/ui/surface";
+import { StickyBar } from "@/components/ui/sticky-bar";
 import { StatusBadge } from "@/components/status-badge";
-import { tabHref } from "@/features/operations/tabs";
 import { DeliveryPanel } from "@/features/reports/delivery-panel";
 import { ReportActions, openReportPdf } from "@/features/reports/report-actions";
+import { ReportContext } from "@/features/reports/report-context";
+import { ReportPreviewPane } from "@/features/reports/report-preview-pane";
+import { EnterResultsLink } from "@/features/results/enter-results-link";
 import { VersionCard } from "@/features/reports/version-card";
+import type { ReportDocumentContext } from "@/features/reports/document-model";
 import {
   REPORT_LABEL,
   REPORT_TONE,
@@ -25,40 +25,54 @@ import type { ReportCoverage, ReportDetail, ReportVersion } from "@/features/rep
 import type { Order } from "@/features/orders/types";
 
 /**
- * One report and every version it has had — docs/PHASES.md Phase 12.2,
- * docs/DESIGN.md §36.
+ * One report — the document, what it is about, and the three acts that can
+ * be performed on it. docs/PHASES.md Phase 12.2, docs/DESIGN.md §36.
+ *
+ * ## It is a workspace now, not a fact sheet
+ *
+ * It used to be a column of panels *about* a document nobody could see
+ * without opening a second tab, and that is backwards: the decision this
+ * screen exists for — release this, or do not — is a decision about what
+ * the document **says**. So the document is the main column, the facts
+ * around it are a rail beside it, and the acts are a bar pinned to the foot
+ * where they stay reachable from any scroll position.
+ *
+ * The document is the **real PDF**, embedded. Not a second layout drawn in
+ * the browser from the same model, which is the defect
+ * `docs/UI_IMPLEMENTATION_PLAN.md` §T.1 exists to prevent — see
+ * `ReportPreviewPane` for the full argument and for why a released version
+ * is never re-rendered.
  *
  * ## Released state is stated, not implied
  *
  * §36 asks that a released report "visually communicate immutability", and
- * the way it does that here is by saying so in words next to the version
- * number and the moment — because a badge alone does not tell somebody that
- * what they are looking at can no longer be changed. `VersionCard` carries
- * the sealed treatment; this screen carries the sentence about the report
- * as a whole.
+ * the way it does that here is by saying so in words — beside the version
+ * selector, and again as a statement above the history. A badge alone does
+ * not tell somebody that what they are looking at can no longer be changed.
  *
  * ## Every version is openable
  *
- * "Every prior version retrievable" is the phase's own requirement, and a
- * history that listed versions without letting anyone read them would not
- * meet it. Each card opens the PDF that version was released as — the
- * stored bytes, never re-rendered. There is deliberately no control
- * anywhere on this screen that re-renders an existing version.
+ * "Every prior version retrievable" is the phase's own requirement. The
+ * selector switches the pane between them and each card still opens its own
+ * PDF in a tab. There is deliberately no control anywhere on this screen
+ * that re-renders an existing version.
  *
  * ## It says which tests are not on the document
  *
  * Generation renders what has been verified and omits the rest, so a
  * partially reported order produces a report that is silent about the tests
- * still at the bench (docs/UI_IMPLEMENTATION_PLAN.md §R.2 A-5). The count
- * comes from `order_items.status` on `GET /orders/:id`; **the stored PDF is
- * not annotated**, because the browser must not write on a document it did
- * not render (§R.3 B-12).
+ * still at the bench (§R.2 A-5). The count comes from `order_items.status`
+ * on `GET /orders/:id`; **the stored PDF is not annotated**, because the
+ * browser must not write on a document it did not render (§R.3 B-12).
  */
 export default function ReportPage({ params }: { params: Promise<{ reportId: string }> }) {
   const { reportId } = use(params);
 
   const [detail, setDetail] = useState<ReportDetail | null>(null);
+  const [order, setOrder] = useState<Order | null>(null);
   const [coverage, setCoverage] = useState<ReportCoverage | null>(null);
+  const [document, setDocument] = useState<ReportDocumentContext | null>(null);
+  const [shown, setShown] = useState<ReportVersion | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [openError, setOpenError] = useState<string | null>(null);
@@ -85,8 +99,23 @@ export default function ReportPage({ params }: { params: Promise<{ reportId: str
         void apiData<Order>(`/api/v1/orders/${loaded.report.orderId}`, {
           signal: controller.signal,
         })
-          .then((order) => {
-            if (!controller.signal.aborted) setCoverage(reportCoverage(order.items));
+          .then((fetched) => {
+            if (controller.signal.aborted) return;
+            setOrder(fetched);
+            setCoverage(reportCoverage(fetched.items));
+          })
+          .catch(() => undefined);
+
+        // The document model, for the context rail only — never to draw the
+        // report with (`document-model.ts`). Swallowed for the same reason:
+        // it needs the `reports` feature, and a laboratory that cannot
+        // render must still be able to read this screen.
+        void apiData<ReportDocumentContext>(
+          `/api/v1/orders/${loaded.report.orderId}/report/preview`,
+          { signal: controller.signal },
+        )
+          .then((model) => {
+            if (!controller.signal.aborted) setDocument(model);
           })
           .catch(() => undefined);
       })
@@ -105,6 +134,16 @@ export default function ReportPage({ params }: { params: Promise<{ reportId: str
     return () => controller.abort();
   }, [reportId]);
 
+  // The current version is what opens, reconciled during render rather than
+  // from an effect — an effect would paint an empty pane once first, and a
+  // released report must never appear to have no document.
+  const current = detail?.versions.find((one) => one.id === detail.report.currentVersionId);
+  const [seenVersion, setSeenVersion] = useState<string | null>(null);
+  if (detail && seenVersion !== (current?.id ?? null)) {
+    setSeenVersion(current?.id ?? null);
+    setShown(current ?? detail.versions[0] ?? null);
+  }
+
   if (loading) return <DetailSkeleton label="Loading the report" />;
 
   if (error || !detail) {
@@ -118,9 +157,9 @@ export default function ReportPage({ params }: { params: Promise<{ reportId: str
   const { report, versions } = detail;
 
   return (
-    <div className="flex flex-col gap-xl">
+    <div className="flex flex-col gap-lg">
       <PageHeader
-        crumbs={[{ label: "Reports", href: tabHref("reports") }, { label: report.reportNumber }]}
+        crumbs={[{ label: "Reports", href: "/report-register" }, { label: report.reportNumber }]}
         title={report.reportNumber}
         status={
           <StatusBadge tone={REPORT_TONE[report.status]}>{REPORT_LABEL[report.status]}</StatusBadge>
@@ -128,46 +167,7 @@ export default function ReportPage({ params }: { params: Promise<{ reportId: str
         description={[reportPatientName(report), report.patient?.patientCode]
           .filter(Boolean)
           .join(" · ")}
-        action={<ReportActions report={report} onChanged={setDetail} />}
       />
-
-      <Surface level="outline" padding="lg">
-        <DescriptionList columns={4}>
-          <Fact label="Current version">
-            {report.currentVersionNumber === null ? null : `Version ${report.currentVersionNumber}`}
-          </Fact>
-          <Fact label="Released" numeric>
-            {report.releasedAt === null ? (
-              <span className="text-ink-muted">Not yet</span>
-            ) : (
-              formatDateTime(report.releasedAt)
-            )}
-          </Fact>
-          <Fact label="Order" mono>
-            <Link href={`/orders/${report.orderId}`} className="text-primary hover:underline">
-              {report.order?.orderNumber ?? "View order"}
-            </Link>
-          </Fact>
-          <Fact label="Patient">
-            {report.patient ? (
-              <Link
-                href={`/patients/${report.patient.id}`}
-                className="text-primary hover:underline"
-              >
-                {reportPatientName(report)}
-              </Link>
-            ) : null}
-          </Fact>
-        </DescriptionList>
-      </Surface>
-
-      {/* §36: a released document has to say that it cannot be changed. */}
-      {report.status === "RELEASED" ? (
-        <Alert tone="success" title="Released and sealed">
-          This version has been released and can no longer be changed. A correction is an amendment
-          — a new version carrying a reason, with this one kept exactly as it went out.
-        </Alert>
-      ) : null}
 
       {report.status === "AMENDED" ? (
         <Alert tone="error" title="The patient holds a superseded report">
@@ -178,34 +178,85 @@ export default function ReportPage({ params }: { params: Promise<{ reportId: str
 
       <Coverage coverage={coverage} />
 
-      {/* Delivery sits above the version history: getting the report to the
-          patient is what somebody opened this screen to do, and the history
-          is what they consult when it did not work (docs/DESIGN.md §36). */}
-      <DeliveryPanel report={report} />
+      {/* Document left, context right. One column below the tablet
+          breakpoint, where a side-by-side would make both halves too narrow
+          to read (docs/DESIGN.md §4). */}
+      <div className="grid gap-lg xl:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="flex min-w-0 flex-col gap-lg">
+          <ReportPreviewPane
+            report={report}
+            versions={versions}
+            selected={shown}
+            onSelect={setShown}
+          />
 
-      <section className="flex flex-col gap-md">
-        <h2 className="text-section-title text-ink">Versions</h2>
+          {report.status === "RELEASED" ? (
+            <Alert tone="success" title="Released and sealed">
+              This version has been released and can no longer be changed. A correction is an
+              amendment — a new version carrying a reason, with this one kept exactly as it went
+              out.
+            </Alert>
+          ) : null}
 
-        {openError ? <Alert tone="error">{openError}</Alert> : null}
+          {/* Delivery sits above the version history: getting the report to
+              the patient is what somebody opened this screen to do, and the
+              history is what they consult when it did not work (§36). */}
+          <DeliveryPanel report={report} />
 
-        <ol className="flex flex-col gap-md">
-          {versions.map((version: ReportVersion) => (
-            <VersionCard
-              key={version.id}
-              report={report}
-              version={version}
-              onOpen={() => {
-                setOpenError(null);
-                void openReportPdf(report.id, version.id).catch(() =>
-                  setOpenError(
-                    `Could not open version ${String(version.versionNumber)}. The stored document could not be fetched.`,
-                  ),
-                );
-              }}
-            />
-          ))}
-        </ol>
-      </section>
+          <section className="flex flex-col gap-md">
+            <h2 className="text-section-title text-ink">Versions</h2>
+
+            {openError ? <Alert tone="error">{openError}</Alert> : null}
+
+            <ol className="flex flex-col gap-md">
+              {versions.map((version: ReportVersion) => (
+                <VersionCard
+                  key={version.id}
+                  report={report}
+                  version={version}
+                  onOpen={() => {
+                    setOpenError(null);
+                    void openReportPdf(report.id, version.id).catch(() =>
+                      setOpenError(
+                        `Could not open version ${String(version.versionNumber)}. The stored document could not be fetched.`,
+                      ),
+                    );
+                  }}
+                />
+              ))}
+            </ol>
+          </section>
+        </div>
+
+        <ReportContext report={report} document={document} />
+      </div>
+
+      {/* The acts, pinned to the foot of the scrollport. Releasing is the
+          decision this screen exists for and it must not require scrolling
+          past the document to reach — which is exactly what it required
+          when it lived in the page header above a full-page PDF.
+
+          `ReportActions` brings its own confirmations, and `Modal` is
+          `fixed inset-0 z-(--z-overlay)` rather than a portal — so nesting
+          it here puts an overlay-level element inside a `--z-page-sticky`
+          stacking context (`stacking.test.tsx` documents that ladder). It
+          is safe **because this bar is the last thing in the page**:
+          nothing in this subtree paints after it, so the confirmation
+          still covers the screen, and the shell's own overlays — the
+          command palette, toasts — sit outside this subtree and correctly
+          stay above it. Anything added below this bar would break that, so
+          add it above. */}
+      <StickyBar
+        edge="bottom"
+        as="section"
+        aria-label="Report actions"
+        className="-mx-lg mt-lg border-t border-border bg-surface px-lg py-md"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-md">
+          <EnterResultsLink order={order} />
+          <ReportActions report={report} onChanged={setDetail} />
+        </div>
+      </StickyBar>
     </div>
   );
 }

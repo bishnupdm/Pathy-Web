@@ -214,15 +214,23 @@ describe("/dashboard", () => {
 
   it("does not send a caller without patient:read to the patient list", async () => {
     // The old fallback's worst case: a verifier-like grant with no
-    // `patient:read` landed on a screen that refuses them. With
-    // `tabHref("laboratory")` also hidden for now (HIDDEN_PAGES.md), this
-    // grant now has nowhere at all — which must still never be `/patients`.
+    // `patient:read` landed on a screen that refuses them.
+    //
+    // It now lands on the reporting register, which is the right answer
+    // rather than a lucky one: `/report-register` is gated on `report:read`
+    // — exactly what this grant holds — and it is a screen about the work
+    // this person does. `tabHref("laboratory")`, which this persona prefers,
+    // is still hidden (HIDDEN_PAGES.md), so the register is reached through
+    // the ordinary fallback over every visible entry.
+    //
+    // What the assertion is really about is unchanged: never `/patients`.
     store.current = signedInAs(["result:read", "result:verify", "report:read"]);
     await renderDashboard();
 
-    expect(await screen.findByText("No screens available")).toBeDefined();
+    await waitFor(() => {
+      expect(replace).toHaveBeenCalledWith("/report-register");
+    });
     expect(replace).not.toHaveBeenCalledWith("/patients");
-    expect(replace).not.toHaveBeenCalled();
   });
 
   it("says so rather than redirecting when there is nowhere to send them", async () => {

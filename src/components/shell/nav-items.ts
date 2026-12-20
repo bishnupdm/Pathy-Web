@@ -6,6 +6,7 @@ import {
   Bug,
   CalendarCheck,
   ClipboardList,
+  FileCheck2,
   FileText,
   FlaskConical,
   LayoutDashboard,
@@ -157,6 +158,26 @@ export const OPERATIONS: readonly NavItem[] = [
   // specimen and its queue as well as receiving them, so a caller holding
   // only `sample:receive` would meet a refusal rather than a desk. One
   // condition, expressed with the mechanism UI-18 already built.
+  // **Reports — the reporting register.**
+  //
+  // Added by explicit instruction, on the same footing as `/bills` beside
+  // the hidden `/billing`: same permission, same domain, a different screen.
+  // It is not the `reports` tab of `/operations`, which lists `reports`
+  // rows — documents that exist. This lists **orders**, with the reporting
+  // stage derived from them, so the two thirds of a working day that has no
+  // document yet is on it too (`features/report-register/register-screen.tsx`
+  // has the full argument).
+  //
+  // The path is `/report-register` and the label is `Reports`, because
+  // `/reports` is a redirect carrying bookmarked filters into `/operations`
+  // and taking it over would send every one of those links somewhere else.
+  // A label need not be its path — `Collection` was `/samples` (§S.4.1).
+  //
+  // No badge. The counts this screen exists for are per stage and there are
+  // five of them; one entry cannot carry five, and the rule §5.3 states for
+  // queue pills — a figure that describes none of them is worse than no
+  // figure — is why `Queues` carries none either.
+  { href: "/report-register", label: "Reports", permission: "report:read", icon: FileCheck2 },
   {
     href: "/reception",
     label: "Specimen reception",

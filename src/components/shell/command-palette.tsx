@@ -87,6 +87,16 @@ const COMMANDS: readonly Command[] = [
     href: "/samples/labels",
     permission: "sample:read",
   },
+  {
+    id: "report-register",
+    // Named as the rail names it (`Reports`), so the palette and the
+    // sidebar do not offer the same destination under two words (UI-18).
+    // The path differs from the label deliberately — `/reports` is a
+    // redirect carrying bookmarked filters into `/operations`.
+    label: "Open today's reports",
+    href: "/report-register",
+    permission: "report:read",
+  },
   { id: "billing", label: "Open the billing ledger", href: "/billing", permission: "billing:read" },
 ];
 

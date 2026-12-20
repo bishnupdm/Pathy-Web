@@ -348,11 +348,18 @@ describe("navigation for the default roles", () => {
   // pulled from the rail for now, regardless of permission — see
   // HIDDEN_PAGES.md at the repo root. `operationsFor` reflects that; it is
   // `tabsFor` (reading `visibleTabs` directly, untouched by the hide) that
-  // still carries each role's fine-grained queue access below. `Bills` is
-  // the one new entry alongside them — same `billing:read` gate as the
-  // hidden `Billing` entry, a different screen.
+  // still carries each role's fine-grained queue access below. `Bills` and
+  // `Reports` are the two new entries alongside them — each gated on the
+  // same code as a hidden entry (`billing:read`, `report:read`) and each a
+  // different screen from it.
+  //
+  // `Reports` is `/report-register`, which is **not** the `reports` tab of
+  // `/operations`: the tab lists `reports` rows and the register lists
+  // orders with their reporting stage derived. So a role appears below in
+  // both lists, or in `operationsFor` alone where the four queues are not
+  // theirs — a doctor is the clearest case.
   it("shows a receptionist the front-desk entries and no laboratory queue", () => {
-    expect(operationsFor(DEFAULT_ROLES.receptionist)).toEqual(["Patients", "Bills"]);
+    expect(operationsFor(DEFAULT_ROLES.receptionist)).toEqual(["Patients", "Bills", "Reports"]);
     // No `sample:read` and no `result:read`: two of the four queues are not
     // theirs, and they are absent from the tab row rather than disabled.
     expect(tabsFor(DEFAULT_ROLES.receptionist)).toEqual(["Reports", "Deliveries"]);
@@ -385,7 +392,7 @@ describe("navigation for the default roles", () => {
   });
 
   it("shows a verifier the queue and both report surfaces", () => {
-    expect(operationsFor(DEFAULT_ROLES.verifier)).toEqual(["Patients"]);
+    expect(operationsFor(DEFAULT_ROLES.verifier)).toEqual(["Patients", "Reports"]);
     expect(tabsFor(DEFAULT_ROLES.verifier)).toEqual([
       "Collection",
       "Laboratory",
@@ -410,7 +417,10 @@ describe("navigation for the default roles", () => {
   });
 
   it("shows a referring doctor neither the worklist nor the delivery queue", () => {
-    expect(operationsFor(DEFAULT_ROLES.doctor)).toEqual(["Patients"]);
+    // The register is `report:read`, which a referring doctor holds — the
+    // same code that gives them the `Reports` tab below. It lists only the
+    // branches their membership authorises, as every list here does.
+    expect(operationsFor(DEFAULT_ROLES.doctor)).toEqual(["Patients", "Reports"]);
     // `tabsFor` is where this still shows: the two queues it used to hide
     // from them must not arrive with it even once `Queues` itself is back —
     // `result:read` alone describes a doctor (§S.3 S-6) and `report:deliver`

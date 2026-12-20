@@ -37,6 +37,7 @@ import {
 } from "@/features/billing/types";
 import type { Invoice, Payment } from "@/features/billing/types";
 import { BillContext } from "@/features/billing/bill-context";
+import { EnterResultsLink } from "@/features/results/enter-results-link";
 import { createPortal, useRightPanel } from "@/components/shell/right-panel";
 
 /**
@@ -366,6 +367,25 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
           </div>
 
           <div className="flex flex-wrap items-center gap-sm">
+            {/* The way from the money to the work.
+
+                A counter that has just billed a walk-in is holding the
+                patient and the tests they paid for, and until now the only
+                route from here to an entry sheet was to read the order
+                number off the bill and find it again from another screen.
+
+                It reads the lines off the order this invoice bills, which
+                this page already loads for the charges table — so it costs
+                no request. `EnterResultsLink` decides which sheet, because
+                the bill, the report and the order must not each decide it
+                differently. It renders nothing when the order carries no
+                test line (a package charge is money, not a finding) or
+                when this caller holds neither result grant — and `order`
+                is itself null without `order:read`, which is the honest
+                answer rather than a silent one: without it we cannot know
+                which lines there are to open. */}
+            <EnterResultsLink order={order} />
+
             {owing && can("payment:create") ? (
               <Button
                 type="button"

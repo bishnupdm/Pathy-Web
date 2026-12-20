@@ -9,6 +9,7 @@ import { useToast } from "@/lib/use-toast";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { CONTROL_BASE, controlBorder } from "@/components/ui/field";
+import { StickyBar } from "@/components/ui/sticky-bar";
 import { Surface } from "@/components/ui/surface";
 import { StatusBadge } from "@/components/status-badge";
 import {
@@ -284,39 +285,56 @@ export function ResultEntry({
         </Surface>
       ) : null}
 
+      {/* Pinned to the foot of the scrollport.
+
+          A panel of twenty parameters scrolls these two buttons off the
+          screen, and from that point a technologist who has just typed the
+          last value has to scroll back down to commit it — which is the
+          mirror image of the problem `SheetHeaderPanel` already solves by
+          pinning the identity bar to the top. Both ends of a long sheet now
+          stay reachable: who this is, and what to do about it.
+
+          `hasInvalid` reads here too, so the reason a disabled Submit is
+          disabled travels with the button rather than sitting somewhere up
+          the page (docs/DESIGN.md §45). */}
       {sheet.enterable && editable.length > 0 ? (
-        <div className="flex flex-wrap items-center justify-end gap-sm">
-          {hasInvalid ? (
-            <p className="mr-auto text-small text-error">
-              Correct the highlighted values before saving.
-            </p>
-          ) : null}
+        <StickyBar
+          edge="bottom"
+          className="-mx-lg -mb-lg border-t border-border bg-surface px-lg py-md"
+        >
+          <div className="flex flex-wrap items-center justify-end gap-sm">
+            {hasInvalid ? (
+              <p className="mr-auto text-small text-error">
+                Correct the highlighted values before saving.
+              </p>
+            ) : null}
 
-          {can("result:enter") ? (
-            <Button
-              type="button"
-              loading={busy === "save"}
-              loadingLabel="Saving…"
-              disabled={busy !== null || hasInvalid}
-              onClick={() => void send("save")}
-            >
-              Save draft
-            </Button>
-          ) : null}
+            {can("result:enter") ? (
+              <Button
+                type="button"
+                loading={busy === "save"}
+                loadingLabel="Saving…"
+                disabled={busy !== null || hasInvalid}
+                onClick={() => void send("save")}
+              >
+                Save draft
+              </Button>
+            ) : null}
 
-          {can("result:enter") && can("result:submit") ? (
-            <Button
-              type="button"
-              variant="primary"
-              loading={busy === "submit"}
-              loadingLabel="Submitting…"
-              disabled={busy !== null || hasInvalid || !hasAnything}
-              onClick={() => void send("submit")}
-            >
-              Submit for verification
-            </Button>
-          ) : null}
-        </div>
+            {can("result:enter") && can("result:submit") ? (
+              <Button
+                type="button"
+                variant="primary"
+                loading={busy === "submit"}
+                loadingLabel="Submitting…"
+                disabled={busy !== null || hasInvalid || !hasAnything}
+                onClick={() => void send("submit")}
+              >
+                Submit for verification
+              </Button>
+            ) : null}
+          </div>
+        </StickyBar>
       ) : null}
     </section>
   );
