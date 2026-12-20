@@ -73,6 +73,61 @@ const payment = {
   paidAt: "2026-12-12T04:44:00.000Z",
 };
 
+/**
+ * The bill document the screen renders its preview from
+ * (docs/UI_IMPLEMENTATION_PLAN.md §T.5).
+ *
+ * Here so the mock answers `/bill` with something of the right shape. It is
+ * scaffolding for these cases rather than their subject: what is pinned
+ * below is the void guard, and the document only has to exist for the page
+ * to mount. Its figures are the invoice's own, because the server resolves
+ * both from the same rows.
+ */
+const billDocument = {
+  branch: {
+    name: "Andheri",
+    address: null,
+    phone: null,
+    email: null,
+    letterhead: null,
+    footer: null,
+  },
+  patient: {
+    name: "Ramesh Kumar",
+    code: "PAT-2026-00044",
+    gender: "MALE",
+    age: "41 y",
+    ageIsEstimated: false,
+    phone: null,
+  },
+  bill: {
+    number: "INV-2026-00231",
+    raisedAt: "2026-12-12T04:12:00.000Z",
+    status: "PARTIALLY_PAID",
+  },
+  order: {
+    number: "ORD-2026-00891",
+    placedAt: "2026-12-12T04:00:00.000Z",
+    referringDoctor: null,
+    visitNumber: null,
+  },
+  lines: [],
+  departments: [],
+  totals: {
+    subtotal: "1150.00",
+    discount: "0.00",
+    tax: "0.00",
+    total: "1150.00",
+    paid: "500.00",
+    balance: "650.00",
+    totalInWords: "One thousand one hundred and fifty rupees only",
+    paidInWords: "Five hundred rupees only",
+  },
+  payments: [],
+  generatedAt: "2026-12-12T05:00:00.000Z",
+  watermark: null,
+};
+
 vi.mock("@/lib/api-client", () => ({
   ApiError: FakeApiError,
   apiData: (path: string, options?: { method?: string }) => {
@@ -82,6 +137,10 @@ vi.mock("@/lib/api-client", () => ({
         refuseWith === null ? Promise.resolve({}) : Promise.reject(new FakeApiError(refuseWith));
       return holdRequest === null ? settle() : holdRequest.then(settle);
     }
+    // Before the generic invoice branch: `/invoices/:id/bill` starts with
+    // the same prefix, and answering it with the invoice would hand the
+    // preview a shape it is not.
+    if (path.endsWith("/bill")) return Promise.resolve(billDocument);
     if (path.startsWith("/api/v1/invoices/")) return Promise.resolve(invoice);
     if (path.startsWith("/api/v1/orders/")) return Promise.resolve({ id: "o-1", items: [] });
     return Promise.resolve({});
@@ -137,7 +196,13 @@ async function openInvoice() {
   });
 
   // The payment history is what carries the Void control.
-  await screen.findByText("PAY-2026-00119");
+  //
+  // `findAllBy`, because the receipt number now appears twice on this
+  // screen: once in the transaction table and once in the activity
+  // timeline beside it (§T.6). Both are deliberate — the table answers
+  // "what came in" and the timeline answers "what happened" — so this
+  // waits for the number rather than asserting it is unique.
+  await screen.findAllByText("PAY-2026-00119");
 }
 
 const voidButton = () => screen.getByRole("button", { name: "Void payment PAY-2026-00119" });

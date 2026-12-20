@@ -2,7 +2,6 @@
 
 import { use, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Printer } from "lucide-react";
 
 import { ApiError, apiData, apiRequest } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
@@ -16,7 +15,7 @@ import { DescriptionList, Fact } from "@/components/ui/description-list";
 import { MoneySummary } from "@/components/ui/money-summary";
 import { PageHeader } from "@/components/ui/page-header";
 import { DetailSkeleton } from "@/components/ui/skeleton";
-import { Surface } from "@/components/ui/surface";
+import { Surface, SurfacePanel } from "@/components/ui/surface";
 import { Timeline } from "@/components/ui/timeline";
 import type { TimelineEntry } from "@/components/ui/timeline";
 import { StatusBadge } from "@/components/status-badge";
@@ -24,7 +23,11 @@ import { patientName } from "@/features/patients/types";
 import { isPackageCharge, itemLabel } from "@/features/orders/types";
 import type { Order, OrderItem } from "@/features/orders/types";
 import { PaymentForm } from "@/features/billing/payment-form";
-import { Receipt } from "@/features/billing/receipt";
+import { BillPreview } from "@/features/billing/bill-preview";
+import { BillPrintActions } from "@/features/billing/bill-print-actions";
+import { billActivity } from "@/features/billing/activity";
+import { useBillPageSize } from "@/features/billing/print-preference";
+import type { BillDocument } from "@/features/billing/bill-document";
 import {
   INVOICE_LABEL,
   INVOICE_TONE,
@@ -34,41 +37,59 @@ import {
   isOutstanding,
 } from "@/features/billing/types";
 import type { Invoice, Payment } from "@/features/billing/types";
+import { BillContext } from "@/features/billing/bill-context";
 
 /**
- * One invoice — docs/DESIGN.md §37, §38.
+ * One bill — docs/DESIGN.md §37, §38, docs/UI_IMPLEMENTATION_PLAN.md §T.6.
  *
- * The layout the design asks for, in its order: who it is for, what was
- * charged, then subtotal, discount, tax, total, paid and balance. Financial
- * amounts are right-aligned and tabular so a column of them can be scanned
- * rather than read (§68, §23).
+ * ## The document is the subject of the page
+ *
+ * It was not, until §T. The printed artifact was rendered invisibly and
+ * revealed only by `@media print`, so the operator at the counter and the
+ * patient holding the paper saw two different things — and the screen
+ * showed the abstract one. The pane on the left is now the same document
+ * the printer produces, rendered from the same model the PDF route renders
+ * (§T.7 note 1).
+ *
+ * The operational column beside it is not decoration either: **the paper is
+ * an image of a document and paper is not accessible**, so every figure on
+ * it is also present as ordinary dense UI — the charges table, the money
+ * summary, the payment table (§T.7 note 2). A reader who needs the balance
+ * never has to parse a facsimile of A5 to find it.
  *
  * ## Nothing here calculates money
  *
  * Every figure on this page is a decimal string the server derived in
  * NUMERIC: `total` and `balanceAmount` are generated columns, `paidAmount`
- * is a SQL sum. None is recomputed, added to, or parsed — `formatMoney`
- * hands the string straight to `Intl`, which formats its digits exactly
- * (docs/DATABASE.md §2, docs/PHASES.md §15).
+ * is a SQL sum, and the department breakdown is a SQL `GROUP BY`. None is
+ * recomputed, added to, or parsed — `formatMoney` hands the string straight
+ * to `Intl` (docs/DATABASE.md §2, docs/PHASES.md §15). §P's three
+ * sanctioned exceptions are not joined by a fourth; the one piece of
+ * arithmetic that remains is the void dialog's `sumMoney`, which was
+ * already sanctioned and is integer paise through `bigint`.
  *
  * ## And nothing here settles anything
  *
  * Settlement is server-authoritative (docs/PRD.md §15). Recording a payment
  * reloads the invoice from the API rather than adjusting what is on screen,
- * so the balance shown is always one the server computed — never one this
- * page inferred from a request it has just sent.
- *
- * The lines come from the order the invoice bills. There is no second copy
- * of them: `order_items` is already a price snapshot nothing can rewrite,
- * and an invoice that restated them would be a second thing to keep in step.
+ * so the balance shown is always one the server computed.
  */
 export default function InvoiceDetailPage({ params }: { params: Promise<{ invoiceId: string }> }) {
   const { invoiceId } = use(params);
-  const { can, user } = useAuth();
+  const { can } = useAuth();
 
   const [invoice, setInvoice] = useState<Invoice | null>(null);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [order, setOrder] = useState<Order | null>(null);
+  /**
+   * The bill, as the server composed it.
+   *
+   * Null while it loads and null if it refuses — the operational column
+   * stands on its own, so a document that will not assemble costs the
+   * preview and nothing else.
+   */
+  const [document, setDocument] = useState<BillDocument | null>(null);
+  const [documentError, setDocumentError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -100,6 +121,15 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
    */
   const [voidError, setVoidError] = useState<string | null>(null);
   const toast = useToast();
+  /**
+   * The stock this counter's printer is loaded with.
+   *
+   * A per-browser preference, because that is the scope the printer
+   * actually has — see `print-preference.ts`. It sizes the preview and
+   * travels on the PDF request; it changes nothing about what the bill
+   * says.
+   */
+  const [pageSize, setPageSize] = useBillPageSize();
   /** Bumped to refetch after a mutation. */
   const [refreshToken, setRefreshToken] = useState(0);
 
@@ -126,6 +156,35 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
             : "Could not load this invoice.",
         );
         setLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [invoiceId, refreshToken]);
+
+  /**
+   * The bill document.
+   *
+   * Its own request rather than part of the invoice read: it carries a
+   * letterhead and a department aggregate the operational column does not
+   * need, and a screen that waited for all of it before showing a balance
+   * would be slower at the one job a cash desk has.
+   *
+   * Refetched with the rest, because recording a payment changes what the
+   * paper says.
+   */
+  useEffect(() => {
+    const controller = new AbortController();
+
+    apiData<BillDocument>(`/api/v1/invoices/${invoiceId}/bill`, { signal: controller.signal })
+      .then((loaded) => {
+        if (controller.signal.aborted) return;
+        setDocument(loaded);
+        setDocumentError(null);
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return;
+        setDocument(null);
+        setDocumentError("The printable bill could not be assembled.");
       });
 
     return () => controller.abort();
@@ -269,6 +328,8 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
   const containedBy = (packageId: string) =>
     order?.items.filter((item) => item.packageId === packageId && item.testId !== null) ?? [];
 
+  const activity = billActivity(invoice, payments);
+
   return (
     <>
       <div className="no-print flex flex-col gap-xl">
@@ -306,17 +367,39 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
                   Record payment
                 </Button>
               ) : null}
-              {/* The counter receipt (§S.9 D-1). A browser print of what the
-                server returned — not a document this laboratory issues, and
-                never described as one (R-8). */}
-              <Button
-                type="button"
-                variant="secondary"
-                icon={<Printer aria-hidden="true" className="size-4" />}
-                onClick={() => window.print()}
-              >
-                Print receipt
-              </Button>
+
+              {/* Print, and the PDF behind it. Both render the one model
+                the server resolved, so they cannot say different things
+                (§T.7 note 1). The PDF is fetched rather than linked: the
+                route needs an `Authorization` header and the token is not
+                in a cookie. */}
+              <BillPrintActions
+                invoiceId={invoice.id}
+                pageSize={pageSize}
+                onPageSize={setPageSize}
+              />
+
+              {/* "Amend order", never "Modify bill". A paid invoice cannot
+                be rewritten — `lockUninvoiced` serialises an amendment
+                against billing — so the control goes to the thing that can
+                change, and only while nothing has been received (§T.4
+                note 3). */}
+              {invoice.status === "ISSUED" &&
+              invoice.paidAmount === "0.00" &&
+              invoice.order &&
+              can("order:update") ? (
+                <Link
+                  href={`/orders/${invoice.order.id}`}
+                  className={
+                    "inline-flex items-center justify-center gap-sm rounded-md " +
+                    "border border-border bg-surface px-lg py-sm text-small font-medium " +
+                    "text-ink transition-colors duration-fast hover:bg-surface-subtle"
+                  }
+                >
+                  Amend order
+                </Link>
+              ) : null}
+
               {/* Only while nothing has been paid: money that has changed
                 hands is not made to disappear by withdrawing the document
                 that recorded it. The server refuses it regardless. */}
@@ -333,82 +416,45 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
 
         {error && !cancelling ? <Alert tone="error">{error}</Alert> : null}
 
-        {/* The balance is what this screen is for, so it leads on a narrow
-          screen and sits beside the charges on a wide one. §38 wants it
-          unmistakable, and it must never be below the fold
-          (docs/UI_IMPLEMENTATION_PLAN.md §F.9, §H). */}
-        <div className="grid gap-xl wide:grid-cols-[minmax(0,1fr)_340px] wide:items-start">
+        {/*
+          Three columns at the top width: the document, the money, and the
+          context. Below 1280px the sidebar drops under; below 1024px the
+          document follows the money, because §F.9's rule stands — **the
+          balance must never be below the fold**, and a facsimile of A5 at
+          the top of a phone would put it there.
+        */}
+        <div
+          className={
+            "grid items-start gap-xl " +
+            "desktop:grid-cols-[minmax(0,380px)_minmax(0,1fr)] " +
+            "wide:grid-cols-[minmax(0,420px)_minmax(0,1fr)_minmax(220px,260px)]"
+          }
+        >
+          {/* ---------------------------------------------------- document */}
           <section
-            aria-labelledby="charges-heading"
-            className="order-2 flex flex-col gap-md wide:order-1"
+            aria-labelledby="bill-document-heading"
+            className="order-2 flex flex-col gap-md desktop:order-1"
           >
-            <h2 id="charges-heading" className="text-section-title text-ink">
-              What was charged
+            <h2 id="bill-document-heading" className="text-section-title text-ink">
+              The patient&rsquo;s copy
             </h2>
 
-            {canSeeOrder && order ? (
-              <div className="overflow-x-auto rounded-lg border border-border bg-surface">
-                <table className="w-full border-collapse text-body">
-                  <caption className="sr-only-label">
-                    Lines billed on invoice {invoice.invoiceNumber}
-                  </caption>
-                  <thead>
-                    <tr className="border-b border-border bg-surface-subtle text-left">
-                      <th
-                        scope="col"
-                        className="px-lg py-md text-caption font-semibold text-ink-secondary"
-                      >
-                        Item
-                      </th>
-                      <th
-                        scope="col"
-                        className="px-lg py-md text-right text-caption font-semibold text-ink-secondary"
-                      >
-                        Price
-                      </th>
-                      <th
-                        scope="col"
-                        className="px-lg py-md text-right text-caption font-semibold text-ink-secondary"
-                      >
-                        Discount
-                      </th>
-                      <th
-                        scope="col"
-                        className="px-lg py-md text-right text-caption font-semibold text-ink-secondary"
-                      >
-                        Net
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {charges.map((charge) => (
-                      <PackageBlock
-                        key={charge.id}
-                        charge={charge}
-                        contained={containedBy(charge.packageId ?? "")}
-                      />
-                    ))}
-                    {standalone.map((item) => (
-                      <LineRow key={item.id} item={item} />
-                    ))}
-                  </tbody>
-                </table>
+            {document ? (
+              <div className="bill-paper" data-page-size={pageSize}>
+                <BillPreview document={document} />
               </div>
             ) : (
-              <Alert tone="info">
-                {canSeeOrder
-                  ? "The order behind this invoice could not be loaded."
-                  : "You do not have permission to see what was ordered."}
-              </Alert>
+              <Alert tone="info">{documentError ?? "Assembling the printable bill…"}</Alert>
             )}
           </section>
 
-          {/* docs/DESIGN.md §37's summary, in its order, with the balance as the
-          one emphasised figure. Every value is a decimal string the server
-          derived — `total` and `balance_amount` are generated columns and
-          `paid_amount` is a SQL sum. `MoneySummary` has nowhere to put
-          arithmetic even if somebody wanted to add some. */}
-          <div className="order-1 wide:order-2 wide:sticky wide:top-0">
+          {/* ------------------------------------------------- operational */}
+          <div className="order-1 flex flex-col gap-xl desktop:order-2">
+            {/* §37's summary, in its order, with the balance as the one
+              emphasised figure. Every value is a decimal string the server
+              derived — `total` and `balance_amount` are generated columns
+              and `paid_amount` is a SQL sum. `MoneySummary` has nowhere to
+              put arithmetic even if somebody wanted to add some. */}
             <MoneySummary
               caption={`Totals for invoice ${invoice.invoiceNumber}`}
               rows={[
@@ -416,94 +462,104 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
                 { label: "Discount", value: formatMoney(invoice.discount), negative: true },
                 { label: "Tax", value: formatMoney(invoice.tax) },
                 { label: "Total", value: formatMoney(invoice.total) },
-                {
-                  label: "Paid",
-                  value: formatMoney(invoice.paidAmount),
-                  note: paidNote,
-                },
+                { label: "Paid", value: formatMoney(invoice.paidAmount), note: paidNote },
                 { label: "Balance", value: formatMoney(invoice.balanceAmount), emphasis: true },
               ]}
             />
+
+            {canSeePayments ? (
+              <TransactionHistory
+                invoice={invoice}
+                payments={payments}
+                busy={busy}
+                canVoid={can("payment:refund")}
+                onVoid={(payment) => {
+                  setVoidError(null);
+                  setVoiding(payment);
+                }}
+              />
+            ) : null}
+
+            {document && document.departments.length > 1 ? (
+              <DepartmentBreakdown document={document} />
+            ) : null}
+
+            <ActivityPanel entries={activity} />
+          </div>
+
+          {/* ----------------------------------------------------- context */}
+          {/* Third column at 1440px; a full-width band under the other two
+            below that, rather than a narrow strip beside one of them. */}
+          <div className="order-3 desktop:col-span-2 wide:col-span-1">
+            <BillContext invoice={invoice} order={order} patient={patient} />
           </div>
         </div>
 
-        {canSeePayments ? (
-          <section aria-labelledby="payments-heading" className="flex flex-col gap-md">
-            <h2 id="payments-heading" className="text-section-title text-ink">
-              Payment history
-            </h2>
+        {/* The charges, as a table. The document pane shows the same lines
+          laid out for paper; this is the readable copy, and it is why the
+          pane may be absent without the page losing anything (§T.7
+          note 2). */}
+        <section aria-labelledby="charges-heading" className="flex flex-col gap-md">
+          <h2 id="charges-heading" className="text-section-title text-ink">
+            What was charged
+          </h2>
 
-            {payments.length === 0 ? (
-              <Surface level="outline" padding="lg">
-                <p className="text-body text-ink-secondary">
-                  Nothing has been received against this invoice yet.
-                </p>
-              </Surface>
-            ) : (
-              /* A timeline rather than a table: settlement is a sequence of
-               events, and what a receptionist is reading is "what has come
-               in, in what order". Each entry is append-only — a mistake is
-               corrected by a void, never by editing the receipt. */
-              <Surface level="outline" padding="lg">
-                <Timeline
-                  label={`Payments against invoice ${invoice.invoiceNumber}`}
-                  entries={payments.map((payment): TimelineEntry => {
-                    const voided = payment.status === "VOIDED";
-
-                    return {
-                      id: payment.id,
-                      tone: voided ? "neutral" : "success",
-                      title: (
-                        <span className="flex flex-wrap items-center gap-sm">
-                          <span
-                            className={
-                              voided ? "text-ink-muted line-through" : "font-semibold text-ink"
-                            }
-                            data-numeric
-                          >
-                            {formatMoney(payment.amount)}
-                          </span>
-                          <span className="text-small text-ink-secondary">
-                            {METHOD_LABEL[payment.method]}
-                          </span>
-                          <StatusBadge tone={PAYMENT_TONE[payment.status]} size="sm">
-                            {PAYMENT_LABEL[payment.status]}
-                          </StatusBadge>
-                        </span>
-                      ),
-                      meta: (
-                        <>
-                          <span className="font-mono">{payment.paymentNumber}</span>
-                          {" · "}
-                          {formatDateTime(payment.paidAt)}
-                          {payment.reference ? ` · ref ${payment.reference}` : ""}
-                        </>
-                      ),
-                      trailing:
-                        can("payment:refund") && payment.status === "COMPLETED" ? (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            disabled={busy}
-                            // Opens the decision. Nothing is sent until it is
-                            // confirmed (PRA-004).
-                            onClick={() => {
-                              setVoidError(null);
-                              setVoiding(payment);
-                            }}
-                            aria-label={`Void payment ${payment.paymentNumber}`}
-                          >
-                            Void
-                          </Button>
-                        ) : undefined,
-                    };
-                  })}
-                />
-              </Surface>
-            )}
-          </section>
-        ) : null}
+          {canSeeOrder && order ? (
+            <div className="overflow-x-auto rounded-lg border border-border bg-surface">
+              <table className="w-full border-collapse text-body">
+                <caption className="sr-only-label">
+                  Lines billed on invoice {invoice.invoiceNumber}
+                </caption>
+                <thead>
+                  <tr className="border-b border-border bg-surface-subtle text-left">
+                    <th
+                      scope="col"
+                      className="px-lg py-md text-caption font-semibold text-ink-secondary"
+                    >
+                      Item
+                    </th>
+                    <th
+                      scope="col"
+                      className="px-lg py-md text-right text-caption font-semibold text-ink-secondary"
+                    >
+                      Price
+                    </th>
+                    <th
+                      scope="col"
+                      className="px-lg py-md text-right text-caption font-semibold text-ink-secondary"
+                    >
+                      Discount
+                    </th>
+                    <th
+                      scope="col"
+                      className="px-lg py-md text-right text-caption font-semibold text-ink-secondary"
+                    >
+                      Net
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {charges.map((charge) => (
+                    <PackageBlock
+                      key={charge.id}
+                      charge={charge}
+                      contained={containedBy(charge.packageId ?? "")}
+                    />
+                  ))}
+                  {standalone.map((item) => (
+                    <LineRow key={item.id} item={item} />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <Alert tone="info">
+              {canSeeOrder
+                ? "The order behind this invoice could not be loaded."
+                : "You do not have permission to see what was ordered."}
+            </Alert>
+          )}
+        </section>
 
         <section aria-labelledby="context-heading" className="flex flex-col gap-md">
           <h2 id="context-heading" className="text-section-title text-ink">
@@ -636,18 +692,247 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
         </ConfirmDialog>
       </div>
 
-      {/* Rendered always, visible never: `@media print` is what reveals it,
-          and `.no-print` on the wrapper above is what keeps the screen off
-          the paper. */}
-      <Receipt
-        invoice={invoice}
-        payments={payments}
-        order={order}
-        patient={patient ?? null}
-        tenantName={user?.activeTenant?.tenantCode ?? "Laboratory"}
-        branchName={invoice.branch?.name ?? null}
-      />
+      {/* The same component as the pane above, mounted once more for the
+          printer and hidden on screen. Not a second composition — both
+          render the one `BillDocument` the server resolved, so there is no
+          way for the paper and the preview to disagree (§T.7 note 1).
+
+          Rendered always and revealed by `@media print`, because deciding
+          what to print from inside a print handler is the one moment the
+          page cannot be sure its data has arrived. */}
+      {document ? (
+        <div className="bill-print-only" data-page-size={pageSize}>
+          <BillPreview document={document} />
+        </div>
+      ) : null}
     </>
+  );
+}
+
+/**
+ * What has come in, as a table.
+ *
+ * A table rather than the timeline it replaced: the questions a cash desk
+ * asks of this are columnar — how much, by what method, who took it — and
+ * a reader comparing two payments by mode should be comparing a column,
+ * not reading two paragraphs. The sequence is still visible, because the
+ * rows stay in the order money arrived.
+ *
+ * Voided rows remain, struck through and labelled. That is the whole point
+ * of voiding rather than deleting (docs/DATABASE.md §43).
+ */
+function TransactionHistory({
+  invoice,
+  payments,
+  busy,
+  canVoid,
+  onVoid,
+}: {
+  invoice: Invoice;
+  payments: readonly Payment[];
+  busy: boolean;
+  canVoid: boolean;
+  onVoid: (payment: Payment) => void;
+}) {
+  if (payments.length === 0) {
+    return (
+      <SurfacePanel title="Transaction history" bodyClassName="px-xl py-lg">
+        <p className="text-body text-ink-secondary">
+          Nothing has been received against this invoice yet.
+        </p>
+      </SurfacePanel>
+    );
+  }
+
+  return (
+    <SurfacePanel title="Transaction history" bodyClassName="overflow-x-auto">
+      <table className="w-full border-collapse text-small">
+        <caption className="sr-only-label">
+          Payments against invoice {invoice.invoiceNumber}
+        </caption>
+        <thead>
+          <tr className="border-b border-border bg-surface-subtle text-left">
+            <th scope="col" className="px-lg py-sm text-caption font-semibold text-ink-secondary">
+              Received
+            </th>
+            <th
+              scope="col"
+              className="px-lg py-sm text-right text-caption font-semibold text-ink-secondary"
+            >
+              Amount
+            </th>
+            <th scope="col" className="px-lg py-sm text-caption font-semibold text-ink-secondary">
+              Received by
+            </th>
+            <th scope="col" className="px-lg py-sm text-caption font-semibold text-ink-secondary">
+              Mode
+            </th>
+            {canVoid ? <th scope="col" className="px-lg py-sm" /> : null}
+          </tr>
+        </thead>
+        <tbody>
+          {payments.map((payment) => {
+            const voided = payment.status === "VOIDED";
+
+            return (
+              <tr key={payment.id} className="border-b border-border last:border-b-0">
+                <td className="px-lg py-sm align-middle">
+                  <span data-numeric>{formatDateTime(payment.paidAt)}</span>
+                  <span className="block font-mono text-caption text-ink-muted">
+                    {payment.paymentNumber}
+                  </span>
+                </td>
+                <td className="px-lg py-sm text-right align-middle">
+                  <span
+                    className={voided ? "text-ink-muted line-through" : "font-semibold text-ink"}
+                    data-numeric
+                  >
+                    {formatMoney(payment.amount)}
+                  </span>
+                  {voided ? (
+                    <StatusBadge tone={PAYMENT_TONE.VOIDED} size="sm">
+                      {PAYMENT_LABEL.VOIDED}
+                    </StatusBadge>
+                  ) : null}
+                </td>
+                {/* `created_by` has always been written and was never
+                  serialised until B-21. An em dash where the row predates
+                  the join, rather than a guess. */}
+                <td className="px-lg py-sm align-middle text-ink-secondary">
+                  {payment.createdByUser?.name ?? "—"}
+                </td>
+                <td className="px-lg py-sm align-middle text-ink-secondary">
+                  {METHOD_LABEL[payment.method]}
+                  {payment.reference ? (
+                    <span className="block text-caption text-ink-muted">{payment.reference}</span>
+                  ) : null}
+                </td>
+                {canVoid ? (
+                  <td className="px-lg py-sm text-right align-middle">
+                    {payment.status === "COMPLETED" ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        disabled={busy}
+                        // Opens the decision. Nothing is sent until it is
+                        // confirmed (PRA-004).
+                        onClick={() => onVoid(payment)}
+                        aria-label={`Void payment ${payment.paymentNumber}`}
+                      >
+                        Void
+                      </Button>
+                    ) : null}
+                  </td>
+                ) : null}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </SurfacePanel>
+  );
+}
+
+/**
+ * What each department's work came to — register item B-22.
+ *
+ * **Charged figures only.** There is no paid or balance column because
+ * money is received against an invoice rather than against a department,
+ * and `payments` carries no allocation: splitting a part payment across
+ * departments would be an invention, and one invented figure beside real
+ * ones is worse than none (§P's honesty rule).
+ *
+ * Rendered only when there is more than one group — a single row restating
+ * the total answers no question.
+ */
+function DepartmentBreakdown({ document }: { document: BillDocument }) {
+  return (
+    <SurfacePanel title="By department" bodyClassName="overflow-x-auto">
+      <table className="w-full border-collapse text-small">
+        <caption className="sr-only-label">What each department&rsquo;s work came to</caption>
+        <thead>
+          <tr className="border-b border-border bg-surface-subtle text-left">
+            <th scope="col" className="px-lg py-sm text-caption font-semibold text-ink-secondary">
+              Department
+            </th>
+            <th
+              scope="col"
+              className="px-lg py-sm text-right text-caption font-semibold text-ink-secondary"
+            >
+              Charged
+            </th>
+            <th
+              scope="col"
+              className="px-lg py-sm text-right text-caption font-semibold text-ink-secondary"
+            >
+              Discount
+            </th>
+            <th
+              scope="col"
+              className="px-lg py-sm text-right text-caption font-semibold text-ink-secondary"
+            >
+              Net
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {document.departments.map((group) => (
+            <tr
+              key={group.departmentId ?? group.name}
+              className="border-b border-border last:border-b-0"
+            >
+              <td className="px-lg py-sm align-middle text-ink">{group.name}</td>
+              <td className="px-lg py-sm text-right align-middle text-ink-secondary" data-numeric>
+                {formatMoney(group.price)}
+              </td>
+              <td className="px-lg py-sm text-right align-middle text-ink-secondary" data-numeric>
+                {formatMoney(group.discount)}
+              </td>
+              <td className="px-lg py-sm text-right align-middle text-ink" data-numeric>
+                {formatMoney(group.netAmount)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="border-t border-border px-lg py-sm text-caption text-ink-muted">
+        What each department charged. Money is received against the bill rather than against a
+        department, so there is no paid figure here.
+      </p>
+    </SurfacePanel>
+  );
+}
+
+/**
+ * What has happened to this bill.
+ *
+ * Derived from the invoice and its payments — see `activity.ts` for why
+ * this is not, and must not become, the Phase 16 audit trail. The sentence
+ * under the list says so on the screen, because a reader cannot be expected
+ * to infer the scope of a feed from what happens to be in it.
+ */
+function ActivityPanel({ entries }: { entries: ReturnType<typeof billActivity> }) {
+  return (
+    <SurfacePanel title="Activity" bodyClassName="px-xl py-lg">
+      <Timeline
+        label="What has happened to this bill"
+        entries={entries.map((entry): TimelineEntry => ({
+          id: entry.id,
+          tone: entry.tone,
+          title: <span className="font-medium text-ink">{entry.title}</span>,
+          meta: (
+            <>
+              <span className="font-mono">{entry.detail}</span>
+              {entry.at === null ? null : <> · {formatDateTime(entry.at)}</>}
+            </>
+          ),
+        }))}
+      />
+      <p className="mt-md text-caption text-ink-muted">
+        Money only — raised, received, voided, cancelled. This is not an access log.
+      </p>
+    </SurfacePanel>
   );
 }
 

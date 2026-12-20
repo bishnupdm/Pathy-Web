@@ -66,6 +66,32 @@ export interface Payment {
   reference: string | null;
   paidAt: string;
   createdAt: string;
+  /**
+   * When this row last changed — which, for a payment, is one specific
+   * thing.
+   *
+   * A payment is recorded once and thereafter only reversed: there is no
+   * edit, no `PATCH` and no `version` column. So on a `VOIDED` row this is
+   * the moment it was voided, and `billActivity` relies on exactly that.
+   * Optional because older responses did not carry it.
+   */
+  updatedAt?: string;
+  /**
+   * Who took the money — register item B-21.
+   *
+   * `payments.created_by` has always been written and was never serialised.
+   * The server joins only the id and the name: selecting the whole user row
+   * would put a password hash on the cash desk's screen.
+   *
+   * Named for the column rather than for the column heading: the screen
+   * calls it "Received by", which is the domain's word, but this is the
+   * relation the entity carries and renaming it on the wire would have
+   * meant a serialiser for payments that does nothing else.
+   *
+   * Null where the row predates the column, or where the person who took it
+   * has since been removed.
+   */
+  createdByUser?: { id: string; name: string } | null;
 }
 
 /**

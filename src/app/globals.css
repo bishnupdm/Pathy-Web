@@ -694,118 +694,339 @@
   }
 }
 
-/* ----------------------------------------------------------- the receipt
+/* -------------------------------------------------------------- the bill
  *
- * A counter receipt for an invoice (docs/UI_IMPLEMENTATION_PLAN.md §S.9
- * D-1, Phase UI-13). Its own block rather than more rules in the label
- * sheet's: the two share nothing but the printer. A label is a physical
- * artifact measured against die-cut stock; this is a page of text.
+ * The bill document (docs/UI_IMPLEMENTATION_PLAN.md §T.5, §T.6, §T.7).
  *
- * It is **not** a document the laboratory issues — no letterhead, no stored
- * file, no number of its own (R-8). A server-rendered receipt PDF is B-18.
+ * ## It replaces the receipt block, rather than sitting beside it
  *
- * The sheet is rendered on the invoice screen and on the registration
- * workspace and is invisible on both; printing is what reveals it. The
- * screen content beside it carries `.no-print`, which the label block
- * already defines.
+ * The rules here were `.receipt-*`, and that component was `display: none`
+ * until somebody pressed Print. §T.2 names that as the whole of what made
+ * the screen look unfinished: the operator and the patient were looking at
+ * two different artifacts and only one was on the monitor. §T.7 note 3 is
+ * explicit that `receipt.tsx` is superseded rather than duplicated, so
+ * there is one block here and not two.
+ *
+ * ## One component, two media
+ *
+ * `BillPreview` renders on screen inside `.bill-paper` and again inside
+ * `.bill-print-only` for the printer. The second is hidden on screen and
+ * the first is hidden on paper, so exactly one is visible in each medium
+ * and neither is a second composition — both render the one `BillDocument`
+ * the server resolved.
+ *
+ * ## Why the sheet is sized in millimetres
+ *
+ * A4 for the label sheet, A5 here, because that is what a counter printer
+ * is loaded with and what a patient puts in a pocket. A document laid out
+ * in pixels is laid out against an assumed screen, and this one is going on
+ * paper. On screen the same millimetres are what make the preview look like
+ * the thing that comes out of the printer, which is the point of showing it.
+ *
+ * ## Black on white, in both media
+ *
+ * The sheet does not consume the design tokens. Those are screen colours
+ * (docs/DESIGN.md §6) and this is a document — it must look identical on a
+ * monitor, on a laser printer and in a photocopy. §4's rule that operational
+ * screens inherit no marketing treatment is unaffected: the page around the
+ * sheet is ordinary dense UI, and the sheet is a picture of paper.
  */
-.receipt-sheet {
+
+/* The frame the preview sits in on screen: a sheet on a desk. The shadow is
+ * the one piece of depth on this page and it is doing a job — separating a
+ * white document from a white surface, which a border alone does at the
+ * cost of looking like a table cell. */
+.bill-paper {
+  display: flex;
+  justify-content: center;
+  overflow-x: auto;
+  padding: var(--spacing-lg);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--color-border);
+}
+
+.bill-paper .bill-sheet {
+  box-shadow:
+    0 1px 3px rgb(0 0 0 / 12%),
+    0 8px 24px rgb(0 0 0 / 8%);
+}
+
+/* The printer's copy. Rendered always so that nothing has to be decided
+ * inside a print handler — the one moment the page cannot be sure its data
+ * has arrived — and revealed only by `@media print`. */
+.bill-print-only {
   display: none;
 }
 
+/* The stock the counter's printer is loaded with, chosen in the print menu
+ * and remembered per browser (`print-preference.ts`). It moves the sheet's
+ * width and its margin — the layout is designed against A5 and simply has
+ * more room on A4 — and nothing about what the bill says. */
+[data-page-size="A4"] .bill-sheet {
+  width: 210mm;
+  min-height: 297mm;
+  padding: 14mm;
+}
+
+.bill-sheet {
+  /* A5 portrait, with the margin the document supplies itself. */
+  position: relative;
+  box-sizing: border-box;
+  width: 148mm;
+  min-height: 210mm;
+  padding: 8mm;
+  background: #ffffff;
+  color: #111111;
+  font-size: 8.5pt;
+  line-height: 1.35;
+}
+
+.bill-sheet * {
+  box-sizing: border-box;
+}
+
+.bill-watermark {
+  position: absolute;
+  top: 45%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(-28deg);
+  margin: 0;
+  font-size: 48pt;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: rgb(190 30 45 / 14%);
+  pointer-events: none;
+}
+
+.bill-letterhead {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.bill-typed {
+  text-align: center;
+  padding-bottom: 2mm;
+}
+
+.bill-lab {
+  margin: 0 0 1mm;
+  font-size: 13pt;
+  font-weight: 700;
+}
+
+.bill-contact {
+  margin: 0;
+  font-size: 7.5pt;
+  color: #444444;
+}
+
+.bill-identity {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 4mm;
+  margin-top: 3mm;
+  padding-top: 2mm;
+  border-top: 0.4pt solid #111111;
+}
+
+.bill-barcode {
+  display: block;
+  width: 46mm;
+  height: 10mm;
+}
+
+.bill-number {
+  margin: 0.5mm 0 0;
+  font-size: 7.5pt;
+  letter-spacing: 0.04em;
+}
+
+.bill-stamp {
+  margin: 0;
+  text-align: right;
+}
+
+.bill-stamp div {
+  display: flex;
+  gap: 2mm;
+  justify-content: flex-end;
+}
+
+.bill-stamp dt {
+  color: #666666;
+}
+
+.bill-stamp dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.bill-facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.8mm 4mm;
+  margin: 3mm 0 0;
+}
+
+.bill-facts div {
+  display: flex;
+  gap: 1.5mm;
+}
+
+.bill-facts dt {
+  color: #666666;
+  min-width: 18mm;
+}
+
+.bill-facts dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.bill-sheet table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 3.5mm;
+}
+
+.bill-sheet caption {
+  text-align: left;
+  font-size: 7pt;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #666666;
+  padding-bottom: 1mm;
+}
+
+.bill-sheet thead th {
+  text-align: left;
+  font-size: 7pt;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #444444;
+  border-bottom: 0.4pt solid #111111;
+  padding: 1mm 1.5mm;
+}
+
+.bill-sheet tbody td {
+  padding: 1mm 1.5mm;
+  border-bottom: 0.2pt solid #dddddd;
+}
+
+/* Money is right-aligned and tabular so a column of it can be scanned
+ * rather than read (docs/DESIGN.md §68). */
+.bill-amount {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.bill-serial {
+  width: 8mm;
+  color: #666666;
+}
+
+.bill-quiet {
+  color: #666666;
+  font-size: 7.5pt;
+}
+
+.bill-included td {
+  padding-top: 0.3mm;
+  padding-bottom: 0.3mm;
+  border-bottom: none;
+}
+
+.bill-included td:nth-child(2) {
+  padding-left: 5mm;
+  color: #555555;
+  font-size: 7.5pt;
+}
+
+.bill-cancelled td:nth-child(2) {
+  text-decoration: line-through;
+  color: #777777;
+}
+
+.bill-totals {
+  margin-top: 2mm;
+}
+
+.bill-totals th[scope="row"] {
+  text-align: left;
+  font-weight: 400;
+  color: #444444;
+  padding: 0.8mm 1.5mm;
+  border-bottom: none;
+}
+
+.bill-totals td {
+  border-bottom: none;
+  padding: 0.8mm 1.5mm;
+}
+
+.bill-totals .bill-strong th,
+.bill-totals .bill-strong td {
+  font-weight: 700;
+  font-size: 10pt;
+  border-top: 0.4pt solid #111111;
+  padding-top: 1.4mm;
+}
+
+.bill-totals .bill-words th {
+  vertical-align: top;
+}
+
+.bill-totals .bill-words td {
+  font-style: italic;
+  color: #333333;
+}
+
+.bill-foot {
+  margin-top: 5mm;
+  padding-top: 2mm;
+  border-top: 0.2pt solid #cccccc;
+}
+
+.bill-foot p {
+  margin: 0 0 0.6mm;
+  font-size: 7pt;
+  color: #444444;
+}
+
 @media print {
-  .receipt-sheet {
+  /* The screen's framed copy goes; the printer's comes back. Exactly one
+   * is ever visible, which is what keeps the paper and the preview the
+   * same single rendering rather than two that happen to agree. */
+  .bill-paper {
+    display: none !important;
+  }
+
+  .bill-print-only {
     display: block;
+  }
+
+  .bill-sheet,
+  [data-page-size="A4"] .bill-sheet {
     /* `@page` is set to zero margin by the label sheet, whose grid is
-     * positioned by the stock itself. The receipt supplies its own margin
-     * instead of fighting over that rule. */
-    padding: 14mm;
-    color: #000000;
-    background: #ffffff;
-    font-size: 10pt;
-    line-height: 1.45;
+     * positioned by the stock itself. The bill supplies its own margin
+     * rather than fighting over that rule — and on paper the sheet fills
+     * whatever the operator chose in the browser's own print dialog, so
+     * the screen's fixed width is released. */
+    width: auto;
+    min-height: 0;
+    box-shadow: none;
     break-inside: avoid;
   }
 
-  .receipt-head {
-    border-bottom: 1px solid #000000;
-    padding-bottom: 3mm;
-    margin-bottom: 4mm;
-  }
-
-  .receipt-lab {
-    font-size: 13pt;
-    font-weight: 700;
-  }
-
-  .receipt-branch {
-    font-size: 10pt;
-  }
-
-  /* Named as a receipt, every time it prints. Nobody should be able to
-   * file this as a clinical document. */
-  .receipt-title {
-    margin-top: 2mm;
-    font-size: 11pt;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-  }
-
-  .receipt-facts {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 2mm 6mm;
-    margin-bottom: 5mm;
-  }
-
-  .receipt-facts dt {
-    font-size: 8pt;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-  }
-
-  .receipt-facts dd {
-    margin: 0;
-    font-size: 10pt;
-  }
-
-  .receipt-lines {
-    width: 100%;
-    border-collapse: collapse;
-    margin-bottom: 5mm;
-  }
-
-  .receipt-lines caption {
-    text-align: left;
-    font-size: 8pt;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    padding-bottom: 1.5mm;
-  }
-
-  .receipt-lines th,
-  .receipt-lines td {
-    border-bottom: 0.4pt solid #666666;
-    padding: 1.5mm 0;
-    text-align: left;
-  }
-
-  /* Money is right-aligned and tabular so a column of it can be scanned
-   * rather than read (docs/DESIGN.md §68). */
-  .receipt-amount {
-    text-align: right;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .receipt-total td {
-    font-weight: 700;
-    border-bottom: none;
-  }
-
-  .receipt-foot {
-    margin-top: 6mm;
-    font-size: 8.5pt;
+  /* Never let a row fall across the fold. */
+  .bill-sheet tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 }
