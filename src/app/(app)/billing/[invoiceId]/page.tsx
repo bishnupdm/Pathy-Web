@@ -11,22 +11,21 @@ import { useToast } from "@/lib/use-toast";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { DescriptionList, Fact } from "@/components/ui/description-list";
 import { MoneySummary } from "@/components/ui/money-summary";
-import { PageHeader } from "@/components/ui/page-header";
+import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { DetailSkeleton } from "@/components/ui/skeleton";
-import { Surface, SurfacePanel } from "@/components/ui/surface";
+import { SurfacePanel } from "@/components/ui/surface";
 import { Timeline } from "@/components/ui/timeline";
 import type { TimelineEntry } from "@/components/ui/timeline";
 import { StatusBadge } from "@/components/status-badge";
-import { patientName } from "@/features/patients/types";
-import { isPackageCharge, itemLabel } from "@/features/orders/types";
-import type { Order, OrderItem } from "@/features/orders/types";
+import type { Order } from "@/features/orders/types";
 import { PaymentForm } from "@/features/billing/payment-form";
 import { BillPreview } from "@/features/billing/bill-preview";
+import { BillPaper } from "@/features/billing/bill-paper";
 import { BillPrintActions } from "@/features/billing/bill-print-actions";
 import { billActivity } from "@/features/billing/activity";
 import { useBillPageSize } from "@/features/billing/print-preference";
+import { useBillContextCollapsed } from "@/features/billing/context-preference";
 import type { BillDocument } from "@/features/billing/bill-document";
 import {
   INVOICE_LABEL,
@@ -38,6 +37,7 @@ import {
 } from "@/features/billing/types";
 import type { Invoice, Payment } from "@/features/billing/types";
 import { BillContext } from "@/features/billing/bill-context";
+import { createPortal, useRightPanel } from "@/components/shell/right-panel";
 
 /**
  * One bill — docs/DESIGN.md §37, §38, docs/UI_IMPLEMENTATION_PLAN.md §T.6.
@@ -130,6 +130,23 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
    * says.
    */
   const [pageSize, setPageSize] = useBillPageSize();
+  /**
+   * Whether the context rail is minimised — read here rather than inside
+   * it, because the grid below has to give the column a different width in
+   * each state and a child cannot size its own track. The same split as the
+   * app shell, where `layout.tsx` owns `useSidebarCollapsed` and the rail
+   * is told.
+   */
+  const [contextCollapsed, toggleContext] = useBillContextCollapsed();
+  /**
+   * The shell's right sidebar, claimed for as long as this screen is open.
+   *
+   * Null on the first pass and during the server render — the outlet is
+   * not in the DOM until the claim mounts it. Called here with the other
+   * hooks, above the loading and failure returns, because a hook cannot
+   * sit after one.
+   */
+  const panelHost = useRightPanel();
   /** Bumped to refetch after a mutation. */
   const [refreshToken, setRefreshToken] = useState(0);
 
@@ -318,116 +335,106 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
         ? "1 payment"
         : `${String(completedPayments)} payments`;
 
-  /**
-   * Package charges first, then the tests each one paid for, then standalone
-   * tests — the grouping the API already orders rows into.
-   */
-  const charges = order?.items.filter(isPackageCharge) ?? [];
-  const standalone =
-    order?.items.filter((item) => item.testId !== null && item.packageId === null) ?? [];
-  const containedBy = (packageId: string) =>
-    order?.items.filter((item) => item.packageId === packageId && item.testId !== null) ?? [];
-
   const activity = billActivity(invoice, payments);
 
   return (
     <>
       <div className="no-print flex flex-col gap-xl">
-        <PageHeader
-          crumbs={[{ label: "Billing", href: "/billing" }, { label: invoice.invoiceNumber }]}
-          title={invoice.invoiceNumber}
-          status={
+        {/*
+          One line, not a block (§T.11). The title, the status badge and
+          the five facts under them — patient, code, order, branch, raised
+          at — were a header taller than the money summary beside it, and
+          every one of those facts is also on the bill itself and in the
+          sidebar. What is left is where you are and what you can do.
+
+          The `h1` stays, out of sight. A page with no level-one heading is
+          a page a screen reader cannot announce, and the last breadcrumb
+          is a crumb rather than a heading.
+        */}
+        <header className="flex flex-wrap items-center justify-between gap-md">
+          <div className="flex min-w-0 flex-wrap items-center gap-md">
+            <Breadcrumbs
+              crumbs={[{ label: "Billing", href: "/billing" }, { label: invoice.invoiceNumber }]}
+            />
+            <h1 className="sr-only-label">Invoice {invoice.invoiceNumber}</h1>
+            {/* Kept, where the rest went: it is the one fact about this
+              record that is a claim rather than an identifier, and the
+              document states a balance rather than a status. */}
             <StatusBadge tone={INVOICE_TONE[invoice.status]}>
               {INVOICE_LABEL[invoice.status]}
             </StatusBadge>
-          }
-          meta={
-            <>
-              {patient ? (
-                <Link href={`/patients/${patient.id}`} className="text-primary hover:underline">
-                  {patientName(patient)}
-                </Link>
-              ) : null}
-              {patient?.patientCode ? (
-                <span className="font-mono">{patient.patientCode}</span>
-              ) : null}
-              {invoice.branch?.name ? <span>{invoice.branch.name}</span> : null}
-              <span data-numeric>{formatDateTime(invoice.createdAt)}</span>
-            </>
-          }
-          action={
-            <div className="flex flex-wrap items-center gap-sm">
-              {owing && can("payment:create") ? (
-                <Button
-                  type="button"
-                  variant="primary"
-                  disabled={busy}
-                  onClick={() => setRecording(true)}
-                >
-                  Record payment
-                </Button>
-              ) : null}
+          </div>
 
-              {/* Print, and the PDF behind it. Both render the one model
-                the server resolved, so they cannot say different things
-                (§T.7 note 1). The PDF is fetched rather than linked: the
-                route needs an `Authorization` header and the token is not
-                in a cookie. */}
-              <BillPrintActions
-                invoiceId={invoice.id}
-                pageSize={pageSize}
-                onPageSize={setPageSize}
-              />
+          <div className="flex flex-wrap items-center gap-sm">
+            {owing && can("payment:create") ? (
+              <Button
+                type="button"
+                variant="primary"
+                disabled={busy}
+                onClick={() => setRecording(true)}
+              >
+                Record payment
+              </Button>
+            ) : null}
 
-              {/* "Amend order", never "Modify bill". A paid invoice cannot
-                be rewritten — `lockUninvoiced` serialises an amendment
-                against billing — so the control goes to the thing that can
-                change, and only while nothing has been received (§T.4
-                note 3). */}
-              {invoice.status === "ISSUED" &&
-              invoice.paidAmount === "0.00" &&
-              invoice.order &&
-              can("order:update") ? (
-                <Link
-                  href={`/orders/${invoice.order.id}`}
-                  className={
-                    "inline-flex items-center justify-center gap-sm rounded-md " +
-                    "border border-border bg-surface px-lg py-sm text-small font-medium " +
-                    "text-ink transition-colors duration-fast hover:bg-surface-subtle"
-                  }
-                >
-                  Amend order
-                </Link>
-              ) : null}
+            {/* "Amend order", never "Modify bill". A paid invoice cannot
+              be rewritten — `lockUninvoiced` serialises an amendment
+              against billing — so the control goes to the thing that can
+              change, and only while nothing has been received (§T.4
+              note 3). */}
+            {invoice.status === "ISSUED" &&
+            invoice.paidAmount === "0.00" &&
+            invoice.order &&
+            can("order:update") ? (
+              <Link
+                href={`/orders/${invoice.order.id}`}
+                className={
+                  "inline-flex items-center justify-center gap-sm rounded-md " +
+                  "border border-border bg-surface px-lg py-sm text-small font-medium " +
+                  "text-ink transition-colors duration-fast hover:bg-surface-subtle"
+                }
+              >
+                Amend order
+              </Link>
+            ) : null}
 
-              {/* Only while nothing has been paid: money that has changed
-                hands is not made to disappear by withdrawing the document
-                that recorded it. The server refuses it regardless. */}
-              {invoice.status === "ISSUED" &&
-              invoice.paidAmount === "0.00" &&
-              can("billing:create") ? (
-                <Button type="button" variant="destructive" onClick={() => setCancelling(true)}>
-                  Cancel invoice
-                </Button>
-              ) : null}
-            </div>
-          }
-        />
+            {/* Only while nothing has been paid: money that has changed
+              hands is not made to disappear by withdrawing the document
+              that recorded it. The server refuses it regardless. */}
+            {invoice.status === "ISSUED" &&
+            invoice.paidAmount === "0.00" &&
+            can("billing:create") ? (
+              <Button type="button" variant="destructive" onClick={() => setCancelling(true)}>
+                Cancel invoice
+              </Button>
+            ) : null}
+          </div>
+        </header>
 
         {error && !cancelling ? <Alert tone="error">{error}</Alert> : null}
 
         {/*
-          Three columns at the top width: the document, the money, and the
-          context. Below 1280px the sidebar drops under; below 1024px the
-          document follows the money, because §F.9's rule stands — **the
-          balance must never be below the fold**, and a facsimile of A5 at
-          the top of a phone would put it there.
+          Two columns: the document and the money. The context sidebar is
+          not one of them any more — it is the shell's, beside `main`
+          (§T.11), so this grid no longer has to find width for it.
+
+          Below 1024px the document follows the money, because §F.9's rule
+          stands — **the balance must never be below the fold**, and a
+          facsimile of A5 at the top of a phone would put it there.
         */}
         <div
           className={
             "grid items-start gap-xl " +
-            "desktop:grid-cols-[minmax(0,380px)_minmax(0,1fr)] " +
-            "wide:grid-cols-[minmax(0,420px)_minmax(0,1fr)_minmax(220px,260px)]"
+            (contextCollapsed
+              ? // The sidebar is a 56px strip, so the page keeps its width.
+                "desktop:grid-cols-[minmax(0,440px)_minmax(0,1fr)] " +
+                "wide:grid-cols-[minmax(0,560px)_minmax(0,1fr)]"
+              : // Open, it takes 300px off the right. At 1440 there is
+                // still room for both columns if the document gives some
+                // back; below that there is not, and two columns sharing
+                // 460px would crush the money into an unreadable strip —
+                // so they stack instead.
+                "wide:grid-cols-[minmax(0,460px)_minmax(0,1fr)]")
           }
         >
           {/* ---------------------------------------------------- document */}
@@ -435,17 +442,45 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
             aria-labelledby="bill-document-heading"
             className="order-2 flex flex-col gap-md desktop:order-1"
           >
-            <h2 id="bill-document-heading" className="text-section-title text-ink">
-              The patient&rsquo;s copy
-            </h2>
+            {/* The document's toolbar: what this is, and the two facts about
+              the paper it comes out on. **Stated, not hidden in the print
+              menu** — a counter that has just reloaded its tray should be
+              able to see which stock the bill is set for without opening
+              anything. Orientation is a fact rather than a control, for
+              the reason `print-preference.ts` gives. */}
+            <div className="flex flex-wrap items-baseline justify-between gap-sm">
+              <h2 id="bill-document-heading" className="text-section-title text-ink">
+                The patient&rsquo;s copy
+              </h2>
+              <p className="flex items-baseline gap-lg text-caption text-ink-muted">
+                <span>
+                  Page size{" "}
+                  <span className="font-medium text-ink-secondary" data-numeric>
+                    {pageSize}
+                  </span>
+                </span>
+                <span>
+                  Orientation <span className="font-medium text-ink-secondary">Portrait</span>
+                </span>
+              </p>
+            </div>
 
             {document ? (
-              <div className="bill-paper" data-page-size={pageSize}>
+              <BillPaper pageSize={pageSize}>
                 <BillPreview document={document} />
-              </div>
+              </BillPaper>
             ) : (
               <Alert tone="info">{documentError ?? "Assembling the printable bill…"}</Alert>
             )}
+
+            {/* Under the sheet, which is where a document's own controls
+              belong: it is this artifact they act on, not the invoice
+              record beside it. Both render the one model the server
+              resolved, so they cannot say different things (§T.7 note 1),
+              and the PDF is fetched rather than linked because the route
+              needs an `Authorization` header and the token is not in a
+              cookie. */}
+            <BillPrintActions invoiceId={invoice.id} pageSize={pageSize} onPageSize={setPageSize} />
           </section>
 
           {/* ------------------------------------------------- operational */}
@@ -486,108 +521,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
 
             <ActivityPanel entries={activity} />
           </div>
-
-          {/* ----------------------------------------------------- context */}
-          {/* Third column at 1440px; a full-width band under the other two
-            below that, rather than a narrow strip beside one of them. */}
-          <div className="order-3 desktop:col-span-2 wide:col-span-1">
-            <BillContext invoice={invoice} order={order} patient={patient} />
-          </div>
         </div>
-
-        {/* The charges, as a table. The document pane shows the same lines
-          laid out for paper; this is the readable copy, and it is why the
-          pane may be absent without the page losing anything (§T.7
-          note 2). */}
-        <section aria-labelledby="charges-heading" className="flex flex-col gap-md">
-          <h2 id="charges-heading" className="text-section-title text-ink">
-            What was charged
-          </h2>
-
-          {canSeeOrder && order ? (
-            <div className="overflow-x-auto rounded-lg border border-border bg-surface">
-              <table className="w-full border-collapse text-body">
-                <caption className="sr-only-label">
-                  Lines billed on invoice {invoice.invoiceNumber}
-                </caption>
-                <thead>
-                  <tr className="border-b border-border bg-surface-subtle text-left">
-                    <th
-                      scope="col"
-                      className="px-lg py-md text-caption font-semibold text-ink-secondary"
-                    >
-                      Item
-                    </th>
-                    <th
-                      scope="col"
-                      className="px-lg py-md text-right text-caption font-semibold text-ink-secondary"
-                    >
-                      Price
-                    </th>
-                    <th
-                      scope="col"
-                      className="px-lg py-md text-right text-caption font-semibold text-ink-secondary"
-                    >
-                      Discount
-                    </th>
-                    <th
-                      scope="col"
-                      className="px-lg py-md text-right text-caption font-semibold text-ink-secondary"
-                    >
-                      Net
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {charges.map((charge) => (
-                    <PackageBlock
-                      key={charge.id}
-                      charge={charge}
-                      contained={containedBy(charge.packageId ?? "")}
-                    />
-                  ))}
-                  {standalone.map((item) => (
-                    <LineRow key={item.id} item={item} />
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <Alert tone="info">
-              {canSeeOrder
-                ? "The order behind this invoice could not be loaded."
-                : "You do not have permission to see what was ordered."}
-            </Alert>
-          )}
-        </section>
-
-        <section aria-labelledby="context-heading" className="flex flex-col gap-md">
-          <h2 id="context-heading" className="text-section-title text-ink">
-            Where this came from
-          </h2>
-          <Surface level="outline" padding="lg">
-            <DescriptionList columns={3}>
-              <Fact label="Patient">
-                {patient ? (
-                  <Link href={`/patients/${patient.id}`} className="text-primary hover:underline">
-                    {patientName(patient)}
-                  </Link>
-                ) : null}
-              </Fact>
-              <Fact label="Order" mono>
-                {invoice.order ? (
-                  <Link
-                    href={`/orders/${invoice.order.id}`}
-                    className="text-primary hover:underline"
-                  >
-                    {invoice.order.orderNumber}
-                  </Link>
-                ) : null}
-              </Fact>
-              <Fact label="Branch">{invoice.branch?.name}</Fact>
-            </DescriptionList>
-          </Surface>
-        </section>
 
         {can("payment:create") ? (
           <PaymentForm
@@ -691,6 +625,23 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
           </p>
         </ConfirmDialog>
       </div>
+
+      {/* Into the shell's right sidebar rather than into this page: it is
+          pinned beside `main`, full height and scrolling on its own, and
+          it survives this page's own scrolling (§T.11). Null until the
+          outlet exists, which is one extra render on this route only. */}
+      {panelHost
+        ? createPortal(
+            <BillContext
+              invoice={invoice}
+              order={order}
+              patient={patient}
+              collapsed={contextCollapsed}
+              onToggleCollapsed={toggleContext}
+            />,
+            panelHost,
+          )
+        : null}
 
       {/* The same component as the pane above, mounted once more for the
           printer and hidden on screen. Not a second composition — both
@@ -933,50 +884,5 @@ function ActivityPanel({ entries }: { entries: ReturnType<typeof billActivity> }
         Money only — raised, received, voided, cancelled. This is not an access log.
       </p>
     </SurfacePanel>
-  );
-}
-
-/** A package's charge, followed by the tests it paid for. */
-function PackageBlock({ charge, contained }: { charge: OrderItem; contained: OrderItem[] }) {
-  return (
-    <>
-      <LineRow item={charge} />
-      {contained.map((item) => (
-        <tr key={item.id} className="border-b border-border last:border-b-0">
-          <td className="py-sm pr-lg pl-xxl align-middle">
-            <span className="text-small text-ink-secondary">{itemLabel(item)}</span>
-          </td>
-          <td colSpan={3} className="px-lg py-sm text-right align-middle">
-            <span className="text-caption text-ink-muted">included</span>
-          </td>
-        </tr>
-      ))}
-    </>
-  );
-}
-
-function LineRow({ item }: { item: OrderItem }) {
-  const cancelled = item.status === "CANCELLED";
-
-  return (
-    <tr className="border-b border-border last:border-b-0">
-      <td className="px-lg py-md align-middle">
-        <span className={cancelled ? "text-ink-muted line-through" : "text-ink"}>
-          {itemLabel(item)}
-        </span>
-        {isPackageCharge(item) ? (
-          <span className="ml-sm text-caption text-ink-muted">package</span>
-        ) : null}
-      </td>
-      <td className="px-lg py-md text-right align-middle text-ink-secondary" data-numeric>
-        {formatMoney(item.price)}
-      </td>
-      <td className="px-lg py-md text-right align-middle text-ink-secondary" data-numeric>
-        {formatMoney(item.discount)}
-      </td>
-      <td className="px-lg py-md text-right align-middle text-ink" data-numeric>
-        {formatMoney(item.netAmount)}
-      </td>
-    </tr>
   );
 }

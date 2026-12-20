@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, Printer } from "lucide-react";
+import { ChevronDown, FileDown, Printer, Settings2 } from "lucide-react";
 
 import { ApiError, apiBlob } from "@/lib/api-client";
 import { Alert } from "@/components/ui/alert";
-import { Menu, MenuItem, MenuLabel, MenuSeparator } from "@/components/ui/menu";
+import { Button } from "@/components/ui/button";
+import { Menu, MenuItem, MenuLabel } from "@/components/ui/menu";
 import { BILL_PAGE_SIZES } from "./print-preference";
 import type { BillPageSize } from "./print-preference";
 
@@ -36,6 +37,17 @@ import type { BillPageSize } from "./print-preference";
  * it (docs/API.md §9). A browser following an `<a href>` would send
  * neither. The bytes are fetched like any other call and handed to a new
  * tab as an object URL — the same arrangement `ReportPreviewButton` uses.
+ *
+ * ## It sits under the sheet
+ *
+ * It was in the page header until §T.9, beside "Record payment", "Amend
+ * order" and "Cancel invoice" — three controls that act on the **invoice
+ * record**. These two act on the **document**, and the document is on the
+ * page: a print control attached to the thing it prints needs no label
+ * explaining which artifact it means. The paper choice is a third control
+ * rather than a buried menu item, because the stock is a setting an
+ * operator changes and then wants to see — the read-out above the sheet is
+ * what it writes to.
  *
  * ## 503 is a deployment fact, not a bad bill
  *
@@ -100,38 +112,54 @@ export function BillPrintActions({
   }
 
   return (
-    <span className="flex flex-col items-end gap-xs">
-      <Menu
-        label="Print options"
-        trigger={
-          <span className="flex items-center gap-xs">
-            <Printer aria-hidden="true" className="size-4" />
-            Print
-            <ChevronDown aria-hidden="true" className="size-3.5" />
-          </span>
-        }
-      >
-        <MenuItem onSelect={() => window.print()}>Print bill</MenuItem>
-        <MenuItem disabled={busy} onSelect={() => void openPdf()}>
-          {busy ? "Rendering…" : "Open PDF"}
-        </MenuItem>
+    <div className="flex flex-col gap-sm">
+      <div className="flex flex-wrap items-center gap-sm">
+        <Button
+          type="button"
+          variant="primary"
+          icon={<Printer aria-hidden="true" className="size-4" />}
+          onClick={() => window.print()}
+        >
+          Print
+        </Button>
 
-        <MenuSeparator />
+        <Button
+          type="button"
+          variant="secondary"
+          icon={<FileDown aria-hidden="true" className="size-4" />}
+          loading={busy}
+          loadingLabel="Rendering…"
+          onClick={() => void openPdf()}
+        >
+          Open PDF
+        </Button>
+
         {/* The paper, not a layout choice. It changes `@page` and the
           preview's width, and nothing about what the bill says. */}
-        <MenuLabel>Paper</MenuLabel>
-        {BILL_PAGE_SIZES.map((size) => (
-          <MenuItem key={size} onSelect={() => onPageSize(size)}>
-            {size === pageSize ? `${size} ✓` : size}
-          </MenuItem>
-        ))}
-      </Menu>
+        <Menu
+          label="Print settings"
+          trigger={
+            <span className="flex items-center gap-xs">
+              <Settings2 aria-hidden="true" className="size-4" />
+              Print settings
+              <ChevronDown aria-hidden="true" className="size-3.5" />
+            </span>
+          }
+        >
+          <MenuLabel>Paper</MenuLabel>
+          {BILL_PAGE_SIZES.map((size) => (
+            <MenuItem key={size} onSelect={() => onPageSize(size)}>
+              {size === pageSize ? `${size} ✓` : size}
+            </MenuItem>
+          ))}
+        </Menu>
+      </div>
 
       {failure ? (
-        <Alert tone={failure.tone} className="max-w-100 text-left">
+        <Alert tone={failure.tone} className="max-w-120">
           {failure.message}
         </Alert>
       ) : null}
-    </span>
+    </div>
   );
 }

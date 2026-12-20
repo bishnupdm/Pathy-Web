@@ -11,6 +11,7 @@ import { ConnectionIndicator, OfflineBanner } from "@/components/shell/connectio
 import { Header } from "@/components/shell/header";
 import { MobileNav } from "@/components/shell/mobile-nav";
 import { Sidebar, useSidebarCollapsed } from "@/components/shell/sidebar";
+import { RightPanelOutlet, RightPanelProvider } from "@/components/shell/right-panel";
 import type { NavBadges } from "@/components/shell/sidebar";
 
 /**
@@ -131,56 +132,66 @@ function Shell({
   }, []);
 
   return (
-    <div className="app-shell flex h-dvh overflow-hidden bg-surface">
-      {/* The keyboard's way past the navigation. First in the DOM so it is
+    <RightPanelProvider>
+      <div className="app-shell flex h-dvh overflow-hidden bg-surface">
+        {/* The keyboard's way past the navigation. First in the DOM so it is
           the very first tab stop (docs/UI_IMPLEMENTATION_PLAN.md §J.2 #7). */}
-      <a
-        href="#main-content"
-        className="sr-only-label focus:absolute focus:top-sm focus:left-sm focus:z-70 focus:h-auto focus:w-auto focus:rounded-md focus:bg-surface focus:px-lg focus:py-sm focus:text-body focus:text-ink focus:shadow-popover focus:[clip-path:none]"
-      >
-        Skip to main content
-      </a>
-
-      <Sidebar
-        pathname={pathname}
-        can={can}
-        tenantCode={tenantCode}
-        branchLabel={canChoose ? (selected?.name ?? "All branches") : ""}
-        collapsed={collapsed}
-        onToggleCollapsed={toggleCollapsed}
-        badges={badges}
-        footer={<ConnectionIndicator collapsed={collapsed} />}
-      />
-
-      <MobileNav
-        open={navOpen}
-        onClose={() => setNavOpen(false)}
-        pathname={pathname}
-        can={can}
-        tenantCode={tenantCode}
-        // The same expression the rail is given, so the drawer it becomes
-        // below the tablet breakpoint shows the same identity.
-        branchLabel={canChoose ? (selected?.name ?? "All branches") : ""}
-      />
-
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        <Header onOpenSearch={() => setSearchOpen(true)} onOpenNav={() => setNavOpen(true)} />
-        <OfflineBanner />
-
-        <main
-          id="main-content"
-          // `tabIndex={-1}` so the skip link can actually land here. Without
-          // it the anchor scrolls but focus stays in the navigation.
-          tabIndex={-1}
-          className="min-h-0 min-w-0 flex-1 overflow-y-auto px-xxl py-xl outline-none"
+        <a
+          href="#main-content"
+          className="sr-only-label focus:absolute focus:top-sm focus:left-sm focus:z-70 focus:h-auto focus:w-auto focus:rounded-md focus:bg-surface focus:px-lg focus:py-sm focus:text-body focus:text-ink focus:shadow-popover focus:[clip-path:none]"
         >
-          {/* Capped and centred: a 27-inch monitor should not stretch a
-              dense table to an unreadable line length (DESIGN.md §13). */}
-          <div className="mx-auto w-full max-w-[1600px]">{children}</div>
-        </main>
-      </div>
+          Skip to main content
+        </a>
 
-      <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
-    </div>
+        <Sidebar
+          pathname={pathname}
+          can={can}
+          tenantCode={tenantCode}
+          branchLabel={canChoose ? (selected?.name ?? "All branches") : ""}
+          collapsed={collapsed}
+          onToggleCollapsed={toggleCollapsed}
+          badges={badges}
+          footer={<ConnectionIndicator collapsed={collapsed} />}
+        />
+
+        <MobileNav
+          open={navOpen}
+          onClose={() => setNavOpen(false)}
+          pathname={pathname}
+          can={can}
+          tenantCode={tenantCode}
+          // The same expression the rail is given, so the drawer it becomes
+          // below the tablet breakpoint shows the same identity.
+          branchLabel={canChoose ? (selected?.name ?? "All branches") : ""}
+        />
+
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          <Header onOpenSearch={() => setSearchOpen(true)} onOpenNav={() => setNavOpen(true)} />
+          <OfflineBanner />
+
+          {/* `main` and the right sidebar sit side by side under the header,
+            each scrolling on its own. The sidebar is a slot: on every
+            screen that has not claimed it, `RightPanelOutlet` renders
+            nothing and this row is `main` alone. */}
+          <div className="flex min-h-0 flex-1 overflow-hidden">
+            <main
+              id="main-content"
+              // `tabIndex={-1}` so the skip link can actually land here. Without
+              // it the anchor scrolls but focus stays in the navigation.
+              tabIndex={-1}
+              className="min-h-0 min-w-0 flex-1 overflow-y-auto px-xxl py-xl outline-none"
+            >
+              {/* Capped and centred: a 27-inch monitor should not stretch a
+                dense table to an unreadable line length (DESIGN.md §13). */}
+              <div className="mx-auto w-full max-w-[1600px]">{children}</div>
+            </main>
+
+            <RightPanelOutlet />
+          </div>
+        </div>
+
+        <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
+      </div>
+    </RightPanelProvider>
   );
 }

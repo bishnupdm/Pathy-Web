@@ -168,6 +168,36 @@
   --color-status-cancelled-bg: #fbeeed;
   --color-status-cancelled-fg: #b23a34;
 
+  /* --- Section tiles (DESIGN.md §6 by exception) -------------------------
+   * The tinted squares behind the icons in the bill's context rail, and
+   * nowhere else yet.
+   *
+   * They are **not** the status palette and must never be used as one. A
+   * status colour is a claim about a record; these are markers that let the
+   * eye find a row in a list of five, which is why each is arbitrary and
+   * none is reused across two sections. The rule §6 states — status is
+   * never communicated by colour alone — is untouched: every row here
+   * carries its name in text beside the tile, and no row's colour means
+   * anything.
+   *
+   * Introduced for the rail redesign of 2026-12-20
+   * (docs/UI_IMPLEMENTATION_PLAN.md §T.10), which was asked for against a
+   * reference screenshot that uses the same device.
+   *
+   * Each glyph is checked against its own tile, and clears 4.5:1 even
+   * though a decorative glyph beside a text label needs 3:1:
+   *   violet 6.47  ·  amber 6.22  ·  rose 5.62  ·  green 5.83  ·  blue 4.77 */
+  --color-tile-violet-bg: #f1edf9;
+  --color-tile-violet-fg: #5b4b8a;
+  --color-tile-amber-bg: #fdf3e2;
+  --color-tile-amber-fg: #7a5310;
+  --color-tile-rose-bg: #fbeef1;
+  --color-tile-rose-fg: #9b4257;
+  --color-tile-green-bg: #ecf5ef;
+  --color-tile-green-fg: #1c6b45;
+  --color-tile-blue-bg: #ecf2f8;
+  --color-tile-blue-fg: #476e90;
+
   /* --- Synchronisation status (DESIGN.md §7) -----------------------------
    * Deliberately a separate visual language from business status: the UI
    * must never merge "Order: Processing" with "Sync: Pending".
@@ -732,24 +762,38 @@
  * sheet is ordinary dense UI, and the sheet is a picture of paper.
  */
 
-/* The frame the preview sits in on screen: a sheet on a desk. The shadow is
- * the one piece of depth on this page and it is doing a job — separating a
- * white document from a white surface, which a border alone does at the
- * cost of looking like a table cell. */
+/* The frame the preview sits in on screen.
+ *
+ * It used to be a grey mat with the sheet shadowed on top of it — a sheet
+ * on a desk. The metaphor was right and the result was not: the sheet is
+ * 148mm (559px) and the column it sits in is narrower than that at every
+ * width this page lays out for, so what the mat actually framed was a
+ * document **cut off down its right edge**, scrollable sideways. A preview
+ * whose whole job is to show the operator what will come out of the printer
+ * cannot be a preview of two thirds of it.
+ *
+ * So the mat is gone and the sheet is the card: white, a hairline border
+ * and a soft lift, on the warm canvas — and `BillPaper` scales it to the
+ * width that is actually available. */
 .bill-paper {
   display: flex;
   justify-content: center;
   overflow-x: auto;
-  padding: var(--spacing-lg);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface-subtle);
-  border: 1px solid var(--color-border);
 }
 
+/* `zoom`, not `transform: scale()`. A transform leaves the element's layout
+ * box at full size, so a sheet painted at 70% would still reserve 210mm of
+ * page beneath it; zoom takes part in layout, so the frame shrinks with the
+ * sheet. `--bill-fit` is set by `BillPaper` from the measured tray; the
+ * fallback is an unscaled sheet, which is also what a browser that ignores
+ * the property shows. */
 .bill-paper .bill-sheet {
+  zoom: var(--bill-fit, 1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
   box-shadow:
-    0 1px 3px rgb(0 0 0 / 12%),
-    0 8px 24px rgb(0 0 0 / 8%);
+    0 1px 2px rgb(0 0 0 / 5%),
+    0 10px 24px rgb(0 0 0 / 6%);
 }
 
 /* The printer's copy. Rendered always so that nothing has to be decided
