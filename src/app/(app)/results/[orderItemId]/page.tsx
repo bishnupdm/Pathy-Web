@@ -113,10 +113,17 @@ export default function ResultEntryPage({ params }: { params: Promise<{ orderIte
 
       {/* The date the reference ranges were chosen for. A paediatric range
           picked against today rather than the draw date is a wrong report,
-          so the date it was picked against is on the screen. */}
+          so the date it was picked against is on the screen.
+
+          What that date *is* depends on whether there is a tube. The server
+          uses the specimen's `collectedAt` and falls back to the order's own
+          timestamp where there is none — a test that needs no specimen, or a
+          laboratory that does not track collection (§V). The sentence says
+          which, because "when the specimen was taken" about a specimen
+          nobody drew is a claim the screen cannot support. */}
       <p className="text-caption text-ink-muted">
         Reference ranges are those in force for this patient on {formatDateTime(sheet.drawnAt)},
-        when the specimen was taken.
+        {sheet.sample === null ? " when the test was registered." : " when the specimen was taken."}
       </p>
 
       <ResultEntry

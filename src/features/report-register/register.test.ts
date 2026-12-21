@@ -104,10 +104,12 @@ describe("the one verb a row is waiting for", () => {
   it("sends an untouched registration straight to its only sheet", () => {
     const action = nextAction(row(), everything, entry);
 
-    expect(action).toEqual({ label: "Enter results", href: "/results/item-1" });
+    expect(action).toEqual({ label: "Enter results", href: "/results/item-1", kind: "link" });
   });
 
-  it("sends an order with several outstanding tests to the order, not to a guess", () => {
+  it("sends an order with several outstanding tests to the first of them", () => {
+    // It used to send them to the order screen so the lines could be picked
+    // from a list; `SheetTests` puts that list on the sheet itself (§V).
     const action = nextAction(
       row({
         items: [item(), item({ orderItemId: "item-2", code: "GLU" })],
@@ -117,7 +119,8 @@ describe("the one verb a row is waiting for", () => {
       entry,
     );
 
-    expect(action?.href).toBe("/orders/order-1");
+    expect(action?.href).toBe("/results/item-1");
+    expect(action?.kind).toBe("link");
   });
 
   it("skips the line already reported and opens the one that is not", () => {
@@ -143,14 +146,17 @@ describe("the one verb a row is waiting for", () => {
     expect(nextAction(row(), nothing, entry)).toBeNull();
   });
 
-  it("offers generation on a finished order with no document", () => {
+  it("offers generation as a write, not as a journey to another screen", () => {
     const action = nextAction(
       row({ stage: "FINAL", lines: { total: 1, reported: 1 } }),
       everything,
       entry,
     );
 
-    expect(action).toEqual({ label: "Generate", href: "/orders/order-1" });
+    // `href: null` is the signal the row renders a button rather than a
+    // link: generating renders a PDF and can refuse, so it happens where it
+    // is offered (§V).
+    expect(action).toEqual({ label: "Generate", href: null, kind: "generate" });
   });
 
   it("offers release once the document exists", () => {
@@ -170,7 +176,7 @@ describe("the one verb a row is waiting for", () => {
       entry,
     );
 
-    expect(action).toEqual({ label: "Release", href: "/reports/report-1" });
+    expect(action).toEqual({ label: "Release", href: "/reports/report-1", kind: "link" });
   });
 
   it("asks for the amendment to be released, which is the urgent row of the day", () => {
@@ -190,7 +196,7 @@ describe("the one verb a row is waiting for", () => {
       entry,
     );
 
-    expect(action).toEqual({ label: "Release amendment", href: "/reports/report-1" });
+    expect(action).toEqual({ label: "Release amendment", href: "/reports/report-1", kind: "link" });
   });
 
   it("offers a send only while a released report has not gone out", () => {
@@ -206,6 +212,7 @@ describe("the one verb a row is waiting for", () => {
     expect(nextAction(row({ stage: "SIGNED_OFF", report: released }), everything, entry)).toEqual({
       label: "Send report",
       href: "/reports/report-1",
+      kind: "link",
     });
 
     // Delivered, so there is nothing left to do about it.
@@ -233,11 +240,18 @@ describe("where View goes", () => {
             delivered: false,
           },
         }),
+        entry,
       ),
     ).toBe("/reports/report-1");
   });
 
-  it("opens the order when there is not — never a document that does not exist", () => {
-    expect(viewHref(row())).toBe("/orders/order-1");
+  it("opens the first test's sheet when there is none — never the order screen", () => {
+    // §V withdrew the order screens from the operational path, so a row
+    // whose only destination was one would be a row that goes nowhere.
+    expect(viewHref(row(), entry)).toBe("/results/item-1");
+  });
+
+  it("goes nowhere at all for a registration carrying no test line", () => {
+    expect(viewHref(row({ items: [] }), entry)).toBeNull();
   });
 });

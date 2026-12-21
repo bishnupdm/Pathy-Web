@@ -11,7 +11,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Drawer } from "@/components/ui/drawer";
 import { CONTROL_BASE, TextAreaField, controlBorder } from "@/components/ui/field";
 import { Surface } from "@/components/ui/surface";
-import { amendable } from "./types";
+import { amendable, submitWording } from "./types";
 import type { EntrySheet, ResultStatus } from "./types";
 
 type Action = "review" | "verify" | "reject";
@@ -290,6 +290,7 @@ export function AmendForm({
   const [error, setError] = useState<string | null>(null);
 
   const rows = amendable(sheet);
+  const wording = submitWording(sheet);
 
   /**
    * Cleared when the drawer opens, so one correction's reason can never be
@@ -334,9 +335,11 @@ export function AmendForm({
       onAmended(updated);
       onClose();
       toast.success(
-        changed.length === 1
-          ? "Amended — 1 value is waiting to be verified again"
-          : `Amended — ${String(changed.length)} values are waiting to be verified again`,
+        sheet.requiresVerification
+          ? changed.length === 1
+            ? "Amended — 1 value is waiting to be verified again"
+            : `Amended — ${String(changed.length)} values are waiting to be verified again`
+          : wording.amended,
       );
     } catch (caught) {
       setError(
@@ -379,10 +382,17 @@ export function AmendForm({
       >
         {error ? <Alert tone="error">{error}</Alert> : null}
 
+        {/* The last clause is the only part that depends on how this
+            laboratory works: where `REQUIRE_RESULT_VERIFICATION` is off the
+            correction is signed by whoever makes it, and promising a second
+            reader who is never going to come would misdescribe the record
+            the amendment actually leaves. */}
         <p className="text-small text-ink-secondary">
           Each corrected value becomes a new version of its result, carrying this reason. The
-          previous version is kept exactly as it read, and the corrected value has to be verified
-          again — by somebody other than whoever amends it.
+          previous version is kept exactly as it read,{" "}
+          {sheet.requiresVerification
+            ? "and the corrected value has to be verified again — by somebody other than whoever amends it."
+            : "and the correction is signed off in your name as you submit it."}
         </p>
 
         <div className="flex flex-col gap-md">

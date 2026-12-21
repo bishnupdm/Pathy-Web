@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { CONTROL_BASE, TextAreaField, controlBorder } from "@/components/ui/field";
 import { Surface } from "@/components/ui/surface";
 import { BlockedNotice } from "./blocked-notice";
-import { NARRATIVE_SECTIONS } from "./types";
+import { NARRATIVE_SECTIONS, submitWording } from "./types";
 import type { NarrativeSection, NarrativeSheet } from "./types";
 
 type Sections = Record<NarrativeSection, string>;
@@ -82,6 +82,9 @@ export function NarrativeEntry({
   const [busy, setBusy] = useState<"save" | "submit" | "template" | "amend" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  /** Whether this laboratory signs off separately — see `submitWording`. */
+  const wording = submitWording(sheet);
+
   /**
    * An amendment re-opens a verified report, which entry rules alone would
    * refuse. What makes it legitimate is the reason travelling with it.
@@ -126,8 +129,8 @@ export function NarrativeEntry({
         action === "save"
           ? "Draft saved"
           : action === "submit"
-            ? "Submitted for verification"
-            : "Amended — the correction is waiting to be verified again",
+            ? wording.submitted
+            : wording.amended,
         sheet.orderItem.test?.name,
       );
     } catch (caught) {
@@ -250,7 +253,11 @@ export function NarrativeEntry({
             value={reason}
             onChange={(event) => setReason(event.target.value)}
             rows={3}
-            hint="The corrected report becomes a new version carrying this reason. The previous one is kept exactly as it read, and the correction has to be verified again."
+            hint={
+              sheet.requiresVerification
+                ? "The corrected report becomes a new version carrying this reason. The previous one is kept exactly as it read, and the correction has to be verified again."
+                : "The corrected report becomes a new version carrying this reason. The previous one is kept exactly as it read, and the correction is signed off in your name as you submit it."
+            }
           />
 
           <div className="flex justify-end gap-sm">
@@ -298,7 +305,7 @@ export function NarrativeEntry({
               disabled={busy !== null || !hasImpression}
               onClick={() => void send("submit")}
             >
-              Submit for verification
+              {wording.action}
             </Button>
           ) : null}
         </div>

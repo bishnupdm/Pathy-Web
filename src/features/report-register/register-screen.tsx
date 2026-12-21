@@ -2,11 +2,14 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { BarChart3, FileText, MoreHorizontal, Phone, RefreshCw } from "lucide-react";
 
+import { apiData } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
 import { branchFilter, useBranch } from "@/lib/branch-context";
 import { usePaginatedList } from "@/lib/use-paginated-list";
+import { useToast } from "@/lib/use-toast";
 import { useUrlFilters } from "@/lib/use-url-filter";
 import { ageInYears, elapsedSince, formatDate, todayIso } from "@/lib/format";
 import { Alert } from "@/components/ui/alert";
@@ -22,9 +25,12 @@ import { SearchInput } from "@/components/ui/search-input";
 import { Tabs } from "@/components/ui/tabs";
 import { StatusBadge } from "@/components/status-badge";
 import { PRIORITY_LABEL } from "@/features/orders/types";
+import { renderFailure } from "@/features/reports/types";
+import type { ReportDetail } from "@/features/reports/types";
 import { resultHref } from "@/features/results/types";
 import { DateNavigator } from "./date-navigator";
 import { StatsPanel } from "./stats-panel";
+import { useLatestRegistration } from "./use-latest-registration";
 import { useRegisterSummary } from "./use-register-summary";
 import {
   ageSex,
@@ -37,7 +43,7 @@ import {
   STAGE_TONE,
   viewHref,
 } from "./types";
-import type { RegisterRow, RegisterSort, StageFilter } from "./types";
+import type { RegisterItem, RegisterRow, RegisterSort, StageFilter } from "./types";
 
 /**
  * The reporting register — one day's registrations and where each has got
@@ -124,6 +130,20 @@ export function RegisterScreen() {
     search: list.search,
   });
 
+  /**
+   * Where the work is, when this day has none.
+   *
+   * Asked only once the list has come back empty on `ALL`, so an ordinary
+   * day costs nothing. See `useLatestRegistration` for why the register
+   * keeps opening on today rather than widening to match the bills screen.
+   */
+  const latest = useLatestRegistration({
+    enabled: !list.loading && list.rows.length === 0 && stage === "ALL",
+    to,
+    branchId: branchFilter(branchId),
+    search: list.search,
+  });
+
   if (!can("report:read")) {
     return (
       <Alert tone="info" title="No access to the register">
@@ -146,12 +166,20 @@ export function RegisterScreen() {
       width: "140px",
       render: (row) => (
         <span className="flex flex-col gap-0.5">
-          <Link
-            href={`/orders/${row.orderId}`}
-            className="font-mono text-small text-primary hover:underline"
-          >
-            {row.orderNumber}
-          </Link>
+          {/* The row's own destination, which is the document or the first
+              test's sheet — never the order screen (§V). It is also the
+              real link `rowHref` requires the row to contain, so a keyboard
+              reaches by Tab what a mouse reaches by clicking anywhere. */}
+          {entryTarget(row) === null ? (
+            <span className="font-mono text-small text-ink">{row.orderNumber}</span>
+          ) : (
+            <Link
+              href={entryTarget(row) ?? ""}
+              className="font-mono text-small text-primary hover:underline"
+            >
+              {row.orderNumber}
+            </Link>
+          )}
           <span className="flex items-center gap-xs">
             {row.branch.code ? (
               <span className="font-mono text-caption text-ink-muted">{row.branch.code}</span>
@@ -252,7 +280,7 @@ export function RegisterScreen() {
       key: "actions",
       header: "Actions",
       width: "190px",
-      render: (row) => <RowActions row={row} />,
+      render: (row) => <RowActions row={row} onGenerated={list.reload} />,
     },
   ];
 
@@ -352,7 +380,9 @@ export function RegisterScreen() {
         columns={columns}
         rows={list.rows}
         rowKey={(row) => row.orderId}
-        rowHref={(row) => viewHref(row)}
+        // Empty for a registration with nowhere to go — `DataTable` treats
+        // a falsy href as "this row does not navigate".
+        rowHref={(row) => entryTarget(row) ?? ""}
         density="compact"
         rowClassName={(row) =>
           // Decorative, and a second reading of what the status cell already
@@ -378,9 +408,37 @@ export function RegisterScreen() {
                   : "Nothing was registered in this window."
                 : `Nothing is at “${STAGE_LABEL[stage]}”.`
             }
-            description={stage === "ALL" ? undefined : STAGE_MEANING[stage]}
+            /* An empty day used to end here, which is a dead end: the
+               reader cannot tell a quiet laboratory from a wrong filter,
+               and the bills screen — which opens on the last seven days —
+               is meanwhile showing the very registrations this one is
+               hiding. Naming the last day that was not empty answers that
+               without widening this screen's window. */
+            description={
+              stage === "ALL"
+                ? latest.day === null
+                  ? undefined
+                  : `The last registration was ${formatDate(latest.day)}.`
+                : STAGE_MEANING[stage]
+            }
             action={
-              stage === "ALL" ? null : (
+              stage === "ALL" ? (
+                latest.day === null ? null : (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="primary"
+                    onClick={() => {
+                      // A single day, whatever width the empty window had:
+                      // the suggestion is a day, and the arrows either side
+                      // of the picker have to keep meaning what they say.
+                      setFilters({ from: latest.day ?? "", to: latest.day ?? "" });
+                    }}
+                  >
+                    Show {formatDate(latest.day)}
+                  </Button>
+                )
+              ) : (
                 <Button type="button" size="sm" onClick={() => setFilters({ stage: "ALL" })}>
                   Show every stage
                 </Button>
@@ -399,6 +457,15 @@ export function RegisterScreen() {
     </div>
   );
 }
+
+/**
+ * The sheet a `RegisterItem` opens, through the one helper that maps a
+ * discipline to a screen.
+ */
+const entryOf = (item: RegisterItem) => resultHref(item.orderItemId, item.resultType);
+
+/** Where a row goes when it is clicked, or `null` when it goes nowhere. */
+const entryTarget = (row: RegisterRow) => viewHref(row, entryOf);
 
 /** `17:30` — `en-GB`, 24-hour, named rather than left to the browser. */
 const TIME_FORMAT = new Intl.DateTimeFormat("en-GB", {
@@ -489,35 +556,86 @@ function StageSignal({ row }: { row: RegisterRow }) {
  * somebody to find out why, and the answer is always "ask an
  * administrator".
  */
-function RowActions({ row }: { row: RegisterRow }) {
+function RowActions({ row, onGenerated }: { row: RegisterRow; onGenerated: () => void }) {
   const { can } = useAuth();
+  const router = useRouter();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
 
-  const action = nextAction(row, can, (item) => resultHref(item.orderItemId, item.resultType));
+  const action = nextAction(row, can, entryOf);
+  const target = entryTarget(row);
+
+  /**
+   * Generate the report, here, rather than on a screen that no longer
+   * exists in the rail.
+   *
+   * On success it opens the document — which is what somebody pressing
+   * `Generate` wants next, and where releasing is done. The list is
+   * refreshed too, so the row behind them is not left claiming the report
+   * is still missing if they come back.
+   *
+   * A 503 is the renderer being absent rather than the request being wrong,
+   * and `renderFailure` is what already draws that line.
+   */
+  async function generate(): Promise<void> {
+    setBusy(true);
+    try {
+      const detail = await apiData<ReportDetail>(`/api/v1/orders/${row.orderId}/report`, {
+        method: "POST",
+      });
+      // "Generated" is not "released": the document has not gone anywhere
+      // yet, and the toast says so (docs/DESIGN.md §46).
+      toast.success("Report generated — it still has to be released", detail.report.reportNumber);
+      onGenerated();
+      router.push(`/reports/${detail.report.id}`);
+    } catch (caught) {
+      const failure = renderFailure(caught, "Could not generate a report for this registration.");
+      toast.error(failure.title, failure.message);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <span className="flex items-center justify-end gap-xs">
-      {action === null ? null : (
+      {action === null ? null : action.kind === "generate" ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          loading={busy}
+          loadingLabel="Generating…"
+          onClick={() => void generate()}
+          className="text-primary"
+        >
+          {action.label}
+        </Button>
+      ) : (
         <Link
-          href={action.href}
+          href={action.href ?? ""}
           className="rounded-md px-sm py-xs text-small font-medium text-primary hover:bg-primary-soft/50"
         >
           {action.label}
         </Link>
       )}
 
-      <Link
-        href={viewHref(row)}
-        className="rounded-md px-sm py-xs text-small text-ink-secondary hover:bg-surface-subtle hover:text-ink"
-      >
-        View
-      </Link>
+      {target === null ? null : (
+        <Link
+          href={target}
+          className="rounded-md px-sm py-xs text-small text-ink-secondary hover:bg-surface-subtle hover:text-ink"
+        >
+          View
+        </Link>
+      )}
 
       <Menu
         label={`More actions for ${row.orderNumber}`}
         trigger={<MoreHorizontal aria-hidden="true" className="size-4" />}
       >
         <MenuLabel>{row.orderNumber}</MenuLabel>
-        <MenuLink href={`/orders/${row.orderId}`}>Open the order</MenuLink>
+        {/* No "Open the order": those screens are out of the operational
+            path (§V), and everything this menu used to reach through one is
+            reachable directly. */}
         {row.patient === null ? null : (
           <MenuLink href={`/patients/${row.patient.id}`}>Open the patient</MenuLink>
         )}

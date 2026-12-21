@@ -92,12 +92,24 @@ export function DeliveryPanel({ report }: { report: Report }) {
     return () => controller.abort();
   }, [report.id, reloads]);
 
-  async function act(label: string, path: string, done: string) {
+  /**
+   * One POST, its toast, and the re-read that follows it.
+   *
+   * `body` is **required and never defaulted**, which is the whole of the
+   * fix for the defect this had: it posted `{}` for every caller, so
+   * `send` built the right path, labelled the right button and dropped the
+   * one field the request carries. `CreateDeliveryDto.channel` is not
+   * optional, so all three channels answered 400 — "channel must be one of
+   * the following values" — against a body with no channel in it. A
+   * defaulted parameter would let the next caller make the same omission
+   * silently; an explicit one makes it a type error.
+   */
+  async function act(label: string, path: string, done: string, body: object) {
     setBusy(label);
     setError(null);
 
     try {
-      await apiData<Delivery>(path, { method: "POST", body: {} });
+      await apiData<Delivery>(path, { method: "POST", body });
       setReloads((count) => count + 1);
       // The row exists on the queue now — which is a real server outcome
       // and is **not** the same as the patient having received anything.
@@ -122,6 +134,11 @@ export function DeliveryPanel({ report }: { report: Report }) {
       channel === "COUNTER"
         ? "Recorded as collected at the counter"
         : `Queued to send by ${CHANNEL_LABEL[channel].toLowerCase()}`,
+      // The channel is the whole payload. The destination is deliberately
+      // not sent: the server resolves it from the patient, so a screen
+      // cannot deliver somewhere the record does not say
+      // (`CreateDeliveryDto`).
+      { channel },
     );
 
   if (!can("report:read")) return null;
@@ -222,6 +239,11 @@ export function DeliveryPanel({ report }: { report: Report }) {
                         delivery.id,
                         `/api/v1/deliveries/${delivery.id}/retry`,
                         "Queued again",
+                        // Genuinely empty: a retry names its delivery in
+                        // the path, and the channel is already on the row
+                        // being retried. This is the one caller with
+                        // nothing to say.
+                        {},
                       )
                   : undefined
               }

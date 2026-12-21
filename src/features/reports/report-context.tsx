@@ -96,10 +96,12 @@ export function ReportContext({
       </Panel>
 
       <Panel icon={<Stethoscope aria-hidden="true" className="size-4" />} title="Order">
-        <Fact label="Number" mono>
-          <Link href={`/orders/${report.orderId}`} className="text-primary hover:underline">
-            {report.order?.orderNumber ?? "View order"}
-          </Link>
+        {/* The registration number as a fact, not a link into the order
+            screen — §V withdrew those from the operational path, and the
+            number is what is printed on the bill and spoken at the counter
+            rather than a route. */}
+        <Fact label="Reg. no." mono>
+          {report.order?.orderNumber ?? "—"}
         </Fact>
         {document ? (
           <>

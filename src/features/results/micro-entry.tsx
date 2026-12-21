@@ -17,6 +17,7 @@ import {
   SUSCEPTIBILITY_LABEL,
   SUSCEPTIBILITY_LETTER,
   SUSCEPTIBILITY_TONE,
+  submitWording,
 } from "./types";
 import { BlockedNotice } from "./blocked-notice";
 import type { CultureResult, MicroSheet, Susceptibility } from "./types";
@@ -109,6 +110,9 @@ export function MicroEntry({
   const [busy, setBusy] = useState<"save" | "submit" | "amend" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  /** Whether this laboratory signs off separately — see `submitWording`. */
+  const wording = submitWording(sheet);
+
   /**
    * An amendment re-opens a verified culture for correction, which entry
    * rules alone would refuse — a stated finding is never edited in place.
@@ -167,8 +171,8 @@ export function MicroEntry({
         action === "save"
           ? "Draft saved"
           : action === "submit"
-            ? "Submitted for verification"
-            : "Amended — the correction is waiting to be verified again",
+            ? wording.submitted
+            : wording.amended,
         sheet.orderItem.test?.name,
       );
     } catch (caught) {
@@ -313,7 +317,11 @@ export function MicroEntry({
             value={reason}
             onChange={(event) => setReason(event.target.value)}
             rows={3}
-            hint="The corrected culture becomes a new version carrying this reason. The previous one is kept exactly as it read, and the correction has to be verified again."
+            hint={
+              sheet.requiresVerification
+                ? "The corrected culture becomes a new version carrying this reason. The previous one is kept exactly as it read, and the correction has to be verified again."
+                : "The corrected culture becomes a new version carrying this reason. The previous one is kept exactly as it read, and the correction is signed off in your name as you submit it."
+            }
           />
 
           <div className="flex justify-end gap-sm">
@@ -355,7 +363,7 @@ export function MicroEntry({
               disabled={busy !== null || cultureResult === ""}
               onClick={() => void send("submit")}
             >
-              Submit for verification
+              {wording.action}
             </Button>
           ) : null}
         </div>

@@ -93,6 +93,18 @@ export interface EntrySheet {
   drawnAt: string;
   enterable: boolean;
   blockedReason: string | null;
+  /**
+   * Whether submitting hands the sheet to a second person, or finishes it.
+   *
+   * `REQUIRE_RESULT_VERIFICATION` on the server, carried on the sheet
+   * beside `blockedReason` rather than fetched as client configuration: it
+   * is the same kind of fact, and the screen has to know it to label its
+   * own primary button. A laboratory that signs on submission is told
+   * `Submit results`, and one that does not is told `Submit for
+   * verification` — the button says what will happen, which is what
+   * `docs/DESIGN.md` §35 asks of a high-risk action.
+   */
+  requiresVerification: boolean;
   rows: SheetRow[];
 }
 
@@ -547,6 +559,50 @@ export interface SheetHeader {
   drawnAt: string;
   enterable: boolean;
   blockedReason: string | null;
+  /** Whether submitting hands the sheet on, or finishes it — see `EntrySheet`. */
+  requiresVerification: boolean;
+}
+
+/**
+ * What submitting a sheet does, in the words the button and its toast use.
+ *
+ * ## Why one function and not three strings
+ *
+ * All three entry screens say this, and a laboratory told "Submitted for
+ * verification" by its chemistry sheet and "Submitted and signed off" by
+ * its culture sheet would be two screens describing different procedures.
+ * The wording follows `requiresVerification` off the sheet, so it can only
+ * be wrong in one place.
+ *
+ * ## Why the wording changes at all
+ *
+ * A button says what will happen (`docs/DESIGN.md` §45). Where
+ * `REQUIRE_RESULT_VERIFICATION` is off, submitting *is* the sign-off: the
+ * same transaction writes `VERIFIED` against the submitter and completes
+ * the line. "Submit for verification" would name a queue nobody is going
+ * to read it from, and a technician who went looking for a verifier would
+ * be looking for a step this laboratory does not have.
+ *
+ * It is said plainly rather than hidden, because the submitter's name does
+ * go on the report: `amended` keeps "waiting to be verified again" only
+ * where somebody really is waiting.
+ */
+export function submitWording(sheet: { requiresVerification: boolean }): {
+  action: string;
+  submitted: string;
+  amended: string;
+} {
+  return sheet.requiresVerification
+    ? {
+        action: "Submit for verification",
+        submitted: "Submitted for verification",
+        amended: "Amended — the correction is waiting to be verified again",
+      }
+    : {
+        action: "Submit results",
+        submitted: "Submitted and signed off",
+        amended: "Amended — the correction is signed off",
+      };
 }
 
 /** What `GET /api/v1/order-items/:id/micro-result` answers with. */

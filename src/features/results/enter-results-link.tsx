@@ -23,10 +23,11 @@ import type { Order } from "@/features/orders/types";
  *
  * ## What it decides
  *
- * - **One outstanding line opens its own sheet.** That is the whole journey
- *   in one click, and it is the common case at a counter.
- * - **Several open the order**, which is where the lines are listed with a
- *   `Results` link each. Guessing one of several would be worse than asking.
+ * - **It opens the first line still waiting**, whether that is one of one
+ *   or one of six. It used to send a multi-test order to the order screen
+ *   so the lines could be picked from a list; §V withdrew those screens
+ *   from the operational path, and `SheetTests` puts that list on the sheet
+ *   itself — so the siblings are one click away from where this lands.
  * - **A finished order still offers a way in**, labelled `View results`
  *   rather than `Enter results`: a verified value is corrected by
  *   amendment, and an entry sheet is where that is done. The label changes
@@ -71,17 +72,13 @@ export function EnterResultsLink({
 
   if (entering ? !can("result:enter") : !can("result:read")) return null;
 
-  // One line to open, whichever half of the order we are in: the single
-  // outstanding one, or the single line of a finished order.
-  const only = entering
-    ? outstanding.length === 1
-      ? outstanding[0]
-      : undefined
-    : live.length === 1
-      ? live[0]
-      : undefined;
+  // The first line still waiting, or — on a finished order — the first
+  // line at all. `live` is non-empty by the guard above, so there is always
+  // one; the fallback is for the type rather than for a real state.
+  const target = (entering ? outstanding[0] : live[0]) ?? live[0];
+  if (target === undefined) return null;
 
-  const href = only ? resultHref(only.id, only.test?.resultType) : `/orders/${order.id}`;
+  const href = resultHref(target.id, target.test?.resultType);
 
   return (
     // A real link, not a button that navigates: it bookmarks,

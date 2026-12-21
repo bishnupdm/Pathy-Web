@@ -24,6 +24,7 @@ import {
   isCritical,
   measurementInput,
   rowState,
+  submitWording,
 } from "./types";
 import { BlockedNotice } from "./blocked-notice";
 import type { EntrySheet, RowState, SheetRow } from "./types";
@@ -115,6 +116,9 @@ export function ResultEntry({
   const [busy, setBusy] = useState<"save" | "submit" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  /** Whether this laboratory signs off separately — see `submitWording`. */
+  const wording = submitWording(sheet);
+
   const editable = useMemo(() => sheet.rows.filter((row) => isEditable(sheet, row)), [sheet]);
 
   const invalid = useMemo(() => {
@@ -160,7 +164,7 @@ export function ResultEntry({
       // Toasted from the response, never from the intent: until the server
       // has answered, nothing has been stated (docs/DESIGN.md §46).
       toast.success(
-        action === "save" ? "Draft saved" : "Submitted for verification",
+        action === "save" ? "Draft saved" : wording.submitted,
         sheet.orderItem.test?.name,
       );
       if (action === "submit") onSubmitted?.();
@@ -277,7 +281,7 @@ export function ResultEntry({
           className="flex flex-wrap items-center justify-between gap-md px-lg py-md"
         >
           <p className="text-small text-ink-secondary">
-            Verified values on this test can only be superseded by an amendment carrying a reason.
+            Signed-off values on this test can only be superseded by an amendment carrying a reason.
           </p>
           <Button type="button" onClick={onAmend}>
             Amend results
@@ -330,7 +334,7 @@ export function ResultEntry({
                 disabled={busy !== null || hasInvalid || !hasAnything}
                 onClick={() => void send("submit")}
               >
-                Submit for verification
+                {wording.action}
               </Button>
             ) : null}
           </div>

@@ -8,6 +8,7 @@ import { StickyBar } from "@/components/ui/sticky-bar";
 import { StatusBadge } from "@/components/status-badge";
 import { patientName } from "@/features/patients/types";
 import { SAMPLE_LABEL, SAMPLE_TONE } from "@/features/samples/types";
+import { SheetTests } from "./sheet-tests";
 import { RESULT_LABEL, RESULT_TONE } from "./types";
 import type { ResultStatus, SheetHeader as Header } from "./types";
 
@@ -32,6 +33,23 @@ import type { ResultStatus, SheetHeader as Header } from "./types";
  * It is **one** identity surface rather than a bar above a fact grid saying
  * the same five things twice: a second copy is a second thing to disagree
  * with the first.
+ *
+ * ## It is headed by the register, not by Orders
+ *
+ * The crumbs read `Reports › ORD-… › Liver Panel` and used to read
+ * `Orders › …`. Two things were wrong with that. The order screens are
+ * being withdrawn from the operational path
+ * (`docs/UI_IMPLEMENTATION_PLAN.md` §V), so the first crumb pointed at a
+ * rail entry that is not there; and a technologist reaches this sheet from
+ * the reporting register or the laboratory queue, so `Orders` named a
+ * screen they had not been on. A breadcrumb that does not retrace the
+ * journey is worse than none — it offers a way back to somewhere the
+ * reader has never been.
+ *
+ * The middle crumb is the **registration**, and it goes to the register
+ * narrowed to that one row rather than to the order. The registration
+ * number is the thing printed on the bill and spoken at the counter; the
+ * order screen is an implementation of it.
  */
 export function SheetHeaderPanel({
   sheet,
@@ -52,8 +70,14 @@ export function SheetHeaderPanel({
     <>
       <PageHeader
         crumbs={[
-          { label: "Orders", href: "/orders" },
-          { label: orderItem.order.orderNumber, href: `/orders/${orderItem.orderId}` },
+          { label: "Reports", href: "/report-register" },
+          {
+            label: orderItem.order.orderNumber,
+            // The register narrowed to this registration — its own search
+            // matches an order number. A link back to a list of one is a
+            // link back to where the reader came from.
+            href: `/report-register?search=${encodeURIComponent(orderItem.order.orderNumber)}`,
+          },
           { label: orderItem.test?.name ?? "Results" },
         ]}
         title={title ?? orderItem.test?.name ?? "Results"}
@@ -88,13 +112,10 @@ export function SheetHeaderPanel({
             ) : null}
           </Identity>
 
-          <Identity label="Order">
-            <Link
-              href={`/orders/${orderItem.orderId}`}
-              className="font-mono text-primary hover:underline"
-            >
-              {orderItem.order.orderNumber}
-            </Link>
+          {/* "Reg. no.", as the bill and the register both name it, and not
+              a link into the order screen — see the crumbs above. */}
+          <Identity label="Reg. no.">
+            <span className="font-mono">{orderItem.order.orderNumber}</span>
           </Identity>
 
           <Identity label="Test">{orderItem.test?.name ?? "—"}</Identity>
@@ -113,13 +134,33 @@ export function SheetHeaderPanel({
                 </StatusBadge>
               </span>
             ) : (
-              "No specimen required"
+              // "Not recorded", never "not required". The sheet cannot tell
+              // the two apart — `SheetHeader` carries the specimen, not the
+              // test's `requires_specimen` — and with specimen tracking off
+              // (§V) a configured test routinely has no tube. Claiming the
+              // test needs none would be a statement about the catalogue
+              // made from the absence of a row.
+              "No specimen recorded"
             )}
           </Identity>
         </div>
       </StickyBar>
 
-      <p className="text-caption text-ink-muted">Specimen taken {formatDateTime(sheet.drawnAt)}.</p>
+      {/* The registration's other tests, so moving between them does not go
+          through a screen that is no longer in the rail. Renders nothing on
+          a single-test registration, or without `order:read`. */}
+      <SheetTests orderId={orderItem.orderId} current={orderItem.id} />
+
+      {/* When the specimen was drawn, which is what a patient's age — and so
+          the reference range — is computed at. Omitted where there is no
+          specimen to have drawn: a laboratory that does not track collection
+          would otherwise be told the tube was taken at the moment the order
+          was placed, which is a date nobody recorded. */}
+      {sheet.sample === null ? null : (
+        <p className="text-caption text-ink-muted">
+          Specimen taken {formatDateTime(sheet.drawnAt)}.
+        </p>
+      )}
     </>
   );
 }

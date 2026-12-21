@@ -191,7 +191,29 @@ export function ageSex(patient: NonNullable<RegisterRow["patient"]>, years: numb
  */
 export interface NextAction {
   label: string;
-  href: string;
+  /**
+   * Where it goes, or `null` when the verb is a **write** rather than a
+   * journey.
+   *
+   * Generating a report is the one of these that is not navigation: it
+   * renders a PDF, takes a second or two, and can refuse because nothing
+   * has been verified. It used to be a link to the order screen, where
+   * `OrderReportButton` performed it — and with the order screens out of
+   * the operational path (§V) the act has to happen where it is offered.
+   */
+  href: string | null;
+  /** `generate` posts; everything else navigates. */
+  kind: "link" | "generate";
+}
+
+/** The sheet for the first line still waiting to be reported on. */
+function firstOutstanding(
+  row: RegisterRow,
+  entryHref: (item: RegisterItem) => string,
+): string | null {
+  const outstanding = row.items.filter((item) => item.status !== "COMPLETED");
+  const first = outstanding[0] ?? row.items[0];
+  return first ? entryHref(first) : null;
 }
 
 export function nextAction(
@@ -202,41 +224,59 @@ export function nextAction(
   if (row.stage === "NEW" || row.stage === "IN_PROGRESS") {
     if (!can("result:enter")) return null;
 
-    // One outstanding test opens its own sheet; several open the order,
-    // which is where the lines are listed. Guessing one of several would
-    // send a technician to a test they did not choose.
-    const outstanding = row.items.filter((item) => item.status !== "COMPLETED");
-    const only = outstanding.length === 1 ? outstanding[0] : undefined;
-
-    return {
-      label: "Enter results",
-      href: only ? entryHref(only) : `/orders/${row.orderId}`,
-    };
+    // The first outstanding line, whether there is one of them or six.
+    //
+    // It used to send a multi-test registration to the order screen so the
+    // lines could be picked from a list. `SheetTests` puts that list on the
+    // sheet itself, so the journey is now one click to the first test and
+    // one more to any of its siblings — and it needs no screen that has
+    // been withdrawn from the rail.
+    const href = firstOutstanding(row, entryHref);
+    return href === null ? null : { label: "Enter results", href, kind: "link" };
   }
 
   if (row.stage === "FINAL") {
     if (row.report === null) {
-      return can("report:generate") ? { label: "Generate", href: `/orders/${row.orderId}` } : null;
+      // A write, performed here. See `NextAction.href`.
+      return can("report:generate") ? { label: "Generate", href: null, kind: "generate" } : null;
     }
-    return can("report:release") ? { label: "Release", href: `/reports/${row.report.id}` } : null;
+    return can("report:release")
+      ? { label: "Release", href: `/reports/${row.report.id}`, kind: "link" }
+      : null;
   }
 
   if (row.stage === "AMENDED" && row.report !== null) {
     return can("report:release")
-      ? { label: "Release amendment", href: `/reports/${row.report.id}` }
+      ? { label: "Release amendment", href: `/reports/${row.report.id}`, kind: "link" }
       : null;
   }
 
   if (row.stage === "SIGNED_OFF" && row.report !== null && !row.report.delivered) {
     return can("report:deliver")
-      ? { label: "Send report", href: `/reports/${row.report.id}` }
+      ? { label: "Send report", href: `/reports/${row.report.id}`, kind: "link" }
       : null;
   }
 
   return null;
 }
 
-/** Where `View` goes: the document when there is one, else the order. */
-export function viewHref(row: RegisterRow): string {
-  return row.report === null ? `/orders/${row.orderId}` : `/reports/${row.report.id}`;
+/**
+ * Where `View` goes.
+ *
+ * The document when there is one; otherwise the first test's own sheet,
+ * which is where everything there is to see about this registration
+ * currently lives. **Never the order screen** — §V withdrew those from the
+ * operational path, and a row whose only destination was one would be a row
+ * that goes nowhere.
+ *
+ * `null` for a registration carrying no test line at all — a package charge
+ * is money, not a finding — and the screen renders no link rather than one
+ * that lands on nothing.
+ */
+export function viewHref(
+  row: RegisterRow,
+  entryHref: (item: RegisterItem) => string,
+): string | null {
+  if (row.report !== null) return `/reports/${row.report.id}`;
+  return firstOutstanding(row, entryHref);
 }

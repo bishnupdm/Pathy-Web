@@ -9,6 +9,9 @@ import type { Order, OrderItem } from "@/features/orders/types";
 /**
  * Where "Enter results" goes, from whichever screen offered it.
  *
+ * It never goes to an order screen: §V withdrew those from the operational
+ * path, so every case below lands on a result sheet or renders nothing.
+ *
  * This is one component precisely so the bill, the report and anything
  * else naming an order cannot disagree about which sheet opens — so the
  * decision is worth pinning down here rather than in each caller.
@@ -98,11 +101,14 @@ describe("one outstanding line", () => {
 });
 
 describe("several outstanding lines", () => {
-  it("opens the order rather than guessing one of them", () => {
+  it("opens the first of them, with the rest a click away on the sheet", () => {
     permissions.current = ["result:enter"];
     render(<EnterResultsLink order={order([item(), item({ id: "item-2", testId: "test-2" })])} />);
 
-    expect(href()).toBe("/orders/order-1");
+    // It used to open the order screen so the lines could be picked from a
+    // list. §V withdrew those screens, and `SheetTests` puts the
+    // registration's tests on the sheet this lands on.
+    expect(href()).toBe("/results/item-1");
     expect(text()).toContain("(2)");
   });
 
