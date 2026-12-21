@@ -1043,6 +1043,373 @@
   color: #444444;
 }
 
+/* ----------------------------------------------------------------------
+ * The report sheet
+ *
+ * The same arrangement as the bill above, for the same reasons: a document
+ * sized in millimetres because it is going on paper, black on white in both
+ * media, drawn once and shown on screen inside `.report-paper` and again
+ * inside `.report-print-only` for the printer.
+ *
+ * It does not consume the design tokens. Those are screen colours
+ * (docs/DESIGN.md §6); this is a picture of a document that has to look the
+ * same on a monitor, a laser printer and a photocopy. The page around it is
+ * ordinary dense UI.
+ *
+ * A4, not A5: a report runs to pages and a laboratory's printer is loaded
+ * with A4.
+ * ---------------------------------------------------------------------- */
+
+.report-paper {
+  display: flex;
+  justify-content: center;
+  overflow-x: auto;
+}
+
+/* `zoom`, not `transform: scale()` — a transform would leave 297mm of empty
+ * page under a sheet painted at 70%. `--report-fit` is set by `ReportPaper`
+ * from the measured tray; the fallback is an unscaled sheet, which is what a
+ * browser ignoring the property shows. */
+.report-paper .report-sheet {
+  zoom: var(--report-fit, 1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 5%),
+    0 10px 24px rgb(0 0 0 / 6%);
+}
+
+/* The printer's copy. Rendered always, so nothing has to be decided inside
+ * a print handler — the one moment the page cannot be sure its data has
+ * arrived — and revealed only by `@media print`. */
+.report-print-only {
+  display: none;
+}
+
+.report-sheet {
+  position: relative;
+  box-sizing: border-box;
+  width: 210mm;
+  min-height: 297mm;
+  padding: 14mm 12mm;
+  background: #ffffff;
+  color: #16181d;
+  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-size: 9.5pt;
+  line-height: 1.45;
+}
+
+.report-sheet * {
+  box-sizing: border-box;
+}
+
+.report-watermark {
+  position: absolute;
+  top: 45%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(-24deg);
+  margin: 0;
+  font-size: 42pt;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: rgb(22 24 29 / 8%);
+  pointer-events: none;
+}
+
+.report-head {
+  padding-bottom: 3mm;
+  border-bottom: 0.6mm solid #16181d;
+}
+
+.report-letterhead {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.report-typed {
+  text-align: center;
+}
+
+.report-lab {
+  margin: 0 0 1mm;
+  font-size: 16pt;
+  font-weight: 700;
+}
+
+.report-contact {
+  margin: 0 0 0.6mm;
+  font-size: 8.5pt;
+  color: #4a4f5a;
+}
+
+/* Patient, order, stamps. The stamps column sizes to its content so a long
+ * referring doctor cannot push the barcode off the page. */
+.report-identity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) auto;
+  gap: 6mm;
+  margin: 4mm 0 6mm;
+  padding-bottom: 3mm;
+  border-bottom: 0.2mm solid #c9ccd4;
+}
+
+.report-facts {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.5mm 4mm;
+  align-content: start;
+}
+
+.report-facts > div {
+  display: contents;
+}
+
+.report-facts dt {
+  margin: 0;
+  font-size: 8pt;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #6b7280;
+}
+
+.report-facts dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.report-facts dd[data-numeric] {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.report-strong {
+  font-size: 11pt;
+}
+
+.report-stamps {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1mm;
+}
+
+.report-stamps .report-facts {
+  font-size: 8pt;
+  gap: 0.3mm 3mm;
+}
+
+.report-barcode {
+  display: block;
+  width: 42mm;
+  height: 9mm;
+}
+
+.report-barcode-text {
+  width: 42mm;
+  margin: 0;
+  font-size: 7.5pt;
+  letter-spacing: 0.06em;
+  text-align: center;
+  color: #4a4f5a;
+}
+
+/* The band a clinician looks for before reading a value: one per
+ * department, printed once, centred the way a laboratory report prints it. */
+.report-department {
+  margin: 6mm 0 2mm;
+  padding-bottom: 1mm;
+  font-size: 10pt;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  text-align: center;
+  border-bottom: 0.2mm solid #16181d;
+  break-after: avoid;
+}
+
+.report-group:first-child .report-department {
+  margin-top: 0;
+}
+
+.report-test {
+  margin-bottom: 7mm;
+}
+
+.report-test-head {
+  display: flex;
+  align-items: baseline;
+  gap: 4mm;
+  border-bottom: 0.2mm solid #c9ccd4;
+}
+
+.report-test-head h3 {
+  margin: 0 0 1.5mm;
+  font-size: 11pt;
+}
+
+.report-awaiting,
+.report-unverified {
+  font-size: 8pt;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.report-awaiting {
+  color: #6b7280;
+}
+
+.report-unverified {
+  color: #9a3412;
+}
+
+.report-aside {
+  margin: 1mm 0;
+  font-size: 8.5pt;
+  color: #4a4f5a;
+}
+
+.report-values {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 2mm;
+}
+
+.report-values th {
+  text-align: left;
+  font-size: 8pt;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #6b7280;
+  border-bottom: 0.2mm solid #c9ccd4;
+  padding: 1.2mm 2mm 1.2mm 0;
+}
+
+.report-values td {
+  padding: 1.2mm 2mm 1.2mm 0;
+  vertical-align: top;
+}
+
+.report-values tbody tr + tr td {
+  border-top: 0.15mm solid #e5e7eb;
+}
+
+.report-values .report-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Bold and labelled, never colour alone (docs/DESIGN.md §6) — this document
+ * is photocopied in black and white. */
+.report-abnormal {
+  font-weight: 700;
+}
+
+.report-flag {
+  font-size: 8pt;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.report-isolate {
+  margin-top: 4mm;
+}
+
+.report-isolate h4 {
+  margin: 0 0 1mm;
+  font-size: 10pt;
+}
+
+.report-prose {
+  margin-top: 4mm;
+}
+
+.report-prose h4 {
+  margin: 0 0 1mm;
+  font-size: 8.5pt;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #6b7280;
+}
+
+.report-prose p {
+  margin: 0 0 2mm;
+  text-align: justify;
+}
+
+.report-attribution {
+  margin: 2mm 0 0;
+  padding-top: 1mm;
+  font-size: 8pt;
+  color: #4a4f5a;
+  border-top: 0.15mm solid #e5e7eb;
+}
+
+.report-empty {
+  color: #6b7280;
+  font-style: italic;
+}
+
+/* A reader uses this to know no page is missing. */
+.report-end {
+  margin: 6mm 0 0;
+  text-align: center;
+  font-size: 8.5pt;
+  letter-spacing: 0.08em;
+  color: #6b7280;
+}
+
+.report-signatures {
+  display: flex;
+  gap: 12mm;
+  margin-top: 12mm;
+  padding-top: 4mm;
+}
+
+.report-signature {
+  flex: 1;
+}
+
+.report-signature img {
+  display: block;
+  max-height: 16mm;
+  max-width: 50mm;
+  margin-bottom: 1mm;
+}
+
+.report-signature .report-rule {
+  height: 16mm;
+  margin-bottom: 1mm;
+  border-bottom: 0.2mm solid #16181d;
+}
+
+.report-signature p {
+  margin: 0;
+  font-size: 8.5pt;
+  color: #4a4f5a;
+}
+
+.report-signatory-name {
+  font-weight: 700;
+  font-size: 9.5pt;
+  color: #16181d;
+}
+
+.report-foot {
+  margin-top: 8mm;
+  padding-top: 3mm;
+  border-top: 0.2mm solid #c9ccd4;
+  font-size: 8.5pt;
+  color: #4a4f5a;
+}
+
+.report-foot p {
+  margin: 0 0 1.5mm;
+}
+
 @media print {
   /* The screen's framed copy goes; the printer's comes back. Exactly one
    * is ever visible, which is what keeps the paper and the preview the
@@ -1053,6 +1420,32 @@
 
   .bill-print-only {
     display: block;
+  }
+
+  /* The report, on the same terms as the bill: the framed copy goes, the
+   * printer's comes back, and exactly one is ever visible. */
+  .report-paper {
+    display: none !important;
+  }
+
+  .report-print-only {
+    display: block;
+  }
+
+  .report-sheet {
+    width: auto;
+    min-height: 0;
+    padding: 0;
+    box-shadow: none;
+  }
+
+  /* Never let a row, a test or a signature block fall across the fold. */
+  .report-sheet tr,
+  .report-test,
+  .report-isolate,
+  .report-signature {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   .bill-sheet,

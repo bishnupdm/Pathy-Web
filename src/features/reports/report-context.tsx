@@ -8,7 +8,7 @@ import { apiRequest } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
 import { Surface } from "@/components/ui/surface";
 import { StatusBadge } from "@/components/status-badge";
-import type { ReportDocumentContext } from "./document-model";
+import type { ReportDocument } from "./document-model";
 import { REPORT_LABEL, REPORT_TONE, reportPatientName } from "./types";
 import type { Report } from "./types";
 
@@ -65,7 +65,7 @@ export function ReportContext({
 }: {
   report: Report;
   /** Null while the document model is still loading, or where it failed. */
-  document: ReportDocumentContext | null;
+  document: ReportDocument | null;
 }) {
   return (
     <aside aria-label="Report context" className="flex flex-col gap-md">
@@ -136,13 +136,17 @@ export function ReportContext({
                   )}
                 </span>
                 <span className="text-caption text-ink-muted">
-                  {section.attribution
-                    ? `Signed by ${section.attribution.name}${
-                        section.attribution.designation
-                          ? `, ${section.attribution.designation}`
-                          : ""
+                  {/* `verifiedBy`, which is what the server's model calls
+                      it. This read `section.attribution` — a field no
+                      response has ever carried — so every line here said
+                      "no attribution yet" however many were signed. */}
+                  {section.verifiedBy
+                    ? `Signed by ${section.verifiedBy.name}${
+                        section.verifiedBy.designation ? `, ${section.verifiedBy.designation}` : ""
                       }`
-                    : "No attribution yet"}
+                    : section.pending
+                      ? "Not reported yet"
+                      : "No attribution yet"}
                 </span>
               </li>
             ))}

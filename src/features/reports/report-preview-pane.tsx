@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Download, FileWarning } from "lucide-react";
+import { Download, FileWarning, Printer } from "lucide-react";
 
 import { apiBlob } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
@@ -9,54 +9,75 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { FILTER_CONTROL } from "@/components/ui/filter-bar";
 import { Surface } from "@/components/ui/surface";
+import { ReportPaper } from "./report-paper";
+import { ReportSheet } from "./report-sheet";
 import { renderFailure, versionState } from "./types";
+import type { ReportDocument } from "./document-model";
 import type { RenderFailure, Report, ReportVersion } from "./types";
 
 /**
  * The document itself, on the screen that acts on it.
  *
- * ## Why it embeds the PDF rather than re-drawing the report
+ * ## Two things on one screen, and the line between them
  *
- * The obvious implementation is a React component that lays the report out
- * from `GET /orders/:id/report/preview` — the flat document model — exactly
- * as `bill-preview.tsx` lays out a `BillDocument`. It would be faster and
- * it would be wrong here, and `docs/UI_IMPLEMENTATION_PLAN.md` §T.1 says
- * why: *the preview and the paper are one document*. The bill satisfies
- * that by having the browser render both. A report cannot — the paper is
- * rendered by `ReportHtmlService` through Chromium, server-side, and a
- * second layout in the browser would be two renderings of one model, free
- * to disagree about a page break, a reference range or a footnote. That is
- * the defect §T.1 exists to prevent, re-created.
+ * **The live document is drawn here**, by `ReportSheet`, from the same
+ * `ReportDocument` the PDF is rendered from — asked for directly on
+ * 2026-12-21. It needs no Chromium, it shows the pending form of a test
+ * nobody has reported yet, and it is what the browser's own Print produces.
  *
- * So this shows the **actual artifact**. There is one document, and what is
- * on this screen is it.
+ * **A stored version is its bytes.** `GET /reports/:id/versions/:id/pdf`
+ * hands back the PDF that was written when that version was generated, and
+ * this pane embeds it unchanged. Re-drawing a released version from
+ * current results would put a document on screen that nobody was ever
+ * given — the results may have been amended since, and the patient is
+ * holding the old one.
+ *
+ * So the selector switches between a *rendering of now* and an *artifact
+ * from then*, and the note beside it says which is on screen.
  *
  * ## A released version is never re-rendered
  *
  * `GET /reports/:id/versions/:versionId/pdf` hands back the stored bytes.
  * That is the whole of Phase 12.2's "a released report renders identically
  * on every later retrieval", and it is why switching versions here can
- * never change what a patient is holding. The only live render is the
- * preview of an order that has no report yet, which is labelled as such.
+ * never change what a patient is holding.
  *
  * ## 503 is not an error in the request
  *
  * Rendering needs Chromium; with none the server answers 503 precisely
  * because the request was fine and a dependency was not. `renderFailure`
  * already draws that distinction and passes the server's own message
- * through — it names both fixes, and whoever reads it is deploying.
+ * through — it names both fixes, and whoever reads it is deploying. It now
+ * only reaches a stored version and the optional PDF of the live document:
+ * reading the report on screen no longer depends on a browser binary.
  */
 export function ReportPreviewPane({
   report,
   versions,
   selected,
   onSelect,
+  document: model,
+  documentError,
 }: {
   report: Report;
   versions: readonly ReportVersion[];
-  /** The version being shown. Null means "the live preview of the order". */
+  /** The version being shown. Null means "the live document of the order". */
   selected: ReportVersion | null;
   onSelect: (version: ReportVersion | null) => void;
+  /**
+   * The live document, already fetched by the page. Null while it is in
+   * flight, or where the `reports` feature is off — the pane says so
+   * rather than showing an empty sheet.
+   */
+  document: ReportDocument | null;
+  /**
+   * Why there is no document, where there is none.
+   *
+   * A laboratory with the `reports` feature off gets a refusal here and
+   * never a model, and a pane that only knew "null" would wait for it for
+   * ever.
+   */
+  documentError: string | null;
 }) {
   /**
    * What has settled, and for which document.
@@ -74,12 +95,21 @@ export function ReportPreviewPane({
     failure: RenderFailure | null;
   } | null>(null);
 
-  const path =
-    selected === null
-      ? `/api/v1/orders/${report.orderId}/report/preview.pdf`
-      : `/api/v1/reports/${report.id}/versions/${selected.id}/pdf`;
+  const live = selected === null;
+
+  /**
+   * The bytes to embed, or null when the document is being drawn here.
+   *
+   * A live document is React; only a stored version is fetched. That is
+   * also what makes this screen readable with no Chromium on the host —
+   * the render is a deployment dependency of the *artifact*, not of
+   * reading a result.
+   */
+  const path = live ? null : `/api/v1/reports/${report.id}/versions/${selected.id}/pdf`;
 
   useEffect(() => {
+    if (path === null) return;
+
     const controller = new AbortController();
     let url: string | null = null;
 
@@ -114,8 +144,6 @@ export function ReportPreviewPane({
   const source = current?.url ?? null;
   const failure = current?.failure ?? null;
 
-  const live = selected === null;
-
   return (
     <Surface level="outline" className="flex min-h-0 flex-col overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-md border-b border-border px-lg py-md">
@@ -147,7 +175,25 @@ export function ReportPreviewPane({
           <VersionNote report={report} version={selected} />
         </div>
 
-        {source === null ? null : (
+        {live ? (
+          <div className="flex items-center gap-sm">
+            {/* The browser's own pipeline over the sheet on this page, so
+                it works with nothing installed. `@media print` in
+                `globals.css` swaps the framed copy for the print one. */}
+            <Button
+              type="button"
+              size="sm"
+              icon={<Printer aria-hidden="true" className="size-4" />}
+              disabled={model === null}
+              onClick={() => {
+                window.print();
+              }}
+            >
+              Print
+            </Button>
+            <PdfButton orderId={report.orderId} />
+          </div>
+        ) : source === null ? null : (
           <Button
             type="button"
             size="sm"
@@ -159,7 +205,29 @@ export function ReportPreviewPane({
         )}
       </div>
 
-      {failure ? (
+      {live ? (
+        documentError !== null ? (
+          <div className="p-lg">
+            <Alert tone="warning" title="The document could not be assembled">
+              {documentError}
+            </Alert>
+          </div>
+        ) : model === null ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex min-h-100 items-center justify-center p-lg text-small text-ink-muted"
+          >
+            Assembling the document…
+          </div>
+        ) : (
+          <div className="min-h-0 flex-1 overflow-auto bg-surface-subtle p-lg">
+            <ReportPaper>
+              <ReportSheet document={model} />
+            </ReportPaper>
+          </div>
+        )
+      ) : failure ? (
         <div className="p-lg">
           <Alert tone={failure.tone} title={failure.title}>
             {failure.message}
@@ -171,7 +239,7 @@ export function ReportPreviewPane({
           aria-live="polite"
           className="flex min-h-100 items-center justify-center p-lg text-small text-ink-muted"
         >
-          {live ? "Rendering the document…" : "Fetching the stored document…"}
+          Fetching the stored document…
         </div>
       ) : source === null ? (
         <div className="flex min-h-100 items-center justify-center gap-sm p-lg text-small text-ink-muted">
@@ -185,15 +253,74 @@ export function ReportPreviewPane({
         <iframe
           key={source}
           src={source}
-          title={
-            live
-              ? `Live preview of ${report.reportNumber}`
-              : `${report.reportNumber}, version ${String(selected?.versionNumber ?? "")}`
-          }
+          title={`${report.reportNumber}, version ${String(selected?.versionNumber ?? "")}`}
           className="min-h-150 w-full flex-1 border-0 bg-surface-subtle"
         />
       )}
     </Surface>
+  );
+}
+
+/**
+ * The server's rendering of the same document, on demand.
+ *
+ * The sheet on this page and `ReportHtmlService` lay out one
+ * `ReportDocument`, so this cannot say anything the screen does not. It
+ * exists because a browser print depends on the operator's own page setup —
+ * margins, headers, scale — and a laboratory handing a patient paper wants
+ * geometry it fixed rather than whatever that machine was last set to.
+ *
+ * Not an `<a href>`: the route needs an `Authorization` header and the
+ * access token lives in a module variable rather than a cookie, so a
+ * browser following a link would send neither (docs/API.md §9).
+ *
+ * A 503 here is a deployment fact — no Chromium — and is reported as one.
+ * The screen and its Print button are unaffected by it, which is why this
+ * is the second control rather than the first.
+ */
+function PdfButton({ orderId }: { orderId: string }) {
+  const [failure, setFailure] = useState<RenderFailure | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  return (
+    <>
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        loading={busy}
+        loadingLabel="Rendering…"
+        icon={<Download aria-hidden="true" className="size-4" />}
+        onClick={() => {
+          setBusy(true);
+          setFailure(null);
+
+          apiBlob(`/api/v1/orders/${orderId}/report/preview.pdf`)
+            .then((blob) => {
+              const url = URL.createObjectURL(blob);
+              window.open(url, "_blank", "noopener");
+              // Revoked once the new tab has had time to read it.
+              setTimeout(() => {
+                URL.revokeObjectURL(url);
+              }, 60_000);
+            })
+            .catch((caught: unknown) => {
+              setFailure(renderFailure(caught, "The document could not be rendered."));
+            })
+            .finally(() => {
+              setBusy(false);
+            });
+        }}
+      >
+        Open PDF
+      </Button>
+
+      {failure === null ? null : (
+        <span role="alert" className="text-caption text-error">
+          {failure.title}
+        </span>
+      )}
+    </>
   );
 }
 

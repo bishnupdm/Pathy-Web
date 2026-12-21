@@ -12,9 +12,10 @@ import { DeliveryPanel } from "@/features/reports/delivery-panel";
 import { ReportActions, openReportPdf } from "@/features/reports/report-actions";
 import { ReportContext } from "@/features/reports/report-context";
 import { ReportPreviewPane } from "@/features/reports/report-preview-pane";
+import { ReportSheet } from "@/features/reports/report-sheet";
 import { EnterResultsLink } from "@/features/results/enter-results-link";
 import { VersionCard } from "@/features/reports/version-card";
-import type { ReportDocumentContext } from "@/features/reports/document-model";
+import type { ReportDocument } from "@/features/reports/document-model";
 import {
   REPORT_LABEL,
   REPORT_TONE,
@@ -71,7 +72,8 @@ export default function ReportPage({ params }: { params: Promise<{ reportId: str
   const [detail, setDetail] = useState<ReportDetail | null>(null);
   const [order, setOrder] = useState<Order | null>(null);
   const [coverage, setCoverage] = useState<ReportCoverage | null>(null);
-  const [document, setDocument] = useState<ReportDocumentContext | null>(null);
+  const [document, setDocument] = useState<ReportDocument | null>(null);
+  const [documentError, setDocumentError] = useState<string | null>(null);
   const [shown, setShown] = useState<ReportVersion | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -106,18 +108,26 @@ export default function ReportPage({ params }: { params: Promise<{ reportId: str
           })
           .catch(() => undefined);
 
-        // The document model, for the context rail only — never to draw the
-        // report with (`document-model.ts`). Swallowed for the same reason:
-        // it needs the `reports` feature, and a laboratory that cannot
-        // render must still be able to read this screen.
-        void apiData<ReportDocumentContext>(
-          `/api/v1/orders/${loaded.report.orderId}/report/preview`,
-          { signal: controller.signal },
-        )
+        // The document itself — the rail reads it for context and
+        // `ReportSheet` draws the page from it.
+        //
+        // Its failure is **kept**, not swallowed. It used to be dropped
+        // because nothing but a rail depended on it; the main column does
+        // now, and a dropped rejection would leave the pane waiting on a
+        // document that is never coming — which is the state a deployment
+        // with the `reports` feature off is permanently in.
+        void apiData<ReportDocument>(`/api/v1/orders/${loaded.report.orderId}/report/preview`, {
+          signal: controller.signal,
+        })
           .then((model) => {
             if (!controller.signal.aborted) setDocument(model);
           })
-          .catch(() => undefined);
+          .catch((caught: unknown) => {
+            if (controller.signal.aborted) return;
+            setDocumentError(
+              caught instanceof ApiError ? caught.message : "The document could not be assembled.",
+            );
+          });
       })
       .catch((caught: unknown) => {
         if (controller.signal.aborted) return;
@@ -158,78 +168,101 @@ export default function ReportPage({ params }: { params: Promise<{ reportId: str
 
   return (
     <div className="flex flex-col gap-lg">
-      <PageHeader
-        crumbs={[{ label: "Reports", href: "/report-register" }, { label: report.reportNumber }]}
-        title={report.reportNumber}
-        status={
-          <StatusBadge tone={REPORT_TONE[report.status]}>{REPORT_LABEL[report.status]}</StatusBadge>
-        }
-        description={[reportPatientName(report), report.patient?.patientCode]
-          .filter(Boolean)
-          .join(" · ")}
-      />
+      {/* Everything the operator works with, and nothing the printer
+          reproduces: the sheet below is the printed copy. */}
+      <div className="no-print flex flex-col gap-lg">
+        <PageHeader
+          crumbs={[{ label: "Reports", href: "/report-register" }, { label: report.reportNumber }]}
+          title={report.reportNumber}
+          status={
+            <StatusBadge tone={REPORT_TONE[report.status]}>
+              {REPORT_LABEL[report.status]}
+            </StatusBadge>
+          }
+          description={[reportPatientName(report), report.patient?.patientCode]
+            .filter(Boolean)
+            .join(" · ")}
+        />
 
-      {report.status === "AMENDED" ? (
-        <Alert tone="error" title="The patient holds a superseded report">
-          Version {report.currentVersionNumber} supersedes what the patient holds and has not been
-          released. Release it so they have the corrected report.
-        </Alert>
-      ) : null}
+        {report.status === "AMENDED" ? (
+          <Alert tone="error" title="The patient holds a superseded report">
+            Version {report.currentVersionNumber} supersedes what the patient holds and has not been
+            released. Release it so they have the corrected report.
+          </Alert>
+        ) : null}
 
-      <Coverage coverage={coverage} />
+        <Coverage coverage={coverage} />
 
-      {/* Document left, context right. One column below the tablet
+        {/* Document left, context right. One column below the tablet
           breakpoint, where a side-by-side would make both halves too narrow
           to read (docs/DESIGN.md §4). */}
-      <div className="grid gap-lg xl:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="flex min-w-0 flex-col gap-lg">
-          <ReportPreviewPane
-            report={report}
-            versions={versions}
-            selected={shown}
-            onSelect={setShown}
-          />
+        <div className="grid gap-lg xl:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="flex min-w-0 flex-col gap-lg">
+            <ReportPreviewPane
+              report={report}
+              versions={versions}
+              selected={shown}
+              onSelect={setShown}
+              document={document}
+              documentError={documentError}
+            />
 
-          {report.status === "RELEASED" ? (
-            <Alert tone="success" title="Released and sealed">
-              This version has been released and can no longer be changed. A correction is an
-              amendment — a new version carrying a reason, with this one kept exactly as it went
-              out.
-            </Alert>
-          ) : null}
+            {report.status === "RELEASED" ? (
+              <Alert tone="success" title="Released and sealed">
+                This version has been released and can no longer be changed. A correction is an
+                amendment — a new version carrying a reason, with this one kept exactly as it went
+                out.
+              </Alert>
+            ) : null}
 
-          {/* Delivery sits above the version history: getting the report to
+            {/* Delivery sits above the version history: getting the report to
               the patient is what somebody opened this screen to do, and the
               history is what they consult when it did not work (§36). */}
-          <DeliveryPanel report={report} />
+            <DeliveryPanel report={report} />
 
-          <section className="flex flex-col gap-md">
-            <h2 className="text-section-title text-ink">Versions</h2>
+            <section className="flex flex-col gap-md">
+              <h2 className="text-section-title text-ink">Versions</h2>
 
-            {openError ? <Alert tone="error">{openError}</Alert> : null}
+              {openError ? <Alert tone="error">{openError}</Alert> : null}
 
-            <ol className="flex flex-col gap-md">
-              {versions.map((version: ReportVersion) => (
-                <VersionCard
-                  key={version.id}
-                  report={report}
-                  version={version}
-                  onOpen={() => {
-                    setOpenError(null);
-                    void openReportPdf(report.id, version.id).catch(() =>
-                      setOpenError(
-                        `Could not open version ${String(version.versionNumber)}. The stored document could not be fetched.`,
-                      ),
-                    );
-                  }}
-                />
-              ))}
-            </ol>
-          </section>
+              <ol className="flex flex-col gap-md">
+                {versions.map((version: ReportVersion) => (
+                  <VersionCard
+                    key={version.id}
+                    report={report}
+                    version={version}
+                    onOpen={() => {
+                      setOpenError(null);
+                      void openReportPdf(report.id, version.id).catch(() =>
+                        setOpenError(
+                          `Could not open version ${String(version.versionNumber)}. The stored document could not be fetched.`,
+                        ),
+                      );
+                    }}
+                  />
+                ))}
+              </ol>
+            </section>
+          </div>
+
+          <ReportContext report={report} document={document} />
         </div>
-
-        <ReportContext report={report} document={document} />
       </div>
+
+      {/* The printer's copy of the live document — the same component the
+          pane shows on screen, revealed only by `@media print`.
+
+          Rendered always rather than built inside a print handler, which is
+          the one moment the page cannot be sure its data has arrived; and
+          only while the live document is the one on screen, so Ctrl-P
+          cannot print something different from what is being read. A
+          stored version is printed from its own PDF, which is the artifact
+          the patient was given. */}
+      {document !== null && shown === null ? (
+        <div className="report-print-only">
+          <ReportSheet document={document} />
+        </div>
+      ) : null}
 
       {/* The acts, pinned to the foot of the scrollport. Releasing is the
           decision this screen exists for and it must not require scrolling
@@ -250,7 +283,7 @@ export default function ReportPage({ params }: { params: Promise<{ reportId: str
         edge="bottom"
         as="section"
         aria-label="Report actions"
-        className="-mx-lg mt-lg border-t border-border bg-surface px-lg py-md"
+        className="no-print -mx-lg mt-lg border-t border-border bg-surface px-lg py-md"
       >
         <div className="flex flex-wrap items-center justify-between gap-md">
           <EnterResultsLink order={order} />
