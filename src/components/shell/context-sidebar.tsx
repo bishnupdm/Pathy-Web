@@ -270,7 +270,10 @@ function SectionRow({
         ) : null}
       </div>
 
-      <div id={bodyId} hidden={!open} className="px-lg pt-xs pb-md">
+      {/* `gap-lg` between facts is the other half of `ContextFact`'s
+          hierarchy — a 12px body gap made a six-fact section read as one
+          list. `pb-lg` keeps the last value off the next row's rule. */}
+      <div id={bodyId} hidden={!open} className="flex flex-col gap-lg px-lg pt-xs pb-lg">
         {section.body}
       </div>
     </li>
@@ -278,8 +281,26 @@ function SectionRow({
 }
 
 /**
- * One labelled fact inside a section — the shape all three rails were
- * writing privately.
+ * One labelled fact inside a section.
+ *
+ * ## The hierarchy is the readability
+ *
+ * This was a 13px label over a 13px value, two pixels apart, with eight
+ * pixels between one fact and the next — so six facts read as one unbroken
+ * column of twelve lines and nobody could tell a label from a value
+ * (reported 2026-12-22 against the Patient section).
+ *
+ * Three changes, and all three are about rhythm rather than decoration:
+ *
+ * - **The label is subordinate and says so.** 12px, uppercase, letter-
+ *   spaced and muted against a 14px value in ink. Inter's uppercase at this
+ *   size is a different texture from its lower case, which is what lets the
+ *   eye skip the labels entirely when scanning for a value.
+ * - **The gap between facts is eight times the gap inside one.** 16px
+ *   against 2px, where it used to be 8 against 2. Grouping is proximity
+ *   before it is anything else, and that ratio is the whole of it.
+ * - **The value is 14px**, the body size, because it is the thing being
+ *   read. The label was previously the larger of the two.
  *
  * `note` sits **outside** the value's element rather than inside it:
  * `data-numeric` sets tabular figures, which give every digit the width of
@@ -300,14 +321,16 @@ export function ContextFact({
 }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <span className="text-label text-ink-muted">{label}</span>
+      <span className="text-caption font-medium tracking-[0.06em] text-ink-muted uppercase">
+        {label}
+      </span>
       <span
         data-numeric={numeric ? "" : undefined}
-        className={`text-small text-ink ${mono ? "font-mono" : ""}`}
+        className={`text-body text-ink ${mono ? "font-mono text-small" : ""}`}
       >
         {children}
       </span>
-      {note ? <span className="text-caption text-ink-muted">{note}</span> : null}
+      {note ? <span className="mt-xs text-caption text-ink-muted">{note}</span> : null}
     </div>
   );
 }

@@ -164,9 +164,14 @@ export function formatAge(dateOfBirth: string | null | undefined, asOf: Date = n
   if (months >= 1) return `${String(months)} m`;
 
   // Under a month. A day count is what a neonatal range is banded on, and
-  // rounding the millisecond difference to whole days keeps it right across
-  // a daylight-saving change — the parts are local dates, not instants.
+  // it is **completed** days — `floor`, not `round`. Rounding reported a
+  // patient registered at six in the evening of the day they were born as
+  // one day old, which is the same class of error as rounding a birthday
+  // forward: an age is time that has passed, never time that nearly has.
+  //
+  // `born` is local midnight and `asOf` an instant, so the difference is
+  // measured in the reader's own day.
   const born = new Date(year, month - 1, day);
-  const days = Math.max(0, Math.round((asOf.getTime() - born.getTime()) / 86_400_000));
+  const days = Math.max(0, Math.floor((asOf.getTime() - born.getTime()) / 86_400_000));
   return `${String(days)} d`;
 }

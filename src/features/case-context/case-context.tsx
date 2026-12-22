@@ -168,10 +168,11 @@ export function CaseContextPanel({
             {genderLabel(patient.gender)}
           </ContextFact>
 
-          <ContextFact
-            label={patient.dobIsEstimated ? "Date of birth (estimated)" : "Date of birth"}
-            numeric
-          >
+          {/* The label stays short: that this date was derived from a
+              stated age is said once, in the note under Age / Sex, and a
+              label carrying it too wrapped to three lines in a 300px
+              rail while repeating the sentence above it. */}
+          <ContextFact label="Date of birth" numeric>
             {formatDate(patient.dateOfBirth)}
           </ContextFact>
 
@@ -254,9 +255,9 @@ export function CaseContextPanel({
       count: packages.length + standalone.length,
       icon: <TableProperties aria-hidden="true" className="size-4" />,
       body: (
-        <ul className="flex flex-col gap-sm">
+        <ul className="-my-xs flex flex-col divide-y divide-border">
           {packages.map((charge) => (
-            <li key={charge.id}>
+            <li key={charge.id} className="py-sm">
               <Line item={charge} money={money} />
               <ul className="mt-xs flex flex-col gap-xs pl-md">
                 {order.items
@@ -274,7 +275,7 @@ export function CaseContextPanel({
             </li>
           ))}
           {standalone.map((item) => (
-            <li key={item.id}>
+            <li key={item.id} className="py-sm">
               <Line item={item} money={money} />
             </li>
           ))}
@@ -297,9 +298,9 @@ export function CaseContextPanel({
       count: samples.length,
       icon: <TestTube aria-hidden="true" className="size-4" />,
       body: (
-        <ul className="flex flex-col gap-sm">
+        <ul className="-my-xs flex flex-col divide-y divide-border">
           {samples.map((sample) => (
-            <li key={sample.id} className="flex flex-col gap-0.5">
+            <li key={sample.id} className="flex flex-col gap-0.5 py-sm">
               <span className="flex flex-wrap items-center gap-sm">
                 <Link
                   href={`/samples/${sample.id}`}
@@ -339,9 +340,9 @@ export function CaseContextPanel({
       count: invoices.length,
       icon: <ReceiptText aria-hidden="true" className="size-4" />,
       body: (
-        <ul className="flex flex-col gap-sm">
+        <ul className="-my-xs flex flex-col divide-y divide-border">
           {invoices.map((row) => (
-            <li key={row.id}>
+            <li key={row.id} className="py-sm">
               <Link
                 href={`/billing/${row.id}`}
                 className="flex items-baseline justify-between gap-sm hover:underline"
@@ -380,9 +381,9 @@ export function CaseContextPanel({
       count: reports.length,
       icon: <FileText aria-hidden="true" className="size-4" />,
       body: (
-        <ul className="flex flex-col gap-sm">
+        <ul className="-my-xs flex flex-col divide-y divide-border">
           {reports.map((row) => (
-            <li key={row.id}>
+            <li key={row.id} className="py-sm">
               <Link
                 href={`/reports/${row.id}`}
                 className="font-mono text-small text-primary hover:underline"
