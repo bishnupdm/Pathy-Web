@@ -85,7 +85,26 @@ export interface EntrySheet {
       orderNumber: string;
       status: OrderStatus;
       priority: OrderPriority;
+      /**
+       * When the registration was taken — the first of the four stamps a
+       * report prints, and what the context rail states as `Registered`.
+       */
+      createdAt: string;
       patient?: Patient;
+      /**
+       * The visit the order hangs off, carrying the referring doctor.
+       *
+       * Loaded by `ResultLifecycleService.loadSheet` so that every sheet
+       * can say who sent the patient — the same fact the report's head
+       * resolves (`ReportDocumentService`). Optional throughout: a server
+       * that predates that relation omits it, and `Self` is a real answer
+       * a visit may carry, so an absent doctor is not an absent visit.
+       */
+      visit?: {
+        id: string;
+        visitNumber: string;
+        doctor?: { id: string; name: string } | null;
+      } | null;
     };
   };
   sample: { id: string; barcode: string; status: SampleStatus; collectedAt: string | null } | null;

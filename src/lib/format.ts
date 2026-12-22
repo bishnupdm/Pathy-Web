@@ -105,25 +105,68 @@ export function elapsedSince(iso: string): string {
 }
 
 /**
- * Completed years since a date of birth.
+ * Completed years since a date of birth, as at `asOf` — today by default.
  *
  * Whole years only, and computed from calendar parts rather than by dividing
  * a millisecond difference — that division is wrong across leap years, which
  * is exactly the kind of quiet error a clinical context should not carry.
+ *
+ * `asOf` exists for the result sheets: a reference range was selected for
+ * the patient's age **on the draw date** (`ReferenceRangesService`), so an
+ * age printed beside that range has to be the same one, not the age the
+ * patient happens to be on the day somebody opens the screen.
  */
-export function ageInYears(dateOfBirth: string | null | undefined): number | null {
+export function ageInYears(
+  dateOfBirth: string | null | undefined,
+  asOf: Date = new Date(),
+): number | null {
   if (!dateOfBirth) return null;
 
   const [year, month, day] = dateOfBirth.slice(0, 10).split("-").map(Number);
   if (year === undefined || month === undefined || day === undefined) return null;
 
-  const today = new Date();
-  let age = today.getFullYear() - year;
+  let age = asOf.getFullYear() - year;
 
-  // Not yet had this year's birthday.
-  if (today.getMonth() + 1 < month || (today.getMonth() + 1 === month && today.getDate() < day)) {
+  // Not yet had that year's birthday.
+  if (asOf.getMonth() + 1 < month || (asOf.getMonth() + 1 === month && asOf.getDate() < day)) {
     age -= 1;
   }
 
   return age >= 0 ? age : null;
+}
+
+/**
+ * A patient's age as a laboratory says it: `34 y`, `7 m`, `12 d`.
+ *
+ * Years alone are no use in a clinical context — a reference range for a
+ * two-week-old is not the range for a one-year-old, and both read as
+ * "0 years". So the coarsest unit that is not zero is the one shown, which
+ * is the convention the report's own head follows.
+ *
+ * Years come from `ageInYears` rather than from a second calculation here,
+ * so the screens that show a number and the screens that show a phrase
+ * cannot disagree about when a birthday fell.
+ *
+ * This is the **screen's** rendering. The age printed on a report is
+ * resolved on the server (`ReportDocumentService.ageAt`) and travels in the
+ * document model, so nothing here can make the paper disagree with itself.
+ */
+export function formatAge(dateOfBirth: string | null | undefined, asOf: Date = new Date()): string {
+  const years = ageInYears(dateOfBirth, asOf);
+  if (years === null || !dateOfBirth) return "—";
+  if (years >= 1) return `${String(years)} y`;
+
+  const [year, month, day] = dateOfBirth.slice(0, 10).split("-").map(Number);
+  if (year === undefined || month === undefined || day === undefined) return "—";
+
+  let months = (asOf.getFullYear() - year) * 12 + (asOf.getMonth() + 1 - month);
+  if (asOf.getDate() < day) months -= 1;
+  if (months >= 1) return `${String(months)} m`;
+
+  // Under a month. A day count is what a neonatal range is banded on, and
+  // rounding the millisecond difference to whole days keeps it right across
+  // a daylight-saving change — the parts are local dates, not instants.
+  const born = new Date(year, month - 1, day);
+  const days = Math.max(0, Math.round((asOf.getTime() - born.getTime()) / 86_400_000));
+  return `${String(days)} d`;
 }

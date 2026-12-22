@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useSyncExternalStore } from "react";
+import { collapsedStore, useCollapsed } from "@/lib/collapsed-preference";
 
 /**
  * Whether the bill's context rail is minimised, remembered per browser.
@@ -22,74 +22,21 @@ import { useCallback, useSyncExternalStore } from "react";
  * window, and it is a display preference the page renders perfectly well
  * without.
  *
- * ## `useSyncExternalStore`, not an effect
+ * ## The mechanism is shared; the policy is not
  *
- * The server has no `localStorage`, so `getServerSnapshot` returns the
- * default and the first paint always agrees with the markup. An effect that
- * called `setState` instead would render the rail open and then shut it in
- * front of the reader.
+ * The store, the `storage` listener and the guarded reads live in
+ * `lib/collapsed-preference.ts`, because the result sheets' rail needs the
+ * same machinery (§Z.2). What stays here is the only thing that is a
+ * decision rather than a mechanism: this rail starts **minimised**, where
+ * the result sheets' starts open on a desktop, and the two defaults are
+ * different because the questions behind them are asked at different
+ * frequencies.
  */
 
 /** Minimised. The rail opens because somebody asked it to. */
-const DEFAULT_COLLAPSED = true;
-
-const STORAGE_KEY = "labman.bill.contextCollapsed";
-
-function read(): boolean {
-  try {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
-    return stored === null ? DEFAULT_COLLAPSED : stored === "1";
-  } catch {
-    return DEFAULT_COLLAPSED;
-  }
-}
-
-/** The last value read, so `getSnapshot` is stable and cheap. */
-let cached: boolean | null = null;
-
-const listeners = new Set<() => void>();
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-
-  // Another tab toggling it fires `storage` here, as it does for the page
-  // size: two bills open on one machine should agree about that machine.
-  const onStorage = (event: StorageEvent) => {
-    if (event.key !== null && event.key !== STORAGE_KEY) return;
-    cached = null;
-    listener();
-  };
-  window.addEventListener("storage", onStorage);
-
-  return () => {
-    listeners.delete(listener);
-    window.removeEventListener("storage", onStorage);
-  };
-}
-
-function getSnapshot(): boolean {
-  cached ??= read();
-  return cached;
-}
-
-function getServerSnapshot(): boolean {
-  return DEFAULT_COLLAPSED;
-}
+const STORE = collapsedStore("labman.bill.contextCollapsed", () => true);
 
 /** The remembered state, and a way to flip it. */
 export function useBillContextCollapsed(): [boolean, () => void] {
-  const collapsed = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
-
-  const toggle = useCallback(() => {
-    const next = !(cached ?? read());
-    cached = next;
-    try {
-      window.localStorage.setItem(STORAGE_KEY, next ? "1" : "0");
-    } catch {
-      // It still applies to this page; it simply will not be remembered.
-    }
-    for (const listener of listeners) listener();
-  }, []);
-
-  return [collapsed, toggle];
+  return useCollapsed(STORE);
 }

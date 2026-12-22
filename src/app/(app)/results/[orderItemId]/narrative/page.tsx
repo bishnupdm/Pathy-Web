@@ -13,6 +13,7 @@ import { Timeline } from "@/components/ui/timeline";
 import { StatusBadge } from "@/components/status-badge";
 import { NarrativeEntry } from "@/features/results/narrative-entry";
 import { NextInWorklist } from "@/features/results/next-in-worklist";
+import { SheetContext } from "@/features/results/sheet-context";
 import { SheetHeaderPanel } from "@/features/results/sheet-header";
 import { VerificationPanel } from "@/features/results/verification-panel";
 import { RESULT_LABEL, RESULT_TONE, VERSION_TONE } from "@/features/results/types";
@@ -148,6 +149,13 @@ export default function NarrativeResultPage({
       />
 
       {sheet.versions.length > 0 ? <History versions={sheet.versions} /> : null}
+
+      {/* Into the shell's right sidebar rather than into this page: pinned
+          beside `main`, full height and scrolling on its own, minimised to a
+          strip when somebody asks (§T.11, §Z.2). The same rail the other two
+          disciplines render, so the three keep one context surface as well
+          as one header. */}
+      <SheetContext sheet={sheet} />
     </div>
   );
 }

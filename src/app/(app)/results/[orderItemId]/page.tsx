@@ -3,12 +3,12 @@
 import { use, useCallback, useEffect, useState } from "react";
 
 import { ApiError, apiData } from "@/lib/api-client";
-import { formatDateTime } from "@/lib/format";
 import { Alert } from "@/components/ui/alert";
 import { DetailSkeleton } from "@/components/ui/skeleton";
 import { CriticalCallForm } from "@/features/results/critical-call-form";
 import { NextInWorklist } from "@/features/results/next-in-worklist";
 import { ResultEntry } from "@/features/results/result-entry";
+import { SheetContext } from "@/features/results/sheet-context";
 import { SheetHeaderPanel } from "@/features/results/sheet-header";
 import { AmendForm, VerificationPanel } from "@/features/results/verification-panel";
 import { awaitingVerification, isCritical, sheetStatus } from "@/features/results/types";
@@ -20,10 +20,11 @@ import type { EntrySheet, SheetRow } from "@/features/results/types";
  *
  * §33 opens with patient, order and test, and that is not decoration: the
  * single worst outcome this screen can produce is a correct value filed
- * against the wrong person. `SheetHeaderPanel` states who and what, and
- * keeps them pinned to the top of the scroll area while the grid moves
- * underneath — the same header the other two disciplines use, so none of
- * the three can drift into showing something different.
+ * against the wrong person. `SheetHeaderPanel` states who and what — the
+ * same header the other two disciplines use, so none of the three can drift
+ * into showing something different — and `SheetContext` states everything
+ * about them in the sidebar beside the sheet, which is full height and does
+ * not scroll with it (§Z).
  *
  * The screen is reached from the department worklist, or from a sample or
  * an order — whichever the person opening it already had in hand.
@@ -111,21 +112,6 @@ export default function ResultEntryPage({ params }: { params: Promise<{ orderIte
     <div className="flex flex-col gap-xl">
       <SheetHeaderPanel sheet={sheet} status={status} />
 
-      {/* The date the reference ranges were chosen for. A paediatric range
-          picked against today rather than the draw date is a wrong report,
-          so the date it was picked against is on the screen.
-
-          What that date *is* depends on whether there is a tube. The server
-          uses the specimen's `collectedAt` and falls back to the order's own
-          timestamp where there is none — a test that needs no specimen, or a
-          laboratory that does not track collection (§V). The sentence says
-          which, because "when the specimen was taken" about a specimen
-          nobody drew is a claim the screen cannot support. */}
-      <p className="text-caption text-ink-muted">
-        Reference ranges are those in force for this patient on {formatDateTime(sheet.drawnAt)},
-        {sheet.sample === null ? " when the test was registered." : " when the specimen was taken."}
-      </p>
-
       <ResultEntry
         sheet={sheet}
         onSaved={setSheet}
@@ -151,6 +137,14 @@ export default function ResultEntryPage({ params }: { params: Promise<{ orderIte
         }))}
         onChanged={setSheet}
       />
+
+      {/* Into the shell's right sidebar rather than into this page: it is
+          pinned beside `main`, full height, scrolling on its own, and it
+          survives this page's own scrolling (§T.11, §Z.2). It carries the
+          date the reference ranges were resolved for, which used to be a
+          sentence above the grid and now sits beside the age it was
+          resolved from — the pair a reader checks together. */}
+      <SheetContext sheet={sheet} referenceRanges />
 
       <AmendForm
         sheet={sheet}

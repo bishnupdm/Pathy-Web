@@ -64,6 +64,23 @@ const ROW_RAIL: Record<RowState, string> = {
 };
 
 /**
+ * A column heading, in the printed report's idiom.
+ *
+ * `.report-values th` in `globals.css` sets its headings in small
+ * letter-spaced capitals over a rule, and the entry grid now says
+ * `PARAMETER RESULT UNIT REFERENCE` the same way — so a technologist is
+ * reading the shape of the page they will sign rather than a different
+ * table of the same numbers.
+ *
+ * The rule under it is `border-strong`: it separates the headings from the
+ * values, where the hairlines between rows only separate one value from
+ * the next.
+ */
+const HEADING =
+  "border-b border-border-strong px-lg py-md text-caption font-semibold tracking-[0.06em] " +
+  "text-ink-secondary uppercase";
+
+/**
  * The result-entry sheet — docs/DESIGN.md §33.
  *
  * Parameter, result, unit, reference range: the four columns §33 names, in
@@ -218,52 +235,85 @@ export function ResultEntry({
         </Alert>
       ) : null}
 
-      {/* Wide content scrolls inside its own container, with the parameter
-          column frozen: below 1024px the grid is read sideways, and a
-          number is meaningless once its parameter name has scrolled off
-          (docs/UI_IMPLEMENTATION_PLAN.md §H.1). */}
-      <div className="isolate overflow-x-auto rounded-xl border border-border bg-surface">
-        <table className="w-full border-collapse text-body">
-          <caption className="sr-only-label">
-            Results for {sheet.orderItem.test?.name ?? "this test"}
-          </caption>
-          <thead>
-            <tr className="text-left">
-              <th
-                scope="col"
-                className="sticky left-0 z-(--z-table-header) border-b border-border bg-surface-subtle px-lg py-md text-caption font-semibold text-ink-secondary"
-              >
-                Parameter
-              </th>
-              {["Result", "Unit", "Reference", "Previous", "Flag"].map((heading) => (
+      {/* The sheet reads as the page of a report it will become: the test
+          named at the head, then the four columns §33 names, set the way
+          the printed document sets them
+          (docs/UI_IMPLEMENTATION_PLAN.md §Z).
+
+          It is **not** a second rendering of the report. The report's
+          layout belongs to `ReportHtmlService` and `report-sheet.tsx`, and
+          nothing here is derived from the document model: these are the
+          laboratory's own working columns — the previous value and the
+          flag among them — set in the printed document's idiom so that a
+          technologist is reading the same shape they will sign. */}
+      <Surface level="outline" className="overflow-hidden">
+        {/* The section heading a report prints above the table, and the
+            count of what is on it. The **method is not repeated here** —
+            `SheetHeaderPanel` states it once under the title, and the other
+            two disciplines have no head of their own to move it to. */}
+        <header className="flex flex-wrap items-baseline justify-between gap-md border-b border-border px-lg py-md">
+          <h2 className="text-card-title text-ink">
+            {sheet.orderItem.test?.name ?? "Results"}
+            {sheet.orderItem.test?.code ? (
+              <span className="ml-sm font-mono text-caption font-normal text-ink-muted">
+                {sheet.orderItem.test.code}
+              </span>
+            ) : null}
+          </h2>
+          {sheet.rows.length === 0 ? null : (
+            <p className="text-caption text-ink-muted" data-numeric>
+              {sheet.rows.length} {sheet.rows.length === 1 ? "parameter" : "parameters"}
+            </p>
+          )}
+        </header>
+
+        {/* Wide content scrolls inside its own container, with the parameter
+            column frozen: below 1024px the grid is read sideways, and a
+            number is meaningless once its parameter name has scrolled off
+            (docs/UI_IMPLEMENTATION_PLAN.md §H.1). */}
+        <div className="isolate overflow-x-auto">
+          <table className="w-full border-collapse text-body">
+            <caption className="sr-only-label">
+              Results for {sheet.orderItem.test?.name ?? "this test"}
+            </caption>
+            <thead>
+              <tr className="text-left">
                 <th
-                  key={heading}
                   scope="col"
-                  style={heading === "Result" ? { width: "220px" } : undefined}
-                  className="border-b border-border bg-surface-subtle px-lg py-md text-caption font-semibold whitespace-nowrap text-ink-secondary"
+                  className={`sticky left-0 z-(--z-table-header) bg-surface-subtle ${HEADING}`}
                 >
-                  {heading}
+                  Parameter
                 </th>
+                {["Result", "Unit", "Reference", "Previous", "Flag"].map((heading) => (
+                  <th
+                    key={heading}
+                    scope="col"
+                    style={heading === "Result" ? { width: "220px" } : undefined}
+                    className={`bg-surface-subtle whitespace-nowrap ${HEADING}`}
+                  >
+                    {heading}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {sheet.rows.map((row) => (
+                <ParameterRow
+                  key={row.parameter.id}
+                  row={row}
+                  sheet={sheet}
+                  typed={typed[row.parameter.id] ?? ""}
+                  error={invalid[row.parameter.id]}
+                  onChange={(value) =>
+                    setTyped((current) => ({ ...current, [row.parameter.id]: value }))
+                  }
+                  onAcknowledge={() => onAcknowledge(row)}
+                />
               ))}
-            </tr>
-          </thead>
-          <tbody>
-            {sheet.rows.map((row) => (
-              <ParameterRow
-                key={row.parameter.id}
-                row={row}
-                sheet={sheet}
-                typed={typed[row.parameter.id] ?? ""}
-                error={invalid[row.parameter.id]}
-                onChange={(value) =>
-                  setTyped((current) => ({ ...current, [row.parameter.id]: value }))
-                }
-                onAcknowledge={() => onAcknowledge(row)}
-              />
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </tbody>
+          </table>
+        </div>
+      </Surface>
 
       {sheet.rows.length === 0 ? (
         <p className="text-small text-ink-secondary">
@@ -293,10 +343,9 @@ export function ResultEntry({
 
           A panel of twenty parameters scrolls these two buttons off the
           screen, and from that point a technologist who has just typed the
-          last value has to scroll back down to commit it — which is the
-          mirror image of the problem `SheetHeaderPanel` already solves by
-          pinning the identity bar to the top. Both ends of a long sheet now
-          stay reachable: who this is, and what to do about it.
+          last value has to scroll back down to commit it. Who this is stays
+          reachable the other way round — in the sidebar beside the sheet,
+          which is full height and does not scroll with it (§Z.5).
 
           `hasInvalid` reads here too, so the reason a disabled Submit is
           disabled travels with the button rather than sitting somewhere up
