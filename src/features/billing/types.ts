@@ -1,4 +1,5 @@
 import type { Patient } from "@/features/patients/types";
+import type { OrderPriority } from "@/features/orders/types";
 
 export type InvoiceStatus = "ISSUED" | "PARTIALLY_PAID" | "PAID" | "CANCELLED";
 export type PaymentStatus = "COMPLETED" | "VOIDED";
@@ -39,6 +40,16 @@ export interface Invoice {
     id: string;
     orderNumber: string;
     patientId: string;
+    /**
+     * When the registration was taken, and how urgent it is.
+     *
+     * `BillingService` joins the whole order entity, so both have always
+     * been on the wire; they are declared because the context rail states
+     * them — the same two facts the report screen's and the result sheets'
+     * rails state, from their own responses (§AB).
+     */
+    createdAt: string;
+    priority: OrderPriority;
     patient?: Patient;
     /**
      * The visit the order was placed on — joined in only for the referring

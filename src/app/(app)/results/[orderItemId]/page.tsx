@@ -8,10 +8,10 @@ import { DetailSkeleton } from "@/components/ui/skeleton";
 import { CriticalCallForm } from "@/features/results/critical-call-form";
 import { NextInWorklist } from "@/features/results/next-in-worklist";
 import { ResultEntry } from "@/features/results/result-entry";
-import { SheetContext } from "@/features/results/sheet-context";
+import { CaseContext } from "@/features/case-context/case-context";
 import { SheetHeaderPanel } from "@/features/results/sheet-header";
 import { AmendForm, VerificationPanel } from "@/features/results/verification-panel";
-import { awaitingVerification, isCritical, sheetStatus } from "@/features/results/types";
+import { awaitingVerification, isCritical } from "@/features/results/types";
 import type { EntrySheet, SheetRow } from "@/features/results/types";
 
 /**
@@ -22,9 +22,9 @@ import type { EntrySheet, SheetRow } from "@/features/results/types";
  * single worst outcome this screen can produce is a correct value filed
  * against the wrong person. `SheetHeaderPanel` states who and what — the
  * same header the other two disciplines use, so none of the three can drift
- * into showing something different — and `SheetContext` states everything
- * about them in the sidebar beside the sheet, which is full height and does
- * not scroll with it (§Z).
+ * into showing something different — and `CaseContext` states everything
+ * about the registration in the sidebar beside the sheet, which is the same
+ * rail the bill and the report screens carry (§AC).
  *
  * The screen is reached from the department worklist, or from a sample or
  * an order — whichever the person opening it already had in hand.
@@ -100,17 +100,10 @@ export default function ResultEntryPage({ params }: { params: Promise<{ orderIte
   }
 
   const { orderItem } = sheet;
-  /**
-   * The sheet's own state: the **furthest behind** any stated parameter
-   * on it. A panel with four verified values and one still submitted is a
-   * panel that is not verified, and rounding that up would tell a verifier
-   * the job was done.
-   */
-  const status = sheetStatus(sheet);
 
   return (
     <div className="flex flex-col gap-xl">
-      <SheetHeaderPanel sheet={sheet} status={status} />
+      <SheetHeaderPanel sheet={sheet} />
 
       <ResultEntry
         sheet={sheet}
@@ -138,13 +131,14 @@ export default function ResultEntryPage({ params }: { params: Promise<{ orderIte
         onChanged={setSheet}
       />
 
-      {/* Into the shell's right sidebar rather than into this page: it is
-          pinned beside `main`, full height, scrolling on its own, and it
-          survives this page's own scrolling (§T.11, §Z.2). It carries the
-          date the reference ranges were resolved for, which used to be a
-          sentence above the grid and now sits beside the age it was
-          resolved from — the pair a reader checks together. */}
-      <SheetContext sheet={sheet} referenceRanges />
+      {/* The case sidebar — one rail for this registration, identical on
+          the bill and the report screens (§AC). It is given the case and
+          reads its own data, so this screen cannot make it differ from
+          theirs. */}
+      <CaseContext
+        orderId={sheet.orderItem.orderId}
+        patientId={sheet.orderItem.order.patient?.id ?? null}
+      />
 
       <AmendForm
         sheet={sheet}

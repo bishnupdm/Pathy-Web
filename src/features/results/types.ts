@@ -341,7 +341,15 @@ export function formatElapsed(minutes: number | null): string {
   return `${String(Math.floor(hours / 24))} d ${String(hours % 24)} h`;
 }
 
-/** The sheet's own status: the furthest any of its results has reached. */
+/**
+ * The sheet's own state: the **furthest behind** any stated parameter on
+ * it, or null where nothing has been stated.
+ *
+ * A panel with four verified values and one still submitted is a panel that
+ * is not verified, and rounding that up would tell a verifier the job was
+ * done. A parameter with nothing in it is not a state the sheet is in at
+ * all — a blank draft is ordinary work in progress, not a state to report.
+ */
 export function sheetStatus(sheet: EntrySheet): ResultStatus | null {
   const order: ResultStatus[] = [
     "DRAFT",

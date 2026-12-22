@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { CONTROL_BASE, TextAreaField, controlBorder } from "@/components/ui/field";
 import { Surface } from "@/components/ui/surface";
 import { BlockedNotice } from "./blocked-notice";
+import { SheetDocumentHead } from "./sheet-document-head";
 import { NARRATIVE_SECTIONS, submitWording } from "./types";
 import type { NarrativeSection, NarrativeSheet } from "./types";
 
@@ -169,6 +170,11 @@ export function NarrativeEntry({
 
   return (
     <section className="flex flex-col gap-lg">
+      {/* The test, its status and its method — said once, by the component
+          all three disciplines share. Flush rather than inset: there is no
+          single table here for it to sit on. */}
+      <SheetDocumentHead sheet={sheet} status={sheet.result?.status ?? null} inset={false} />
+
       {error ? <Alert tone="error">{error}</Alert> : null}
 
       <BlockedNotice sheet={sheet} />

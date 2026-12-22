@@ -186,7 +186,14 @@
    *
    * Each glyph is checked against its own tile, and clears 4.5:1 even
    * though a decorative glyph beside a text label needs 3:1:
-   *   violet 6.47  ·  amber 6.22  ·  rose 5.62  ·  green 5.83  ·  blue 4.77 */
+   *   violet 6.47  ·  amber 6.22  ·  rose 5.62  ·  green 5.83  ·  blue 4.77
+   *   teal 7.03
+   *
+   * Teal was added for the case sidebar of 2026-12-22 (§AC), which carries
+   * six sections in one rail — the five above plus one. A sixth concept
+   * needed a sixth tile rather than a repeat: the tiles are a vocabulary,
+   * and two sections wearing one colour is the thing that makes a rail look
+   * arbitrary. */
   --color-tile-violet-bg: #f1edf9;
   --color-tile-violet-fg: #5b4b8a;
   --color-tile-amber-bg: #fdf3e2;
@@ -197,6 +204,8 @@
   --color-tile-green-fg: #1c6b45;
   --color-tile-blue-bg: #ecf2f8;
   --color-tile-blue-fg: #476e90;
+  --color-tile-teal-bg: #e8f3f1;
+  --color-tile-teal-fg: #1b5a53;
 
   /* --- Synchronisation status (DESIGN.md §7) -----------------------------
    * Deliberately a separate visual language from business status: the UI

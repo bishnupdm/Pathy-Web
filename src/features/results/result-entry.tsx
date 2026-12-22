@@ -24,9 +24,11 @@ import {
   isCritical,
   measurementInput,
   rowState,
+  sheetStatus,
   submitWording,
 } from "./types";
 import { BlockedNotice } from "./blocked-notice";
+import { SheetDocumentHead } from "./sheet-document-head";
 import type { EntrySheet, RowState, SheetRow } from "./types";
 
 /**
@@ -247,25 +249,41 @@ export function ResultEntry({
           flag among them — set in the printed document's idiom so that a
           technologist is reading the same shape they will sign. */}
       <Surface level="outline" className="overflow-hidden">
-        {/* The section heading a report prints above the table, and the
-            count of what is on it. The **method is not repeated here** —
-            `SheetHeaderPanel` states it once under the title, and the other
-            two disciplines have no head of their own to move it to. */}
-        <header className="flex flex-wrap items-baseline justify-between gap-md border-b border-border px-lg py-md">
-          <h2 className="text-card-title text-ink">
-            {sheet.orderItem.test?.name ?? "Results"}
-            {sheet.orderItem.test?.code ? (
-              <span className="ml-sm font-mono text-caption font-normal text-ink-muted">
-                {sheet.orderItem.test.code}
+        {/* The section heading a report prints above its columns — the
+            test, its status and its method, said once for all three
+            disciplines (`sheet-document-head.tsx`). */}
+        <SheetDocumentHead
+          sheet={sheet}
+          status={sheetStatus(sheet)}
+          trailing={
+            sheet.rows.length === 0 ? null : (
+              <span data-numeric>
+                {sheet.rows.length} {sheet.rows.length === 1 ? "parameter" : "parameters"}
               </span>
-            ) : null}
-          </h2>
-          {sheet.rows.length === 0 ? null : (
-            <p className="text-caption text-ink-muted" data-numeric>
-              {sheet.rows.length} {sheet.rows.length === 1 ? "parameter" : "parameters"}
-            </p>
-          )}
-        </header>
+            )
+          }
+        />
+
+        {/* Which date the Reference column was resolved against.
+            A paediatric range picked against today rather than the draw
+            date is a wrong report, so the date it was picked against sits
+            with the column it governs — on this sheet rather than in the
+            case sidebar, which is about the registration and is the same on
+            every screen (§AC).
+
+            What that date *is* depends on whether there is a tube: the
+            server uses the specimen's `collectedAt` and falls back to the
+            order's own timestamp where there is none — a test that needs no
+            specimen, or a laboratory that does not track collection (§V).
+            The sentence says which, because "when the specimen was taken"
+            about a specimen nobody drew is a claim it cannot support. */}
+        <p className="border-b border-border px-lg py-sm text-caption text-ink-muted">
+          Reference ranges are those in force for this patient on{" "}
+          <span data-numeric>{formatDateTime(sheet.drawnAt)}</span>,
+          {sheet.sample === null
+            ? " when the test was registered."
+            : " when the specimen was taken."}
+        </p>
 
         {/* Wide content scrolls inside its own container, with the parameter
             column frozen: below 1024px the grid is read sideways, and a

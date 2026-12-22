@@ -10,7 +10,7 @@ import { StickyBar } from "@/components/ui/sticky-bar";
 import { StatusBadge } from "@/components/status-badge";
 import { DeliveryPanel } from "@/features/reports/delivery-panel";
 import { ReportActions, openReportPdf } from "@/features/reports/report-actions";
-import { ReportContext } from "@/features/reports/report-context";
+import { CaseContext } from "@/features/case-context/case-context";
 import { ReportPreviewPane } from "@/features/reports/report-preview-pane";
 import { ReportSheet } from "@/features/reports/report-sheet";
 import { EnterResultsLink } from "@/features/results/enter-results-link";
@@ -193,60 +193,63 @@ export default function ReportPage({ params }: { params: Promise<{ reportId: str
 
         <Coverage coverage={coverage} />
 
-        {/* Document left, context right. One column below the tablet
-          breakpoint, where a side-by-side would make both halves too narrow
-          to read (docs/DESIGN.md §4). */}
-        <div className="grid gap-lg xl:grid-cols-[minmax(0,1fr)_320px]">
-          <div className="flex min-w-0 flex-col gap-lg">
-            <ReportPreviewPane
-              report={report}
-              versions={versions}
-              selected={shown}
-              onSelect={setShown}
-              document={document}
-              documentError={documentError}
-            />
+        {/* One column. The context rail used to be a second grid track
+          here and is now the shell's right sidebar (§AA), which is pinned
+          beside `main`, full height, minimises to a strip, and does not
+          take width from the document at every breakpoint to do it. */}
+        <div className="flex min-w-0 flex-col gap-lg">
+          <ReportPreviewPane
+            report={report}
+            versions={versions}
+            selected={shown}
+            onSelect={setShown}
+            document={document}
+            documentError={documentError}
+          />
 
-            {report.status === "RELEASED" ? (
-              <Alert tone="success" title="Released and sealed">
-                This version has been released and can no longer be changed. A correction is an
-                amendment — a new version carrying a reason, with this one kept exactly as it went
-                out.
-              </Alert>
-            ) : null}
+          {report.status === "RELEASED" ? (
+            <Alert tone="success" title="Released and sealed">
+              This version has been released and can no longer be changed. A correction is an
+              amendment — a new version carrying a reason, with this one kept exactly as it went
+              out.
+            </Alert>
+          ) : null}
 
-            {/* Delivery sits above the version history: getting the report to
+          {/* Delivery sits above the version history: getting the report to
               the patient is what somebody opened this screen to do, and the
               history is what they consult when it did not work (§36). */}
-            <DeliveryPanel report={report} />
+          <DeliveryPanel report={report} />
 
-            <section className="flex flex-col gap-md">
-              <h2 className="text-section-title text-ink">Versions</h2>
+          <section className="flex flex-col gap-md">
+            <h2 className="text-section-title text-ink">Versions</h2>
 
-              {openError ? <Alert tone="error">{openError}</Alert> : null}
+            {openError ? <Alert tone="error">{openError}</Alert> : null}
 
-              <ol className="flex flex-col gap-md">
-                {versions.map((version: ReportVersion) => (
-                  <VersionCard
-                    key={version.id}
-                    report={report}
-                    version={version}
-                    onOpen={() => {
-                      setOpenError(null);
-                      void openReportPdf(report.id, version.id).catch(() =>
-                        setOpenError(
-                          `Could not open version ${String(version.versionNumber)}. The stored document could not be fetched.`,
-                        ),
-                      );
-                    }}
-                  />
-                ))}
-              </ol>
-            </section>
-          </div>
-
-          <ReportContext report={report} document={document} />
+            <ol className="flex flex-col gap-md">
+              {versions.map((version: ReportVersion) => (
+                <VersionCard
+                  key={version.id}
+                  report={report}
+                  version={version}
+                  onOpen={() => {
+                    setOpenError(null);
+                    void openReportPdf(report.id, version.id).catch(() =>
+                      setOpenError(
+                        `Could not open version ${String(version.versionNumber)}. The stored document could not be fetched.`,
+                      ),
+                    );
+                  }}
+                />
+              ))}
+            </ol>
+          </section>
         </div>
+
+        {/* The case sidebar — one rail for this registration, identical on
+          the bill and the result sheets (§AC). It is given the case and
+          reads its own data, so this screen cannot make it differ from
+          theirs. */}
+        <CaseContext orderId={report.orderId} patientId={report.patientId} />
       </div>
 
       {/* The printer's copy of the live document — the same component the

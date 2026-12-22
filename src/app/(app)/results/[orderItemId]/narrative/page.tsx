@@ -13,7 +13,7 @@ import { Timeline } from "@/components/ui/timeline";
 import { StatusBadge } from "@/components/status-badge";
 import { NarrativeEntry } from "@/features/results/narrative-entry";
 import { NextInWorklist } from "@/features/results/next-in-worklist";
-import { SheetContext } from "@/features/results/sheet-context";
+import { CaseContext } from "@/features/case-context/case-context";
 import { SheetHeaderPanel } from "@/features/results/sheet-header";
 import { VerificationPanel } from "@/features/results/verification-panel";
 import { RESULT_LABEL, RESULT_TONE, VERSION_TONE } from "@/features/results/types";
@@ -95,7 +95,7 @@ export default function NarrativeResultPage({
 
   return (
     <div className="flex flex-col gap-xl">
-      <SheetHeaderPanel sheet={sheet} status={status} />
+      <SheetHeaderPanel sheet={sheet} />
 
       <NarrativeEntry
         sheet={sheet}
@@ -150,12 +150,12 @@ export default function NarrativeResultPage({
 
       {sheet.versions.length > 0 ? <History versions={sheet.versions} /> : null}
 
-      {/* Into the shell's right sidebar rather than into this page: pinned
-          beside `main`, full height and scrolling on its own, minimised to a
-          strip when somebody asks (§T.11, §Z.2). The same rail the other two
-          disciplines render, so the three keep one context surface as well
-          as one header. */}
-      <SheetContext sheet={sheet} />
+      {/* The case sidebar — one rail for this registration, identical on
+          every screen about it (§AC). */}
+      <CaseContext
+        orderId={sheet.orderItem.orderId}
+        patientId={sheet.orderItem.order.patient?.id ?? null}
+      />
     </div>
   );
 }

@@ -113,7 +113,18 @@ export interface OrderSummary {
   version: number;
   createdAt: string;
   patient?: Patient;
-  visit?: { id: string; visitNumber: string } | null;
+  /**
+   * The visit the order hangs off, carrying the referring doctor.
+   *
+   * "Referred by" is the visit's property, never the order's or the
+   * invoice's own (`docs/DATABASE.md`'s inheritance chain). The case
+   * sidebar states it on every screen about an order and reads it here.
+   */
+  visit?: {
+    id: string;
+    visitNumber: string;
+    doctor?: { id: string; name: string } | null;
+  } | null;
   branch?: { id: string; name: string } | null;
 }
 

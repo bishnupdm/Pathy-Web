@@ -25,7 +25,8 @@ import { BillPaper } from "@/features/billing/bill-paper";
 import { BillPrintActions } from "@/features/billing/bill-print-actions";
 import { billActivity } from "@/features/billing/activity";
 import { useBillPageSize } from "@/features/billing/print-preference";
-import { useBillContextCollapsed } from "@/features/billing/context-preference";
+import { CaseContext } from "@/features/case-context/case-context";
+import { useCaseContextCollapsed } from "@/features/case-context/preference";
 import type { BillDocument } from "@/features/billing/bill-document";
 import {
   INVOICE_LABEL,
@@ -36,9 +37,7 @@ import {
   isOutstanding,
 } from "@/features/billing/types";
 import type { Invoice, Payment } from "@/features/billing/types";
-import { BillContext } from "@/features/billing/bill-context";
 import { EnterResultsLink } from "@/features/results/enter-results-link";
-import { createPortal, useRightPanel } from "@/components/shell/right-panel";
 
 /**
  * One bill — docs/DESIGN.md §37, §38, docs/UI_IMPLEMENTATION_PLAN.md §T.6.
@@ -138,16 +137,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
    * app shell, where `layout.tsx` owns `useSidebarCollapsed` and the rail
    * is told.
    */
-  const [contextCollapsed, toggleContext] = useBillContextCollapsed();
-  /**
-   * The shell's right sidebar, claimed for as long as this screen is open.
-   *
-   * Null on the first pass and during the server render — the outlet is
-   * not in the DOM until the claim mounts it. Called here with the other
-   * hooks, above the loading and failure returns, because a hook cannot
-   * sit after one.
-   */
-  const panelHost = useRightPanel();
+  const [contextCollapsed] = useCaseContextCollapsed();
   /** Bumped to refetch after a mutation. */
   const [refreshToken, setRefreshToken] = useState(0);
 
@@ -650,18 +640,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
           pinned beside `main`, full height and scrolling on its own, and
           it survives this page's own scrolling (§T.11). Null until the
           outlet exists, which is one extra render on this route only. */}
-      {panelHost
-        ? createPortal(
-            <BillContext
-              invoice={invoice}
-              order={order}
-              patient={patient}
-              collapsed={contextCollapsed}
-              onToggleCollapsed={toggleContext}
-            />,
-            panelHost,
-          )
-        : null}
+      <CaseContext orderId={invoice.orderId} patientId={patient?.id ?? null} />
 
       {/* The same component as the pane above, mounted once more for the
           printer and hidden on screen. Not a second composition — both

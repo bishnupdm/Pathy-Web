@@ -1,11 +1,9 @@
 "use client";
 
-import { PageHeader } from "@/components/ui/page-header";
-import { StatusBadge } from "@/components/status-badge";
+import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { patientName } from "@/features/patients/types";
 import { SheetTests } from "./sheet-tests";
-import { RESULT_LABEL, RESULT_TONE } from "./types";
-import type { ResultStatus, SheetHeader as Header } from "./types";
+import type { SheetHeader as Header } from "./types";
 
 /**
  * The head of every result screen, whatever discipline it reports in —
@@ -13,33 +11,34 @@ import type { ResultStatus, SheetHeader as Header } from "./types";
  *
  * §33 opens with patient, order and test, and that is not decoration: the
  * single worst outcome any of these screens can produce is a correct
- * finding filed against the wrong person. §35 asks for the same list again
- * before a verifier signs anything. So it is one component rather than
- * three, and the three disciplines cannot drift into showing different
+ * finding filed against the wrong person. So this is one component rather
+ * than three, and the three disciplines cannot drift into saying different
  * things above their grids.
  *
- * ## Who, what and which tube now live in the sidebar
+ * ## What it stopped saying, and where those things went
  *
- * This used to carry a pinned strip of four facts — patient, registration,
- * test, specimen — kept on screen for as long as the sheet was open. Those
- * four are now in `SheetContext`, the shell's right sidebar, and the strip
- * was **removed by explicit instruction on 2026-12-22**
- * (docs/UI_IMPLEMENTATION_PLAN.md §Z.5): the same five things said twice,
- * a hundred pixels apart, is a second thing to disagree with the first, and
- * it was pushing the grid down the page on every sheet.
+ * It used to be a `PageHeader` with a pinned strip of facts beneath it, and
+ * both were **removed by explicit instruction on 2026-12-22** once the
+ * sidebar carried what they held (docs/UI_IMPLEMENTATION_PLAN.md §Z.5,
+ * §Z.6). Between the strip, the title, the badge, the patient line and the
+ * breadcrumb, the test name was on the screen three times and the patient
+ * twice, with the grid pushed that far down every sheet.
  *
- * What is left states identity once, in the places a page header already
- * has for it:
+ * Each of those facts is now said once:
  *
- * - **The patient is the header's description** — name and patient code,
- *   the same line the report screen puts there. It cannot scroll away and
- *   it cannot be minimised, which is what the strip was for.
- * - **The registration is the middle crumb** and **the test is the
- *   `h1`**, so both are named by the furniture rather than repeated under
- *   it.
- * - **The specimen is in the sidebar only.** It is the one of the four that
- *   had nowhere else to go, and it is also the one a technologist checks
- *   once on arrival rather than while typing — the tube is in their hand.
+ * | Fact | Where it is said |
+ * | --- | --- |
+ * | Patient, age, sex, phone, blood group | `SheetContext`, the sidebar |
+ * | Registration number | The middle crumb |
+ * | Specimen and when it was drawn | `SheetContext` |
+ * | Test name, status, method | `SheetDocumentHead`, over the grid |
+ * | The registration's other tests | `SheetTests`, below |
+ *
+ * What is left here is the **breadcrumb**, a **visually hidden `h1`**, and
+ * the row of sibling tests. The hidden heading is not optional furniture: a
+ * page with no level-one heading is a page a screen reader cannot announce,
+ * and the last crumb is a crumb rather than a heading — the same thing
+ * §T.11 kept when the bill's header block went.
  *
  * ## It is headed by the register, not by Orders
  *
@@ -58,25 +57,13 @@ import type { ResultStatus, SheetHeader as Header } from "./types";
  * number is the thing printed on the bill and spoken at the counter; the
  * order screen is an implementation of it.
  */
-export function SheetHeaderPanel({
-  sheet,
-  status,
-  title,
-  description,
-}: {
-  sheet: Header;
-  /** The furthest-behind status on the sheet, or null if nothing is stated. */
-  status: ResultStatus | null;
-  title?: string;
-  /** Overrides the patient line. Given one, the caller owns what it says. */
-  description?: string;
-}) {
+export function SheetHeaderPanel({ sheet, title }: { sheet: Header; title?: string }) {
   const { orderItem } = sheet;
-  const patient = orderItem.order.patient;
+  const test = title ?? orderItem.test?.name ?? "Results";
 
   return (
-    <>
-      <PageHeader
+    <div className="flex flex-col gap-md">
+      <Breadcrumbs
         crumbs={[
           { label: "Reports", href: "/report-register" },
           {
@@ -86,32 +73,30 @@ export function SheetHeaderPanel({
             // link back to where the reader came from.
             href: `/report-register?search=${encodeURIComponent(orderItem.order.orderNumber)}`,
           },
-          { label: orderItem.test?.name ?? "Results" },
+          { label: test },
         ]}
-        title={title ?? orderItem.test?.name ?? "Results"}
-        status={
-          status ? (
-            <StatusBadge tone={RESULT_TONE[status]}>{RESULT_LABEL[status]}</StatusBadge>
-          ) : (
-            <StatusBadge tone="pending">Nothing entered</StatusBadge>
-          )
-        }
-        // Who this is, on the line a page header keeps for it. Not a link:
-        // the sidebar's Patient section carries that, and a name in a
-        // header is an identifier rather than a destination.
-        description={description ?? (patient ? patientLine(patient) : undefined)}
-        meta={orderItem.test?.method ? <span>Method: {orderItem.test.method}</span> : undefined}
       />
+
+      {/* Announced, never drawn. It names the three things §33 opens with,
+          because a screen reader's first statement about this page should
+          not be narrower than the one a sighted reader gets from the
+          heading, the crumb and the sidebar together. */}
+      <h1 className="sr-only-label">
+        {[test, orderItem.order.orderNumber, patient(sheet)].filter(Boolean).join(" · ")}
+      </h1>
 
       {/* The registration's other tests, so moving between them does not go
           through a screen that is no longer in the rail. Renders nothing on
           a single-test registration, or without `order:read`. */}
       <SheetTests orderId={orderItem.orderId} current={orderItem.id} />
-    </>
+    </div>
   );
 }
 
-/** `Devtosh Maity · P-2026-000008`, the report screen's own description. */
-function patientLine(patient: NonNullable<Header["orderItem"]["order"]["patient"]>): string {
-  return [patientName(patient), patient.patientCode].filter(Boolean).join(" · ");
+/** `Devtosh Maity · P-2026-000008`, or nothing where no patient was sent. */
+function patient(sheet: Header): string {
+  const record = sheet.orderItem.order.patient;
+  if (!record) return "";
+
+  return [patientName(record), record.patientCode].filter(Boolean).join(" · ");
 }
