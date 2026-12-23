@@ -266,8 +266,13 @@ export function CurveFooter({
         style={{
           position: "absolute",
           left: 0,
-          right: 0,
           bottom: 0,
+          // Both axes stated. An <svg> is a replaced element: given only a
+          // height and a 1:1 viewBox it takes its *width* from that height
+          // — `left: 0; right: 0` does not override it — and the curved
+          // base collapsed into a small square at the left edge. The
+          // header carried the same mistake on the other axis.
+          width: "100%",
           height: `${String(FOOTER_BASE_PERCENT)}%`,
           zIndex: 0,
         }}
