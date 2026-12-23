@@ -61,13 +61,40 @@ export function chromeStyle(
     "--doc-rule": palette.secondary,
     fontFamily: chrome.fontStack,
     color: palette.text,
+    /*
+     * The sheet is its own stacking context.
+     *
+     * A whole-page letterhead is painted at `z-index: -1` so it sits under
+     * the results and over the paper. That only holds inside a stacking
+     * context: without one the negative child joins an ancestor's context
+     * and is painted *behind* this element's white background, which hides
+     * it completely. `position: relative` alone does not make one —
+     * `z-index` stays `auto` — so it is stated here.
+     */
+    isolation: "isolate",
     width: size === "A4" ? "210mm" : "148mm",
-    minHeight: size === "A4" ? "297mm" : "210mm",
+    /*
+     * A full-bleed letterhead shows **one page**, exactly.
+     *
+     * On paper the reserved zones repeat on every page, because a
+     * printing engine repeats the frame's thead and tfoot (§AF.3). A
+     * browser paginates nothing outside printing, so on screen those
+     * zones exist once — at the top and the bottom of a sheet that grows
+     * with the report. Everything past the first page then runs straight
+     * through the artwork's own head and foot, which is worse than
+     * showing less.
+     *
+     * So the sheet is clipped to a page, and the pane says so. The PDF is
+     * where every page is read, and it is correct there.
+     */
+    ...(chrome.pageImage === null
+      ? { minHeight: size === "A4" ? "297mm" : "210mm" }
+      : { height: size === "A4" ? "297mm" : "210mm", overflow: "hidden" }),
     paddingTop: `${(page.marginTopMm + headerBand).toFixed(1)}mm`,
     paddingRight: `${page.marginRightMm.toFixed(1)}mm`,
     paddingBottom: `${(page.marginBottomMm + footerBand + numbers).toFixed(1)}mm`,
     paddingLeft: `${page.marginLeftMm.toFixed(1)}mm`,
-  } as CSSProperties;
+  } as unknown as CSSProperties;
 }
 
 /** The strip the server reserves for "Page 1 of 3". */
@@ -76,6 +103,9 @@ export const PAGE_NUMBER_STRIP_MM = 7;
 export function ChromeHead({ chrome, edit }: { chrome: DocumentChrome; edit?: ChromeEdit }) {
   const header = chrome.header;
   if (header === null) return null;
+  // The page's own artwork is the head — a band over it would be two
+  // heads on one page.
+  if (chrome.pageImage !== null) return null;
 
   const style: CSSProperties = {
     position: "absolute",
@@ -216,6 +246,7 @@ export function ChromeHead({ chrome, edit }: { chrome: DocumentChrome; edit?: Ch
 export function ChromeFoot({ chrome, edit }: { chrome: DocumentChrome; edit?: ChromeEdit }) {
   const footer = chrome.footer;
   if (footer === null) return null;
+  if (chrome.pageImage !== null) return null;
 
   const numbers = footer.showPageNumbers ? PAGE_NUMBER_STRIP_MM : 0;
 
@@ -353,3 +384,222 @@ function PageNumberStrip({ chrome }: { chrome: DocumentChrome }) {
 
 /** The motif behind the body. Re-exported so a sheet needs one import. */
 export { CurveWatermark as ChromeWatermark };
+
+/**
+ * A whole-page letterhead, behind the sheet.
+ *
+ * ## It repeats; it does not stretch
+ *
+ * On paper the artwork is one A4 page and the printer paints it on every
+ * one. On screen the sheet is a single continuous element that grows with
+ * the report — 1643px for a two-page one — so an image stretched across it
+ * is an image stretched. It is drawn as a background sized to **one page**
+ * and repeated down the sheet, which is the same thing the printed
+ * document does.
+ *
+ * ## It sits behind the body, not over it
+ *
+ * `z-index: -1`. A positioned element at `z-index: 0` paints *above* the
+ * in-flow content around it, which put the letterhead over the results. A
+ * negative index paints below the content and still above the sheet's own
+ * background, which is exactly the layer a letterhead belongs in.
+ */
+export function ChromePageImage({ chrome }: { chrome: DocumentChrome }) {
+  if (chrome.pageImage === null) return null;
+
+  const pageHeight = chrome.page.size === "A4" ? "297mm" : "210mm";
+  const sheet = {
+    backgroundImage: `url("${chrome.pageImage}")`,
+    backgroundSize: `100% ${pageHeight}`,
+    backgroundRepeat: "repeat-y" as const,
+  };
+
+  const top = chrome.page.marginTopMm + (chrome.header?.heightMm ?? 0);
+  const bottom = chrome.page.marginBottomMm + (chrome.footer?.heightMm ?? 0);
+
+  return (
+    <>
+      <div
+        aria-hidden="true"
+        style={{
+          ...sheet,
+          position: "absolute",
+          inset: 0,
+          backgroundPosition: "top left",
+          zIndex: -1,
+        }}
+      />
+
+      {/*
+       * The two reserved zones, painted **over** the body.
+       *
+       * `padding` alone does not hold them: it makes room after the
+       * content ends, and content longer than the page simply runs
+       * through it — which put a susceptibility table across the
+       * accreditation strip. `overflow: hidden` does not help either,
+       * because it clips at the padding box, and the padding *is* the
+       * zone.
+       *
+       * So each zone is covered by the same artwork, offset to the slice
+       * that belongs there. Overflowing content disappears behind the
+       * laboratory's own head and foot — which is exactly what the
+       * printed page does, where the frame's spacer rows keep those
+       * zones empty (§AF.3).
+       */}
+      <div
+        aria-hidden="true"
+        style={{
+          ...sheet,
+          position: "absolute",
+          top: 0,
+          left: 0,
+          right: 0,
+          height: `${top.toFixed(1)}mm`,
+          backgroundPosition: "top left",
+          zIndex: 2,
+        }}
+      />
+      <div
+        aria-hidden="true"
+        style={{
+          ...sheet,
+          position: "absolute",
+          bottom: 0,
+          left: 0,
+          right: 0,
+          height: `${bottom.toFixed(1)}mm`,
+          backgroundPosition: "bottom left",
+          zIndex: 2,
+        }}
+      />
+    </>
+  );
+}
+
+/**
+ * Where the body may start and stop, on **every** page
+ * (docs/UI_IMPLEMENTATION_PLAN.md §AF.3).
+ *
+ * The competitor's letterhead screen draws these, and they are the reason
+ * its two height fields are usable at all: a number in a box says nothing
+ * about where the line lands on the paper.
+ *
+ * ## Drawn with a repeating gradient, and why
+ *
+ * The sheet on screen is one continuous element that grows with the
+ * report, so the number of pages is not known here — and measuring it
+ * would mean a ResizeObserver feeding a render that changes the thing it
+ * measured. A gradient with a period of one page needs no count: it marks
+ * the reserved zones and the page boundary wherever they fall, however
+ * long the document runs.
+ *
+ * ## What this does not do
+ *
+ * It does not **reflow** anything. Content that runs into a reserved zone
+ * on screen stays where it is; the browser paginates nothing outside of
+ * printing. The PDF is the authority — `@page` margins keep every page's
+ * head and foot clear there, which is what the heights are reserving. So
+ * these marks say where a break will fall, not what the broken page will
+ * look like.
+ *
+ * An editing aid: drawn only when an editing controller is present, so it
+ * can never reach a document.
+ */
+export function ChromeMarginGuides({
+  chrome,
+  edit,
+}: {
+  chrome: DocumentChrome;
+  edit?: ChromeEdit;
+}) {
+  if (edit === undefined) return null;
+
+  const pageMm = chrome.page.size === "A4" ? 297 : 210;
+  const top = chrome.page.marginTopMm + (chrome.header?.heightMm ?? 0);
+  const bottom = chrome.page.marginBottomMm + (chrome.footer?.heightMm ?? 0);
+
+  // Reserved at the head, clear through the body, reserved at the foot,
+  // then a line where the page ends — one period, repeated down the sheet.
+  const keepClear = "rgba(220, 38, 38, 0.06)";
+  const rule = "rgba(220, 38, 38, 0.55)";
+
+  return (
+    <>
+      <div
+        aria-hidden="true"
+        style={{
+          position: "absolute",
+          inset: 0,
+          zIndex: 3,
+          pointerEvents: "none",
+          backgroundImage: `repeating-linear-gradient(
+            to bottom,
+            ${keepClear} 0,
+            ${keepClear} ${top.toFixed(1)}mm,
+            transparent ${top.toFixed(1)}mm,
+            transparent ${(pageMm - bottom).toFixed(1)}mm,
+            ${keepClear} ${(pageMm - bottom).toFixed(1)}mm,
+            ${keepClear} ${(pageMm - 0.4).toFixed(1)}mm,
+            ${rule} ${(pageMm - 0.4).toFixed(1)}mm,
+            ${rule} ${pageMm.toFixed(1)}mm
+          )`,
+        }}
+      />
+
+      <Marker offsetMm={top} label={`Header ${toCm(top)} cm`} side="top" chrome={chrome} />
+      <Marker offsetMm={bottom} label={`Footer ${toCm(bottom)} cm`} side="bottom" chrome={chrome} />
+    </>
+  );
+}
+
+/** The labelled line on the first page, where a reader looks for it. */
+function Marker({
+  offsetMm,
+  label,
+  side,
+  chrome,
+}: {
+  offsetMm: number;
+  label: string;
+  side: "top" | "bottom";
+  chrome: DocumentChrome;
+}) {
+  return (
+    <div
+      aria-hidden="true"
+      style={{
+        position: "absolute",
+        left: 0,
+        right: 0,
+        [side]: `${offsetMm.toFixed(1)}mm`,
+        height: 0,
+        // Dashed, and in the one colour on this page that belongs to no
+        // laboratory's palette — a guide must never read as part of the
+        // document.
+        borderTop: "0.4mm dashed #dc2626",
+        zIndex: 4,
+        pointerEvents: "none",
+      }}
+    >
+      <span
+        style={{
+          position: "absolute",
+          [side === "top" ? "bottom" : "top"]: "1mm",
+          left: `${chrome.page.marginLeftMm.toFixed(1)}mm`,
+          fontSize: "7pt",
+          fontWeight: 700,
+          color: "#dc2626",
+          background: "rgba(255,255,255,0.85)",
+          padding: "0 1mm",
+        }}
+      >
+        {label}
+      </span>
+    </div>
+  );
+}
+
+/** Millimetres as the centimetres a letterhead screen states. */
+function toCm(mm: number): string {
+  return (mm / 10).toFixed(2);
+}

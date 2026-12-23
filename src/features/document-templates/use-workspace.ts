@@ -88,6 +88,16 @@ export function useWorkspace(documentType: DocumentType, branchId: string | null
   const [error, setError] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
   const [token, setToken] = useState(0);
+  /*
+   * Bumped when an upload changes bytes, and watched by the preview only.
+   *
+   * New artwork reaches the document as a data URI inside the resolved
+   * chrome, so the preview genuinely has to be refetched — but reusing
+   * `token` would re-run the loader too, and that replaces the form with
+   * saved values. Uploading a logo would once again throw away whatever
+   * had been typed and not yet saved.
+   */
+  const [previewToken, setPreviewToken] = useState(0);
 
   const scope = useMemo(
     () => (branchId === null ? "" : `?branchId=${encodeURIComponent(branchId)}`),
@@ -161,7 +171,7 @@ export function useWorkspace(documentType: DocumentType, branchId: string | null
     return () => {
       controller.abort();
     };
-  }, [documentType, key, scope, token]);
+  }, [documentType, key, scope, token, previewToken]);
 
   /**
    * The document as it stands **right now**, including unsaved edits.
@@ -237,6 +247,7 @@ export function useWorkspace(documentType: DocumentType, branchId: string | null
 
       if ("headerFileId" in row) template.headerFileId = row.headerFileId ?? null;
       if ("footerFileId" in row) template.footerFileId = row.footerFileId ?? null;
+      if ("pageImageFileId" in row) template.pageImageFileId = row.pageImageFileId ?? null;
       if ("logoFileId" in row) branding.logoFileId = row.logoFileId ?? null;
       if ("secondaryLogoFileId" in row) {
         branding.secondaryLogoFileId = row.secondaryLogoFileId ?? null;
@@ -249,6 +260,10 @@ export function useWorkspace(documentType: DocumentType, branchId: string | null
 
       return { ...current, template, branding };
     });
+
+    // The bytes are new, and they only reach the document through the
+    // resolved chrome — so this is the one edit that does need the server.
+    setPreviewToken((value) => value + 1);
   }, []);
 
   const editBranding = useCallback((changes: Partial<Branding>) => {
@@ -355,6 +370,7 @@ function templateBody(template: DocumentTemplate): Record<string, unknown> {
     currentVersionNumber,
     headerFileId,
     footerFileId,
+    pageImageFileId,
     ...body
   } = template;
 
@@ -374,6 +390,10 @@ function templateBody(template: DocumentTemplate): Record<string, unknown> {
   void currentVersionNumber;
   void headerFileId;
   void footerFileId;
+  // Every file id is server-owned and moves on its own multipart route.
+  // Echoing one back is a 400, not a field quietly ignored — the third
+  // time this list has had to grow, and the reason the type declares them.
+  void pageImageFileId;
 
   return body;
 }

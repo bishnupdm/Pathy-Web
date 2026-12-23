@@ -37,6 +37,7 @@ const chrome: DocumentChrome = {
   // uploaded artwork owning its band, and nothing being inferred into a
   // footer. `curve.test.tsx` is where the designed theme is pinned.
   theme: "CLASSIC",
+  pageImage: null,
   page: {
     size: "A4",
     marginTopMm: 12,

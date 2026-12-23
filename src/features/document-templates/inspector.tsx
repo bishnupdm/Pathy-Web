@@ -211,12 +211,25 @@ function HeaderControls({
         }}
       />
 
-      <div className="mt-lg">
+      <div className="mt-lg flex flex-col gap-lg">
         <ImageUpload
           label="Or upload a header"
           hint="Artwork replaces the whole band."
           path={imagePath}
           present={template.headerFileId !== null}
+          disabled={!editable}
+          onChanged={onImageChanged}
+        />
+
+        {/* The whole page, for a laboratory that already has designed
+            artwork. Uploading it switches the document to FULL_PAGE: the
+            bands stop being drawn and their heights become the space the
+            body is kept out of. */}
+        <ImageUpload
+          label="Or a full-page letterhead"
+          hint="One A4 image — head, watermark and foot together."
+          path={imagePath.replace("band=HEADER", "band=PAGE")}
+          present={template.pageImageFileId !== null}
           disabled={!editable}
           onChanged={onImageChanged}
         />

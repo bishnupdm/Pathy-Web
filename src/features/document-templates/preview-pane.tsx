@@ -140,6 +140,10 @@ export function PreviewPane({
           <span className="text-label text-ink">Preview</span>
           <span className="truncate text-caption text-ink-muted">
             {chrome.page.size} · sample data ·{" "}
+            {/* A full-bleed letterhead is clipped to a page on screen, so
+                the pane says which page this is rather than letting a
+                reader think the rest of the report went missing. */}
+            {chrome.pageImage === null ? "" : "page 1 · "}
             {unsaved ? "unsaved changes not shown" : refreshing ? "updating…" : "up to date"}
           </span>
         </div>

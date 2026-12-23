@@ -12,7 +12,8 @@
 export const DOCUMENT_TYPES = ["REPORT", "INVOICE", "RECEIPT"] as const;
 export type DocumentType = (typeof DOCUMENT_TYPES)[number];
 
-export type ChromeMode = "NONE" | "BUILT" | "UPLOAD";
+/** `FULL_PAGE` is one A4 image behind the whole sheet, not a band. */
+export type ChromeMode = "NONE" | "BUILT" | "UPLOAD" | "FULL_PAGE";
 export type ImageFit = "CONTAIN" | "COVER" | "FILL";
 export type Alignment = "LEFT" | "CENTER" | "RIGHT";
 export type HeaderLayout = "LOGO_LEFT" | "LOGO_CENTER" | "LOGO_RIGHT";
@@ -83,6 +84,8 @@ export interface DocumentTemplate {
 
   headerMode: ChromeMode;
   headerFileId: string | null;
+  /** The whole-page letterhead, for `FULL_PAGE`. */
+  pageImageFileId: string | null;
   headerHeightMm: number;
   headerFit: ImageFit;
   headerAlign: Alignment;
@@ -218,6 +221,16 @@ export interface DocumentChrome {
   documentType: DocumentType;
   templateId: string;
   theme: DocumentTheme;
+  /**
+   * A whole-page letterhead, already inlined. Null unless the header mode
+   * is `FULL_PAGE`.
+   *
+   * A property of the page rather than of a band: painted behind the whole
+   * sheet, and while it is present no band is drawn at all. The band
+   * heights still reserve their space so body text cannot run over the
+   * artwork's own head and foot.
+   */
+  pageImage: string | null;
   page: ChromePage;
   palette: ChromePalette;
   fontStack: string;

@@ -96,8 +96,14 @@ export function applyDraft(
     template.footerMode === "BUILT" ? branch.footerText : null,
   ].filter((line): line is string => line !== null);
 
+  // A whole-page letterhead is bytes, which an edit cannot change — it
+  // arrives through its own upload response. What an edit *can* do is
+  // switch the mode away from it, and then the bands come back.
+  const pageImage = template.headerMode === "FULL_PAGE" ? chrome.pageImage : null;
+
   return {
     ...chrome,
+    pageImage,
     theme: template.theme,
     page: {
       size: template.pageSize,

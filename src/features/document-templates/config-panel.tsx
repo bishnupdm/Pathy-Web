@@ -267,6 +267,7 @@ export function ConfigPanel({
           options={[
             { value: "BUILT", label: "Built from branding" },
             { value: "UPLOAD", label: "Uploaded design" },
+            { value: "FULL_PAGE", label: "Full-page letterhead" },
             { value: "NONE", label: "None" },
           ]}
           onChange={(value) => {
@@ -285,7 +286,42 @@ export function ConfigPanel({
           />
         ) : null}
 
-        {template.headerMode === "NONE" ? null : (
+        {template.headerMode === "FULL_PAGE" ? (
+          <>
+            <ImageUpload
+              label="Full-page letterhead"
+              hint="One A4 image — head, watermark and foot together."
+              path={`/api/v1/document-templates/${documentType}/image${scopeQuery === "" ? "?" : `${scopeQuery}&`}band=PAGE`}
+              present={template.pageImageFileId !== null}
+              disabled={!editable}
+              onChanged={onImageChanged}
+            />
+
+            <p className="mt-sm text-caption text-ink-muted">
+              The two heights below do not draw anything now — the artwork carries its own head and
+              foot. They say where the body may start and stop, so nothing is printed over them.
+            </p>
+
+            <Millimetres
+              label="Keep clear at the top"
+              value={template.headerHeightMm}
+              disabled={!editable}
+              onChange={(value) => {
+                onTemplate({ headerHeightMm: value });
+              }}
+            />
+            <Millimetres
+              label="Keep clear at the foot"
+              value={template.footerHeightMm}
+              disabled={!editable}
+              onChange={(value) => {
+                onTemplate({ footerHeightMm: value });
+              }}
+            />
+          </>
+        ) : null}
+
+        {template.headerMode === "NONE" || template.headerMode === "FULL_PAGE" ? null : (
           <>
             <Millimetres
               label="Header height"
@@ -399,6 +435,13 @@ export function ConfigPanel({
       </Section>
 
       <Section title="Footer" description="What the laboratory says at the foot">
+        {template.headerMode === "FULL_PAGE" ? (
+          <p className="text-caption text-ink-muted">
+            This document prints a full-page letterhead, which carries its own foot. These settings
+            come back if you switch the header to another design.
+          </p>
+        ) : null}
+
         <ChoiceRow
           label="How the footer is made"
           value={template.footerMode}

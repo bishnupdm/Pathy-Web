@@ -32,6 +32,7 @@ const chrome: DocumentChrome = {
   documentType: "REPORT",
   templateId: "11111111-1111-4111-8111-111111111111",
   theme: "CURVE",
+  pageImage: null,
   page: { size: "A4", marginTopMm: 12, marginRightMm: 12, marginBottomMm: 12, marginLeftMm: 12 },
   palette: { primary: "#0f3c4c", secondary: "#4a4f5a", text: "#16181d", accent: "#17b3a3" },
   fontStack: '"Helvetica Neue", Helvetica, Arial, sans-serif',

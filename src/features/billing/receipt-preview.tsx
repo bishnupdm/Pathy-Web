@@ -3,6 +3,8 @@
 import {
   ChromeFoot,
   ChromeHead,
+  ChromeMarginGuides,
+  ChromePageImage,
   ChromeWatermark,
   chromeStyle,
 } from "@/features/document-templates/chrome-bands";
@@ -56,6 +58,8 @@ export function ReceiptPreview({
         </p>
       )}
 
+      {chrome === undefined ? null : <ChromePageImage chrome={chrome} />}
+      {chrome === undefined ? null : <ChromeMarginGuides chrome={chrome} edit={edit} />}
       {chrome === undefined ? null : <ChromeWatermark chrome={chrome} />}
 
       {chrome === undefined ? (
