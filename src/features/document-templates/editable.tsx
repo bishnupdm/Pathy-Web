@@ -3,6 +3,8 @@
 import { useEffect, useRef } from "react";
 import type { CSSProperties, ReactNode } from "react";
 
+import { keepScroll } from "./keep-scroll";
+
 /**
  * Editing the document itself
  * (docs/UI_IMPLEMENTATION_PLAN.md §AE.3).
@@ -106,6 +108,9 @@ export function EditableText({
         boxShadow: selected ? "0 0 0 0.4mm var(--doc-edit-ring)" : undefined,
         ...(empty ? { minWidth: "18mm", opacity: 0.55 } : {}),
       }}
+      onMouseDown={(event) => {
+        keepScroll(event.currentTarget);
+      }}
       onFocus={() => {
         edit.select(field);
       }}
@@ -204,6 +209,9 @@ export function Selectable({
       aria-label={label}
       aria-pressed={selected}
       style={style}
+      onMouseDown={(event) => {
+        keepScroll(event.currentTarget);
+      }}
       onClick={(event) => {
         // Only when the click was on the region itself, so selecting the
         // band does not steal a click meant for the text inside it.

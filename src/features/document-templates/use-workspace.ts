@@ -6,6 +6,8 @@ import { ApiError, apiData } from "@/lib/api-client";
 import type { BillDocument } from "@/features/billing/bill-document";
 import type { ReceiptDocument } from "@/features/billing/receipt-document";
 import type { ReportDocument } from "@/features/reports/document-model";
+import { applyDraft } from "./apply-draft";
+import type { DraftResolution } from "./apply-draft";
 import type { Branding, DocumentChrome, DocumentTemplate, DocumentType } from "./types";
 
 /** The sample the preview is drawn from, by document type. */
@@ -14,6 +16,8 @@ export type SampleDocument = ReportDocument | BillDocument | ReceiptDocument;
 interface Preview {
   chrome: DocumentChrome;
   document: SampleDocument;
+  /** The precedence the server decides, stated once. */
+  resolution: DraftResolution;
 }
 
 export interface Workspace {
@@ -29,6 +33,8 @@ export interface Workspace {
   saving: boolean;
   editTemplate: (changes: Partial<DocumentTemplate>) => void;
   editBranding: (changes: Partial<Branding>) => void;
+  /** Merge the file ids an upload returned, keeping unsaved edits. */
+  mergeUpload: (updated: unknown) => void;
   save: () => Promise<void>;
   reset: () => Promise<void>;
   reload: () => void;
@@ -77,7 +83,7 @@ export function useWorkspace(documentType: DocumentType, branchId: string | null
     branding: Branding;
     template: DocumentTemplate;
   } | null>(null);
-  const [drawn, setDrawn] = useState<{ key: string; token: number; preview: Preview } | null>(null);
+  const [drawn, setDrawn] = useState<{ key: string; preview: Preview } | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -93,9 +99,11 @@ export function useWorkspace(documentType: DocumentType, branchId: string | null
   }, []);
 
   const loading = loaded === null || loaded.key !== key;
-  const refreshing = drawn === null || drawn.key !== key || drawn.token !== token;
+  // The document is resolved locally, so it is never behind the typing.
+  // This is only true while the first fetch for a scope is in flight.
+  const refreshing = drawn === null || drawn.key !== key;
 
-  // --- load ---------------------------------------------------------------
+  // --- load ----------------------------------------------------------------
 
   useEffect(() => {
     const controller = new AbortController();
@@ -124,35 +132,78 @@ export function useWorkspace(documentType: DocumentType, branchId: string | null
 
   // --- preview ------------------------------------------------------------
 
-  // Debounced, because a colour well fires continuously while it is dragged
-  // and each change would otherwise be a request. 250ms is below the
-  // threshold at which a preview feels disconnected from the control and
-  // well above a drag's event rate.
+  /*
+   * Fetched **once per document and branch**, not per edit.
+   *
+   * It brings the saved chrome, the sample document, and the precedence
+   * the server decides — which of a branch's or a laboratory's values
+   * wins. None of that changes while somebody types, so asking again per
+   * keystroke was two database reads and a base64 of every image for an
+   * answer that could not have moved.
+   */
   useEffect(() => {
     const controller = new AbortController();
 
-    const timer = setTimeout(() => {
-      apiData<Preview>(`/api/v1/document-templates/${documentType}/preview${scope}`, {
-        signal: controller.signal,
+    apiData<Preview>(`/api/v1/document-templates/${documentType}/preview${scope}`, {
+      signal: controller.signal,
+    })
+      .then((preview) => {
+        if (controller.signal.aborted) return;
+        setDrawn({ key, preview });
       })
-        .then((preview) => {
-          if (controller.signal.aborted) return;
-          setDrawn({ key, token, preview });
-        })
-        .catch((caught: unknown) => {
-          if (controller.signal.aborted) return;
-          // A failed preview is not a failed screen: the configuration is
-          // still readable and still saveable, and saying so is better
-          // than replacing the whole workspace with an error.
-          setError(message(caught, "Could not draw the preview."));
-        });
-    }, 250);
+      .catch((caught: unknown) => {
+        if (controller.signal.aborted) return;
+        // A failed preview is not a failed screen: the configuration is
+        // still readable and still saveable.
+        setError(message(caught, "Could not draw the preview."));
+      });
 
     return () => {
       controller.abort();
-      clearTimeout(timer);
     };
   }, [documentType, key, scope, token]);
+
+  /**
+   * The document as it stands **right now**, including unsaved edits.
+   *
+   * Applied in the browser so the page updates as it is typed on. The
+   * precedence still comes from the server — `applyDraft` reads it rather
+   * than re-deriving it — and a save re-resolves everything server-side,
+   * so nothing local can reach a real document.
+   */
+  const preview = useMemo(() => {
+    if (drawn === null || drawn.key !== key) return null;
+    if (loaded === null || loaded.key !== key) return drawn.preview;
+
+    /*
+     * A preview must never be able to take the screen down.
+     *
+     * This runs during render, so anything it throws unmounts the whole
+     * workspace and leaves a blank page — a drawing aid breaking the
+     * screen it was meant to help with. An older response with no
+     * `resolution`, or a shape this does not expect, degrades to the
+     * document the server resolved instead.
+     *
+     * The error is still reported, because silently drawing stale values
+     * would be its own defect.
+     */
+    if (drawn.preview.resolution === undefined) return drawn.preview;
+
+    try {
+      return {
+        ...drawn.preview,
+        chrome: applyDraft(
+          drawn.preview.chrome,
+          drawn.preview.resolution,
+          loaded.branding,
+          loaded.template,
+        ),
+      };
+    } catch (caught: unknown) {
+      console.error("Could not apply unsaved edits to the preview.", caught);
+      return drawn.preview;
+    }
+  }, [drawn, key, loaded]);
 
   // --- edits --------------------------------------------------------------
 
@@ -161,6 +212,43 @@ export function useWorkspace(documentType: DocumentType, branchId: string | null
       current === null ? current : { ...current, template: { ...current.template, ...changes } },
     );
     setDirty(true);
+  }, []);
+
+  /**
+   * Take the file ids the server just minted, and nothing else.
+   *
+   * An upload answers with the whole updated row, and merging all of it —
+   * or reloading, which is what this used to do — would overwrite every
+   * unsaved edit on the screen with saved values. Uploading a logo wiped
+   * the name somebody had just typed.
+   *
+   * Only the four id fields are read, because they are the only ones the
+   * upload actually changed. `dirty` is deliberately left alone: the
+   * unsaved edits are still unsaved.
+   */
+  const mergeUpload = useCallback((updated: unknown) => {
+    const row = updated as Partial<DocumentTemplate> & Partial<Branding>;
+
+    setLoaded((current) => {
+      if (current === null) return current;
+
+      const template = { ...current.template };
+      const branding = { ...current.branding };
+
+      if ("headerFileId" in row) template.headerFileId = row.headerFileId ?? null;
+      if ("footerFileId" in row) template.footerFileId = row.footerFileId ?? null;
+      if ("logoFileId" in row) branding.logoFileId = row.logoFileId ?? null;
+      if ("secondaryLogoFileId" in row) {
+        branding.secondaryLogoFileId = row.secondaryLogoFileId ?? null;
+      }
+      // An uploaded band switches to UPLOAD and a cleared one back to
+      // BUILT, which the server decided — so it is read back with the ids
+      // rather than guessed at here.
+      if (typeof row.headerMode === "string") template.headerMode = row.headerMode;
+      if (typeof row.footerMode === "string") template.footerMode = row.footerMode;
+
+      return { ...current, template, branding };
+    });
   }, []);
 
   const editBranding = useCallback((changes: Partial<Branding>) => {
@@ -232,7 +320,7 @@ export function useWorkspace(documentType: DocumentType, branchId: string | null
      * paint a bill under a heading that says Pathology report — which is
      * precisely the divergence this screen exists to prevent.
      */
-    preview: drawn !== null && drawn.key === key ? drawn.preview : null,
+    preview,
     loading,
     refreshing,
     error,
@@ -240,6 +328,7 @@ export function useWorkspace(documentType: DocumentType, branchId: string | null
     saving,
     editTemplate,
     editBranding,
+    mergeUpload,
     save,
     reset,
     reload,
@@ -256,6 +345,9 @@ export function useWorkspace(documentType: DocumentType, branchId: string | null
 function templateBody(template: DocumentTemplate): Record<string, unknown> {
   const {
     id,
+    tenantId,
+    createdAt,
+    updatedAt,
     branchId,
     documentType,
     version,
@@ -266,7 +358,15 @@ function templateBody(template: DocumentTemplate): Record<string, unknown> {
     ...body
   } = template;
 
+  // `tenantId`, `createdAt` and `updatedAt` come back because the view
+  // extends the entity, and the server runs `forbidNonWhitelisted` — so
+  // sending them is a 400, not a field quietly ignored. Leaving them in
+  // broke **Save** from the day it was written; it only surfaced once the
+  // editor started previewing on every change.
   void id;
+  void tenantId;
+  void createdAt;
+  void updatedAt;
   void branchId;
   void documentType;
   void version;

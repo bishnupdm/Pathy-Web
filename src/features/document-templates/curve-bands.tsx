@@ -7,6 +7,8 @@ import type { ChromeEdit } from "./editable";
 import {
   BADGE_GLYPHS,
   BADGE_PATHS,
+  DECOR_WIDTH_PERCENT,
+  FOOTER_BASE_PERCENT,
   CONTACT_GLYPHS,
   CURVE_FOOTER_FIELD,
   CURVE_FOOTER_SWEEP,
@@ -59,16 +61,36 @@ export function CurveHeader({
       label="Header band"
       edit={edit}
       className="doc-band curve-header"
-      style={{ ...style, overflow: "visible" }}
+      style={{
+        ...style,
+        overflow: "visible",
+        justifyContent: "flex-start",
+        gap: "8mm",
+        // Content stops where the artwork starts. These two numbers are
+        // one decision — see DECOR_WIDTH_PERCENT.
+        paddingRight: `${String(DECOR_WIDTH_PERCENT)}%`,
+      }}
     >
       <svg
         viewBox="0 0 100 100"
         preserveAspectRatio="none"
         aria-hidden="true"
-        style={{ position: "absolute", inset: 0, width: "100%", height: "100%", zIndex: 0 }}
+        style={{
+          position: "absolute",
+          top: 0,
+          right: 0,
+          width: `${String(DECOR_WIDTH_PERCENT + 6)}%`,
+          // `height` explicitly, matching the server's `.curve-field`.
+          // An <svg> is a replaced element: with a 1:1 viewBox and no CSS
+          // height it takes its height from its *width*, and `bottom: 0`
+          // does not override that. The artwork then ran ~18mm past a
+          // 38mm band, over the rule and across the barcode.
+          height: "100%",
+          zIndex: 0,
+        }}
       >
-        <path d={CURVE_HEADER_FIELD} fill={ink.field} />
         <path d={CURVE_HEADER_SWEEP} fill={ink.sweep} />
+        <path d={CURVE_HEADER_FIELD} fill={ink.field} />
       </svg>
 
       {/* The accent rule along the foot of the band, over the field. */}
@@ -144,7 +166,7 @@ export function CurveHeader({
           style={{
             position: "relative",
             zIndex: 1,
-            margin: 0,
+            margin: "0 0 0 auto",
             padding: 0,
             listStyle: "none",
             display: "flex",
@@ -220,13 +242,35 @@ export function CurveFooter({
       label="Footer band"
       edit={edit}
       className="doc-band curve-footer"
-      style={{ ...style, overflow: "visible" }}
+      style={{
+        ...style,
+        overflow: "visible",
+        justifyContent: "flex-start",
+        paddingTop: "1.6mm",
+        /*
+         * In millimetres, **not** a percentage: CSS resolves percentage
+         * padding against the containing block's *width* even on the
+         * block axis, so 48% of a 186mm-wide band was 89mm of padding
+         * inside a 26mm one — which pushed the badges clean out of it.
+         * The base height below is a percentage because that is an
+         * absolutely positioned element's height, which does resolve
+         * against the height.
+         */
+        paddingBottom: `${((footer.heightMm * FOOTER_BASE_PERCENT) / 100).toFixed(1)}mm`,
+      }}
     >
       <svg
         viewBox="0 0 100 100"
         preserveAspectRatio="none"
         aria-hidden="true"
-        style={{ position: "absolute", inset: 0, width: "100%", height: "100%", zIndex: 0 }}
+        style={{
+          position: "absolute",
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: `${String(FOOTER_BASE_PERCENT)}%`,
+          zIndex: 0,
+        }}
       >
         <path d={CURVE_FOOTER_SWEEP} fill={ink.sweep} />
         <path d={CURVE_FOOTER_FIELD} fill={ink.field} />
@@ -297,6 +341,7 @@ export function CurveFooter({
                     display: "block",
                     fontSize: "7.5pt",
                     fontWeight: 700,
+                    lineHeight: 1.15,
                     color: chrome.palette.primary,
                   }}
                 />

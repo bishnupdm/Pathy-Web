@@ -40,7 +40,14 @@ export function ImageUpload({
   path: string;
   present: boolean;
   disabled?: boolean;
-  onChanged: () => void;
+  /**
+   * Called with the row the server answered with.
+   *
+   * The caller merges the new file id rather than reloading: a reload
+   * would replace every unsaved edit on the screen, which is exactly what
+   * uploading a logo used to do.
+   */
+  onChanged: (updated: unknown) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -62,8 +69,8 @@ export function ImageUpload({
     try {
       const body = new FormData();
       body.append("file", file);
-      await apiRequest(path, { method: "POST", body });
-      onChanged();
+      const { data } = await apiRequest<unknown>(path, { method: "POST", body });
+      onChanged(data);
     } catch (caught: unknown) {
       setError(caught instanceof ApiError ? caught.message : "That image could not be uploaded.");
     } finally {
@@ -78,8 +85,8 @@ export function ImageUpload({
     setError(null);
 
     try {
-      await apiRequest(path, { method: "DELETE" });
-      onChanged();
+      const { data } = await apiRequest<unknown>(path, { method: "DELETE" });
+      onChanged(data);
     } catch (caught: unknown) {
       setError(caught instanceof ApiError ? caught.message : "That image could not be removed.");
     } finally {

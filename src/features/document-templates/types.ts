@@ -57,6 +57,18 @@ export interface Branding {
 
 export interface DocumentTemplate {
   id: string;
+  /**
+   * Server-owned, and **declared here on purpose**.
+   *
+   * The view extends the entity, so these three arrive whether or not the
+   * browser wants them — and `forbidNonWhitelisted` means echoing one back
+   * in a `PUT` is a 400 rather than a field quietly ignored. Declaring
+   * them is what lets `templateBody` strip them under the type checker
+   * instead of by memory.
+   */
+  tenantId: string;
+  createdAt: string;
+  updatedAt: string;
   branchId: string | null;
   documentType: DocumentType;
   name: string;

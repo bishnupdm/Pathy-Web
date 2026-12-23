@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { PanelLeftClose, PanelLeftOpen, RotateCcw } from "lucide-react";
 
 import { useAuth } from "@/lib/auth-context";
@@ -55,6 +55,16 @@ export function DocumentTemplatesWorkspace() {
   // `null` is the laboratory default. A branch is chosen only to override.
   const [branchId, setBranchId] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
+
+  /*
+   * The page is locked to the viewport by `globals.css`, so a scroll
+   * position the browser restored from a previous visit can never be
+   * scrolled back out of — the reader would be left looking at blank space
+   * below the shell with no way to return. Cleared once, on arrival.
+   */
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
 
   const workspace = useWorkspace(documentType, branchId);
   const editable = can("tenant:manage");
@@ -161,13 +171,24 @@ export function DocumentTemplatesWorkspace() {
         <div
           className={
             "flex flex-col overflow-hidden rounded-xl border border-border bg-surface " +
-            "desktop:h-[max(560px,calc(100dvh-15rem))] desktop:flex-row"
+            // Bounded at **every** width, not just desktop.
+            //
+            // The height used to be a `desktop:` rule, so below 1024px the
+            // card had no height at all and the preview column grew to the
+            // full height of an A4 sheet — measured at 1146px inside a
+            // 1719px card, on an 819px viewport. The page then scrolled,
+            // and every click that moved focus scrolled it.
+            //
+            // `min(…)` as well as `max(…)`: the 560px floor keeps the
+            // workspace usable on a short window without pushing the card
+            // past the scrollport.
+            "h-[min(calc(100dvh-11rem),max(560px,calc(100dvh-15rem)))] desktop:flex-row"
           }
         >
           {panelOpen ? (
             <div
               className={
-                "flex max-h-[70vh] shrink-0 flex-col border-b border-border " +
+                "flex max-h-[45%] shrink-0 flex-col border-b border-border " +
                 "desktop:max-h-none desktop:w-[380px] desktop:border-b-0 desktop:border-r"
               }
             >
@@ -181,13 +202,13 @@ export function DocumentTemplatesWorkspace() {
                   signatoryBranchId={signatoryBranchId}
                   onTemplate={workspace.editTemplate}
                   onBranding={workspace.editBranding}
-                  onImageChanged={workspace.reload}
+                  onImageChanged={workspace.mergeUpload}
                 />
               </div>
             </div>
           ) : null}
 
-          <div className="flex min-h-[70vh] min-w-0 flex-1 flex-col desktop:min-h-0">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             {/* The one bar above the document: the panel toggle, what state
                 the drawing is in, and the two actions. Pinned here rather
                 than at the foot of a column, because the column it used to
@@ -270,7 +291,7 @@ export function DocumentTemplatesWorkspace() {
               scopeQuery={scopeQuery}
               onTemplate={workspace.editTemplate}
               onBranding={workspace.editBranding}
-              onImageChanged={workspace.reload}
+              onImageChanged={workspace.mergeUpload}
             />
           ) : null}
         </div>

@@ -236,6 +236,24 @@ export function ChoiceRow<T extends string>({
             <label
               key={option.value}
               htmlFor={id}
+              /*
+               * The radio under this chip is `sr-only` — absolutely
+               * positioned and clipped to zero area — so the focus a click
+               * gives it makes the browser scroll ancestors to "reveal"
+               * something that has no area to reveal. Measured on this
+               * screen: the panel scrolled through 302 animation frames
+               * and then the page jumped 1009px, with
+               * `document.activeElement` being the hidden input.
+               *
+               * `preventDefault` on mousedown suppresses that implicit
+               * focus; the explicit one that follows asks for no scroll.
+               * The click still activates the radio — the label's
+               * activation happens on click, not on mousedown.
+               */
+              onMouseDown={(event) => {
+                event.preventDefault();
+                event.currentTarget.querySelector("input")?.focus({ preventScroll: true });
+              }}
               className={
                 "cursor-pointer rounded-md border px-sm py-[5px] text-caption transition-colors duration-fast " +
                 (selected

@@ -48,7 +48,7 @@ export function Inspector({
   scopeQuery: string;
   onTemplate: (changes: Partial<DocumentTemplate>) => void;
   onBranding: (changes: Partial<Branding>) => void;
-  onImageChanged: () => void;
+  onImageChanged: (updated: unknown) => void;
 }) {
   const target = editor.target;
   if (target === null) return null;
@@ -118,7 +118,7 @@ function HeaderControls({
   imagePath: string;
   onTemplate: (changes: Partial<DocumentTemplate>) => void;
   onBranding: (changes: Partial<Branding>) => void;
-  onImageChanged: () => void;
+  onImageChanged: (updated: unknown) => void;
 }) {
   const designed = template.theme === "CURVE";
 
@@ -236,7 +236,7 @@ function FooterControls({
   editable: boolean;
   imagePath: string;
   onTemplate: (changes: Partial<DocumentTemplate>) => void;
-  onImageChanged: () => void;
+  onImageChanged: (updated: unknown) => void;
 }) {
   return (
     <>

@@ -119,7 +119,7 @@ export function ConfigPanel({
   signatoryBranchId: string | null;
   onTemplate: (changes: Partial<DocumentTemplate>) => void;
   onBranding: (changes: Partial<Branding>) => void;
-  onImageChanged: () => void;
+  onImageChanged: (updated: unknown) => void;
 }) {
   const bodyFields = BODY_FIELDS[documentType];
   const note = NOTE_LABEL[documentType];

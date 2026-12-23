@@ -76,6 +76,7 @@ export function PreviewPane({
 }) {
   const stale = refreshing || unsaved;
   const tray = useRef<HTMLDivElement>(null);
+  /** An explicit zoom, or null to keep fitting the tray. */
   const [zoom, setZoom] = useState<number | null>(null);
   const [fit, setFit] = useState(1);
 
@@ -176,7 +177,11 @@ export function PreviewPane({
 
       <div
         ref={tray}
-        className="min-h-0 flex-1 overflow-auto bg-canvas px-lg py-lg"
+        // `contain: content` — layout, paint and style. The tray has a
+        // bounded box from the flex column, so this is the element that can
+        // carry containment; `.template-paper` cannot size itself and so
+        // cannot contain its own scaled child.
+        className="[contain:content] min-h-0 flex-1 overflow-auto bg-canvas px-lg py-lg"
         // `aria-busy` rather than replacing the sheet with a spinner: the
         // document on screen is still a true rendering of the last saved
         // state, and blanking it on every keystroke would make the preview

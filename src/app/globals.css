@@ -1140,16 +1140,55 @@
 
 /* The template workspace's preview tray.
  *
- * `zoom`, not `transform: scale()` — a transform leaves the layout box at
- * full size, so a sheet painted at 70% would still reserve 297mm of page
- * beneath it. The same choice `.report-paper` and `.bill-paper` make. */
-.template-paper > * {
-  zoom: var(--template-fit, 1);
+ * `zoom`, like `.report-paper` and `.bill-paper` — a transform leaves the
+ * layout box at full size, reserving 297mm of page beneath a sheet painted
+ * at 70%.
+ *
+ * `contain: paint` is the part that matters here. Chrome counts a scaled
+ * subtree at its **unscaled** size when sizing the root scroller, and an
+ * ancestor's `overflow: hidden` does not take it back out: measured as
+ * `document.body.scrollHeight` 819 against
+ * `document.documentElement.scrollHeight` 1707, with no body child past
+ * 840. The page then scrolled into blank space, and any click that moved
+ * focus threw it there. Switching to `transform` changed the number not at
+ * all, which is what ruled the scaling property out and pointed at
+ * containment instead — which is the thing that actually says "nothing in
+ * here affects anything out there". */
+.template-paper {
+  contain: paint;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   box-shadow:
     0 1px 2px rgb(0 0 0 / 5%),
     0 10px 24px rgb(0 0 0 / 6%);
+  overflow: hidden;
+}
+
+.template-paper > * {
+  zoom: var(--template-fit, 1);
+}
+
+/* The shell owns the viewport; the page itself never scrolls.
+ *
+ * `.app-shell` is `h-dvh overflow-hidden` and every scrollport lives
+ * inside it. The page became scrollable anyway, into blank space below the
+ * shell: `document.body.scrollHeight` 819 — correct — against
+ * `document.documentElement.scrollHeight` 1828, with no body child past
+ * 840. The difference tracks the preview sheet's **unscaled** layout box.
+ * Chrome counts a scaled subtree at that size when sizing the root
+ * scroller, and neither `overflow: hidden` nor `contain: paint` on the
+ * paper takes it back out.
+ *
+ * Scoped with `:has()`: `/login` lays out with `min-h-dvh` and may
+ * genuinely need to scroll on a short window.
+ *
+ * `DocumentTemplatesWorkspace` resets the scroll position on mount,
+ * because locking the page while a restored scroll position is non-zero
+ * strands the reader in the blank region with no way back.
+ */
+html:has(.app-shell),
+html:has(.app-shell) body {
+  overflow: hidden;
 }
 
 /* ----------------------------------------------------------------------
