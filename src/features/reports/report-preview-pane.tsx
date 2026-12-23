@@ -35,6 +35,14 @@ import type { RenderFailure, Report, ReportVersion } from "./types";
  * So the selector switches between a *rendering of now* and an *artifact
  * from then*, and the note beside it says which is on screen.
  *
+ * **The live document carries the laboratory's template**, because
+ * `GET /orders/:id/report/preview` resolves the chrome live rather than
+ * from a stamp. Editing a template in Settings therefore shows here on the
+ * next load, while every stored version keeps the chrome it was printed
+ * in. This pane drew the live document *without* `chrome` until
+ * 2026-12-24, so the screen showed the unbranded fallback letterhead while
+ * its own hidden print copy — and the PDF — showed the template.
+ *
  * ## A released version is never re-rendered
  *
  * `GET /reports/:id/versions/:versionId/pdf` hands back the stored bytes.
@@ -223,7 +231,7 @@ export function ReportPreviewPane({
         ) : (
           <div className="min-h-0 flex-1 overflow-auto bg-surface-subtle p-lg">
             <ReportPaper>
-              <ReportSheet document={model} />
+              <ReportSheet document={model} chrome={model.chrome} />
             </ReportPaper>
           </div>
         )

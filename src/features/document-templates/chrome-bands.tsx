@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 import { CurveFooter, CurveHeader, CurveWatermark } from "./curve-bands";
 import type { ChromeEdit } from "./editable";
@@ -90,11 +90,92 @@ export function chromeStyle(
     ...(chrome.pageImage === null
       ? { minHeight: size === "A4" ? "297mm" : "210mm" }
       : { height: size === "A4" ? "297mm" : "210mm", overflow: "hidden" }),
-    paddingTop: `${(page.marginTopMm + headerBand).toFixed(1)}mm`,
-    paddingRight: `${page.marginRightMm.toFixed(1)}mm`,
-    paddingBottom: `${(page.marginBottomMm + footerBand + numbers).toFixed(1)}mm`,
-    paddingLeft: `${page.marginLeftMm.toFixed(1)}mm`,
+    /*
+     * Padding reserves the zones only where there is no page artwork.
+     * With artwork `ChromeFrame` reserves them instead, because padding
+     * cannot repeat: a printing engine repeats a table's `thead` and
+     * `tfoot` on every page and repeats nothing about a padding box.
+     */
+    ...(chrome.pageImage !== null
+      ? // Zero, explicitly. Omitting it leaves `.report-sheet`'s and
+        // `.bill-sheet`'s own stylesheet padding standing on screen —
+        // 14mm at the head of a report — while `@media print` zeroes it,
+        // so the same template reserved 41mm on screen and 27mm on paper
+        // (§AF.7). An inline style is the only thing that reaches past a
+        // stylesheet rule here, so the frame's reservation has to be
+        // stated as the whole of it.
+        { padding: 0 }
+      : {
+          paddingTop: `${(page.marginTopMm + headerBand).toFixed(1)}mm`,
+          paddingRight: `${page.marginRightMm.toFixed(1)}mm`,
+          paddingBottom: `${(page.marginBottomMm + footerBand + numbers).toFixed(1)}mm`,
+          paddingLeft: `${page.marginLeftMm.toFixed(1)}mm`,
+        }),
   } as unknown as CSSProperties;
+}
+
+/**
+ * The reserved zones, as a frame that repeats on every printed page.
+ *
+ * **A mirror of `chromeFrameOpen` / `chromeFrameClose`** on the server,
+ * and the reason both exist is the same measurement
+ * (docs/UI_IMPLEMENTATION_PLAN.md §AF.2): with artwork bleeding to the
+ * paper's edge the page can carry no margin, and with no page margin
+ * nothing keeps the body out of the laboratory's own head and foot. A
+ * table's `thead` and `tfoot` are repeated by a printing engine on every
+ * page it breaks across, so two empty spacer rows reserve those zones
+ * everywhere — which is what `@page` margins would have done had they not
+ * clipped the artwork.
+ *
+ * Without artwork there is nothing to bleed, the page keeps its margins
+ * and `chromeStyle`'s padding is the whole of the reservation — so this
+ * renders its children and no table at all. That is also what keeps every
+ * suite written before full-page letterheads meaning what it meant.
+ */
+export function ChromeFrame({
+  chrome,
+  children,
+}: {
+  chrome?: DocumentChrome;
+  children: ReactNode;
+}) {
+  if (chrome === undefined || chrome.pageImage === null) return <>{children}</>;
+
+  const { page, header, footer } = chrome;
+  const numbers = footer !== null && footer.showPageNumbers ? PAGE_NUMBER_STRIP_MM : 0;
+  const top = page.marginTopMm + (header === null ? 0 : header.heightMm);
+  const bottom = page.marginBottomMm + (footer === null ? 0 : footer.heightMm) + numbers;
+
+  return (
+    <table className="doc-frame">
+      {/* The spacer rows carry no content: their height is the whole
+          point, and `thead` / `tfoot` are what make a printing engine
+          repeat them. */}
+      <thead>
+        <tr>
+          <td style={{ height: `${top.toFixed(1)}mm`, padding: 0 }} />
+        </tr>
+      </thead>
+      <tfoot>
+        <tr>
+          <td style={{ height: `${bottom.toFixed(1)}mm`, padding: 0 }} />
+        </tr>
+      </tfoot>
+      <tbody>
+        <tr>
+          <td
+            className="doc-frame-body"
+            style={{
+              padding: `0 ${page.marginRightMm.toFixed(1)}mm 0 ${page.marginLeftMm.toFixed(1)}mm`,
+              verticalAlign: "top",
+            }}
+          >
+            {children}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  );
 }
 
 /** The strip the server reserves for "Page 1 of 3". */
@@ -414,13 +495,19 @@ export function ChromePageImage({ chrome }: { chrome: DocumentChrome }) {
     backgroundRepeat: "repeat-y" as const,
   };
 
+  // The zones `ChromeFrame` reserves, to the millimetre — the page-number
+  // strip included. A mask 7mm shallower than the reservation leaves a
+  // band where overflowing content shows through the artwork's foot.
+  const footer = chrome.footer;
+  const numbers = footer !== null && footer.showPageNumbers ? PAGE_NUMBER_STRIP_MM : 0;
   const top = chrome.page.marginTopMm + (chrome.header?.heightMm ?? 0);
-  const bottom = chrome.page.marginBottomMm + (chrome.footer?.heightMm ?? 0);
+  const bottom = chrome.page.marginBottomMm + (footer === null ? 0 : footer.heightMm) + numbers;
 
   return (
     <>
       <div
         aria-hidden="true"
+        className="doc-page-image"
         style={{
           ...sheet,
           position: "absolute",
@@ -445,9 +532,14 @@ export function ChromePageImage({ chrome }: { chrome: DocumentChrome }) {
        * laboratory's own head and foot — which is exactly what the
        * printed page does, where the frame's spacer rows keep those
        * zones empty (§AF.3).
+       *
+       * Screen only. On paper `ChromeFrame` repeats those zones on every
+       * page, so there is nothing to cover; a mask pinned to the sheet
+       * would cover the first page's foot and no other's.
        */}
       <div
         aria-hidden="true"
+        className="doc-zone-mask"
         style={{
           ...sheet,
           position: "absolute",
@@ -461,6 +553,7 @@ export function ChromePageImage({ chrome }: { chrome: DocumentChrome }) {
       />
       <div
         aria-hidden="true"
+        className="doc-zone-mask"
         style={{
           ...sheet,
           position: "absolute",
@@ -515,8 +608,25 @@ export function ChromeMarginGuides({
   if (edit === undefined) return null;
 
   const pageMm = chrome.page.size === "A4" ? 297 : 210;
-  const top = chrome.page.marginTopMm + (chrome.header?.heightMm ?? 0);
-  const bottom = chrome.page.marginBottomMm + (chrome.footer?.heightMm ?? 0);
+
+  /*
+   * The guides mark where the body may start and stop, so they are the
+   * **reserve** — the band plus the page margin, and the page-number strip
+   * where one is kept. `ChromeFrame`, `chromeStyle` and the server's
+   * `pageMargins` compute exactly these two sums; a guide short of the
+   * strip drew the foot line 7mm below where content actually stops.
+   *
+   * And they are labelled for what they are. `Header 2.70 cm` over a
+   * template whose header field reads 1.50 is how a laboratory sets a
+   * header too short for its own artwork and cannot see why: the line was
+   * right and its name was not (§AF.7).
+   */
+  const headerBand = chrome.header?.heightMm ?? 0;
+  const footerBand = chrome.footer?.heightMm ?? 0;
+  const numbers =
+    chrome.footer !== null && chrome.footer.showPageNumbers ? PAGE_NUMBER_STRIP_MM : 0;
+  const top = chrome.page.marginTopMm + headerBand;
+  const bottom = chrome.page.marginBottomMm + footerBand + numbers;
 
   // Reserved at the head, clear through the body, reserved at the foot,
   // then a line where the page ends — one period, repeated down the sheet.
@@ -546,10 +656,32 @@ export function ChromeMarginGuides({
         }}
       />
 
-      <Marker offsetMm={top} label={`Header ${toCm(top)} cm`} side="top" chrome={chrome} />
-      <Marker offsetMm={bottom} label={`Footer ${toCm(bottom)} cm`} side="bottom" chrome={chrome} />
+      <Marker
+        offsetMm={top}
+        label={reserveLabel("Header", headerBand, top - headerBand)}
+        side="top"
+        chrome={chrome}
+      />
+      <Marker
+        offsetMm={bottom}
+        label={reserveLabel("Footer", footerBand, bottom - footerBand)}
+        side="bottom"
+        chrome={chrome}
+      />
     </>
   );
+}
+
+/**
+ * What a guide is, in the terms the panel beside it is set in.
+ *
+ * The band is the number the laboratory typed; the rest is the page margin
+ * it sits inside, plus any page-number strip. Naming only the sum made the
+ * two disagree on screen — the control said 1.50 and the sheet said 2.70.
+ */
+function reserveLabel(band: string, bandMm: number, restMm: number): string {
+  if (restMm <= 0) return `${band} ${toCm(bandMm)} cm`;
+  return `${band} ${toCm(bandMm)} + margin ${toCm(restMm)} = ${toCm(bandMm + restMm)} cm`;
 }
 
 /** The labelled line on the first page, where a reader looks for it. */

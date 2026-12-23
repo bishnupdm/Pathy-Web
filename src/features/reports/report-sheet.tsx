@@ -2,6 +2,7 @@
 
 import {
   ChromeFoot,
+  ChromeFrame,
   ChromeHead,
   ChromeMarginGuides,
   ChromePageImage,
@@ -101,120 +102,140 @@ export function ReportSheet({
       {chrome === undefined ? null : <ChromeMarginGuides chrome={chrome} edit={edit} />}
       {chrome === undefined ? null : <ChromeWatermark chrome={chrome} />}
 
-      {chrome === undefined ? (
-        <header className="report-head">
-          {branch.letterhead === null ? (
-            <div className="report-typed">
-              <p className="report-lab">{branch.name}</p>
-              {branch.address === null ? null : <p className="report-contact">{branch.address}</p>}
-              {branch.phone === null && branch.email === null ? null : (
-                <p className="report-contact">
-                  {[branch.phone, branch.email].filter(Boolean).join(" · ")}
-                </p>
-              )}
-              {branch.accreditationNumber === null ? null : (
-                <p className="report-contact">Accreditation {branch.accreditationNumber}</p>
-              )}
-            </div>
-          ) : (
-            /* A bare `<img>`, not `next/image`: the source is a data URI the
+      {/* Opened where `chromeFrameOpen` is emitted on the server — around
+          the bands as well as the body, because with page artwork neither
+          band draws and the zones they would have filled are what the
+          frame reserves. */}
+      <ChromeFrame chrome={chrome}>
+        {chrome === undefined ? (
+          <header className="report-head">
+            {branch.letterhead === null ? (
+              <div className="report-typed">
+                <p className="report-lab">{branch.name}</p>
+                {branch.address === null ? null : (
+                  <p className="report-contact">{branch.address}</p>
+                )}
+                {branch.phone === null && branch.email === null ? null : (
+                  <p className="report-contact">
+                    {[branch.phone, branch.email].filter(Boolean).join(" · ")}
+                  </p>
+                )}
+                {branch.accreditationNumber === null ? null : (
+                  <p className="report-contact">Accreditation {branch.accreditationNumber}</p>
+                )}
+              </div>
+            ) : (
+              /* A bare `<img>`, not `next/image`: the source is a data URI the
                server already inlined, so there is nothing to fetch or resize,
                and this element also renders into the print copy where a
                lazily-loaded image is an image that is not on the paper. */
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={branch.letterhead} alt="" className="report-letterhead" />
-          )}
-        </header>
-      ) : (
-        <ChromeHead chrome={chrome} edit={edit} />
-      )}
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={branch.letterhead} alt="" className="report-letterhead" />
+            )}
+          </header>
+        ) : (
+          <ChromeHead chrome={chrome} edit={edit} />
+        )}
 
-      {/* Who, what, and when — the three blocks a clinician's eye goes to
+        {/* Who, what, and when — the three blocks a clinician's eye goes to
           before reading a single value. The barcode is for the scanner and
           the number under it for the person holding the paper; both,
           always, because a code with no readable number is unusable the
           moment a scanner is out of reach. */}
-      <section className="report-identity">
-        <dl className="report-facts">
-          <Fact label="Patient" value={patient.name} strong />
-          <Fact
-            label="Age / Sex"
-            value={`${patient.ageIsEstimated ? `${patient.age} (stated)` : patient.age} / ${patient.gender}`}
-          />
-          <Fact label="Patient ID" value={patient.code} />
-          {/* "Self" is a real answer a visit may carry; an unreadable one
-              is a different thing and shows as an em dash rather than
-              being quietly reported as self-referred. */}
-          {body?.showReferringDoctor === false ? null : (
-            <Fact label="Referred by" value={order.referringDoctor ?? "—"} />
-          )}
-        </dl>
+        <section className="report-identity">
+          {/* Field for field, in the order `ReportHtmlService.patientBlock`
+            prints them — the separator, the sentence case of the sex and
+            the fallback for a visit with no doctor included. The two
+            renderings are one document (§Y.4), and a screen that said
+            `0 m (stated) / MALE` beside a PDF saying `0 m (stated) · Male`
+            is two. */}
+          <dl className="report-facts">
+            <Fact label="Patient" value={patient.name} />
+            <Fact label="Patient ID" value={patient.code} />
+            <Fact
+              label="Age / Sex"
+              value={`${patient.age}${patient.ageIsEstimated ? " (stated)" : ""} · ${titleCase(patient.gender)}`}
+            />
+            {body?.showReferringDoctor === false ? null : (
+              <Fact label="Referred by" value={order.referringDoctor ?? "Self"} />
+            )}
+          </dl>
 
-        <dl className="report-facts">
-          <Fact label="Order" value={order.number} />
-          {document.report === null ? null : <Fact label="Report" value={document.report.number} />}
-          {document.report === null ? null : (
-            <Fact label="Version" value={String(document.report.version)} />
-          )}
-          {order.priority === "ROUTINE" ? null : (
-            <Fact label="Priority" value={titleCase(order.priority)} />
-          )}
-        </dl>
+          <dl className="report-facts">
+            <Fact label="Order" value={order.number} />
+            {order.priority === "ROUTINE" ? null : (
+              <Fact label="Priority" value={titleCase(order.priority)} />
+            )}
+            {/* The report number and its version are one fact and read as
+              one line. Null only where nothing has been generated — an
+              order that already carries a report names it. */}
+            {document.report === null ? null : (
+              <div className="report-issue">
+                <Fact label="Report" value={document.report.number} />
+                <Fact label="Version" value={String(document.report.version)} />
+              </div>
+            )}
+          </dl>
 
-        <div className="report-stamps">
-          {body?.showBarcode === false ? null : (
-            <>
-              <Barcode value={order.number} />
-              <p className="report-barcode-text">{order.number}</p>
-            </>
-          )}
-          {body?.showTimeline === false ? null : (
-            <dl className="report-facts">
-              <Fact label="Registered" value={formatStamp(timeline.registeredAt)} numeric />
-              <Fact label="Collected" value={formatStamp(timeline.collectedAt)} numeric />
-              <Fact label="Received" value={formatStamp(timeline.receivedAt)} numeric />
-              <Fact label="Reported" value={formatStamp(timeline.reportedAt)} numeric />
-            </dl>
-          )}
-        </div>
-      </section>
-
-      <main className="report-body">
-        {document.sections.length === 0 ? (
-          <p className="report-empty">No results have been reported against this order yet.</p>
-        ) : (
-          groupByDepartment(document.sections).map((group) => (
-            <section key={group.department ?? "—"} className="report-group">
-              {group.department === null ? null : (
-                <h2 className="report-department">{group.department}</h2>
-              )}
-              {group.sections.map((section) => (
-                <Section key={section.testCode + section.testName} section={section} body={body} />
-              ))}
-            </section>
-          ))
-        )}
-      </main>
-
-      {document.sections.length === 0 ? null : <p className="report-end">~ End of report ~</p>}
-
-      {document.signatories.length === 0 || body?.showSignatures === false ? null : (
-        <section className="report-signatures">
-          {document.signatories.map((signatory) => (
-            <Signature key={signatory.name} signatory={signatory} />
-          ))}
+          <div className="report-stamps">
+            {body?.showBarcode === false ? null : (
+              <>
+                <Barcode value={order.number} />
+                <p className="report-barcode-text">{order.number}</p>
+              </>
+            )}
+            {body?.showTimeline === false ? null : (
+              <dl className="report-facts">
+                <Fact label="Registered" value={formatStamp(timeline.registeredAt)} numeric />
+                <Fact label="Collected" value={formatStamp(timeline.collectedAt)} numeric />
+                <Fact label="Received" value={formatStamp(timeline.receivedAt)} numeric />
+                <Fact label="Reported" value={formatStamp(timeline.reportedAt)} numeric />
+              </dl>
+            )}
+          </div>
         </section>
-      )}
 
-      {chrome === undefined ? (
-        branch.footer === null ? null : (
-          <footer className="report-foot">
-            <p>{branch.footer}</p>
-          </footer>
-        )
-      ) : (
-        <ChromeFoot chrome={chrome} edit={edit} />
-      )}
+        <main className="report-body">
+          {document.sections.length === 0 ? (
+            <p className="report-empty">No results have been reported against this order yet.</p>
+          ) : (
+            groupByDepartment(document.sections).map((group) => (
+              <section key={group.department ?? "—"} className="report-group">
+                {group.department === null ? null : (
+                  <h2 className="report-department">{group.department}</h2>
+                )}
+                {group.sections.map((section) => (
+                  <Section
+                    key={section.testCode + section.testName}
+                    section={section}
+                    body={body}
+                  />
+                ))}
+              </section>
+            ))
+          )}
+        </main>
+
+        {document.sections.length === 0 ? null : <p className="report-end">~ End of report ~</p>}
+
+        {document.signatories.length === 0 || body?.showSignatures === false ? null : (
+          <section className="report-signatures">
+            {document.signatories.map((signatory) => (
+              <Signature key={signatory.name} signatory={signatory} />
+            ))}
+          </section>
+        )}
+
+        {chrome === undefined ? (
+          branch.footer === null ? null : (
+            <footer className="report-foot">
+              <p>{branch.footer}</p>
+            </footer>
+          )
+        ) : (
+          <ChromeFoot chrome={chrome} edit={edit} />
+        )}
+      </ChromeFrame>
     </article>
   );
 }
@@ -426,20 +447,16 @@ function Signature({ signatory }: { signatory: ReportSignatory }) {
 function Fact({
   label,
   value,
-  strong = false,
   numeric = false,
 }: {
   label: string;
   value: string;
-  strong?: boolean;
   numeric?: boolean;
 }) {
   return (
     <div>
       <dt>{label}</dt>
-      <dd className={strong ? "report-strong" : undefined} data-numeric={numeric ? "" : undefined}>
-        {value}
-      </dd>
+      <dd data-numeric={numeric ? "" : undefined}>{value}</dd>
     </div>
   );
 }

@@ -1370,7 +1370,10 @@ html:has(.app-shell) body {
  * referring doctor cannot push the barcode off the page. */
 .report-identity {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) auto;
+  /* The stamps size to their content and the two text columns share what
+     is left — `ReportHtmlService`'s `.parties`, to the fraction: a long
+     referring doctor must not push the barcode off the page. */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
   gap: 6mm;
   margin: 4mm 0 6mm;
   padding-bottom: 3mm;
@@ -1385,8 +1388,13 @@ html:has(.app-shell) body {
   align-content: start;
 }
 
-.report-facts > div {
+.report-facts div {
   display: contents;
+}
+
+/* The report number and its version are one fact and read as one line. */
+.report-issue dd {
+  white-space: nowrap;
 }
 
 .report-facts dt {
@@ -1405,10 +1413,6 @@ html:has(.app-shell) body {
 .report-facts dd[data-numeric] {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-.report-strong {
-  font-size: 11pt;
 }
 
 .report-stamps {
@@ -1633,6 +1637,15 @@ html:has(.app-shell) body {
   margin: 0 0 1.5mm;
 }
 
+/* `ChromeFrame`'s table. Full width and collapsed so its spacer rows are
+ * exactly the heights they were given, and above the artwork it sits on. */
+.doc-frame {
+  width: 100%;
+  border-collapse: collapse;
+  position: relative;
+  z-index: 1;
+}
+
 @media print {
   /* The screen's framed copy goes; the printer's comes back. Exactly one
    * is ever visible, which is what keeps the paper and the preview the
@@ -1662,6 +1675,43 @@ html:has(.app-shell) body {
     box-shadow: none;
   }
 
+  /* ---- A full-page letterhead, on paper -------------------------------
+   *
+   * `chromeStyle` writes the sheet's geometry as an **inline** style, so
+   * the rule above cannot reach it and `!important` is what releases it —
+   * the same reason `display: none !important` appears above.
+   *
+   * On screen that geometry clips the sheet to exactly one page, because
+   * a browser paginates nothing outside printing and everything past the
+   * first page would otherwise run straight through the artwork. Printing
+   * *is* pagination, so the clip has to go or page two is simply lost —
+   * and 297mm of height inside a 297mm page spills its last fraction onto
+   * a page of its own, which is the half-cut footer this fixes.
+   *
+   * What replaces it is what the server already does: `@page` is margin
+   * zero (set at the top of this block) so the artwork bleeds,
+   * `ChromeFrame`'s spacer rows reserve the head and foot on every page,
+   * and the artwork is `fixed` so the printing engine paints it on each
+   * one. docs/UI_IMPLEMENTATION_PLAN.md §AF.2 has the measurements. */
+  .report-sheet:has(.doc-frame) {
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  .report-sheet .doc-page-image {
+    position: fixed !important;
+    inset: 0 auto auto 0 !important;
+    width: 210mm;
+    height: 297mm;
+  }
+
+  /* The zones are reserved on every page now, so there is nothing to
+     cover — and a mask pinned to the sheet would cover the first page's
+     foot and no other's. */
+  .report-sheet .doc-zone-mask {
+    display: none !important;
+  }
+
   /* Never let a row, a test or a signature block fall across the fold. */
   .report-sheet tr,
   .report-test,
@@ -1688,5 +1738,24 @@ html:has(.app-shell) body {
   .bill-sheet tr {
     break-inside: avoid;
     page-break-inside: avoid;
+  }
+
+  /* A bill or receipt on full-page artwork, on the report's terms above —
+   * `chromeStyle` writes the same inline geometry here, and the same
+   * frame reserves the same zones. */
+  .bill-sheet:has(.doc-frame) {
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  .bill-sheet .doc-page-image {
+    position: fixed !important;
+    inset: 0 auto auto 0 !important;
+    width: 210mm;
+    height: 297mm;
+  }
+
+  .bill-sheet .doc-zone-mask {
+    display: none !important;
   }
 }

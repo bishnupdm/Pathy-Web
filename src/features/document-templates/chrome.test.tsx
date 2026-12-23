@@ -5,7 +5,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 
 import { ReceiptPreview } from "@/features/billing/receipt-preview";
 import type { ReceiptDocument } from "@/features/billing/receipt-document";
-import { ChromeFoot, ChromeHead, chromeStyle } from "./chrome-bands";
+import { ChromeFoot, ChromeFrame, ChromeHead, chromeStyle } from "./chrome-bands";
 import type { DocumentChrome } from "./types";
 
 /**
@@ -170,6 +170,53 @@ describe("document chrome", () => {
     });
 
     expect(withNumbers.paddingBottom).toBe("37.0mm");
+  });
+
+  it("hands the reservation to the frame once there is page artwork", () => {
+    const whole = { ...chrome, pageImage: "data:image/png;base64,iVBORw0KGgo=" };
+    const style = chromeStyle(whole);
+
+    // Padding makes room once, at the ends of one box, and a printing
+    // engine repeats nothing about it. So under a full-page letterhead
+    // the sheet carries none and `ChromeFrame`'s spacer rows reserve the
+    // zones on every page instead (§AF.4).
+    //
+    // **Zero, stated** — not omitted. Omitting it leaves
+    // `.report-sheet { padding: 14mm 12mm }` standing on screen while
+    // `@media print` zeroes it, which is how the same template came to
+    // reserve 45mm on screen and 31mm on paper (§AF.7).
+    expect(style.padding).toBe(0);
+    expect(style.paddingTop).toBeUndefined();
+    expect(style.paddingBottom).toBeUndefined();
+
+    const { container } = render(
+      <ChromeFrame chrome={whole}>
+        <p>body</p>
+      </ChromeFrame>,
+    );
+
+    const head = container.querySelector<HTMLElement>("thead td");
+    const foot = container.querySelector<HTMLElement>("tfoot td");
+
+    // The very sums `chromeStyle` was emitting as padding, and the ones
+    // the server's `pageMargins` computes — a frame that reserved less
+    // would print the report through the laboratory's own foot.
+    expect(head?.style.height).toBe("42mm");
+    expect(foot?.style.height).toBe("30mm");
+    expect(container.querySelector(".doc-frame-body")?.textContent).toBe("body");
+  });
+
+  it("is not a frame at all without page artwork", () => {
+    const { container } = render(
+      <ChromeFrame chrome={chrome}>
+        <p>body</p>
+      </ChromeFrame>,
+    );
+
+    // Every suite written before full-page letterheads has to keep
+    // meaning what it meant: with nothing to bleed, the page keeps its
+    // margins and this adds no markup.
+    expect(container.querySelector("table")).toBeNull();
   });
 
   it("typesets the identity when there is no artwork", () => {

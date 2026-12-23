@@ -2,6 +2,7 @@
 
 import {
   ChromeFoot,
+  ChromeFrame,
   ChromeHead,
   ChromeMarginGuides,
   ChromePageImage,
@@ -62,95 +63,103 @@ export function ReceiptPreview({
       {chrome === undefined ? null : <ChromeMarginGuides chrome={chrome} edit={edit} />}
       {chrome === undefined ? null : <ChromeWatermark chrome={chrome} />}
 
-      {chrome === undefined ? (
-        <header className="bill-head">
-          <div className="bill-typed">
-            <p className="bill-lab">{branch.name}</p>
-            {branch.address === null ? null : <p className="bill-contact">{branch.address}</p>}
-            {branch.phone === null && branch.email === null ? null : (
-              <p className="bill-contact">
-                {[branch.phone, branch.email].filter(Boolean).join(" · ")}
-              </p>
+      {/* Opened where `chromeFrameOpen` is emitted on the server. Without
+          page artwork it is not a frame at all and nothing changes; with
+          it, these spacer rows are what reserve the zones that
+          `chromeStyle`'s padding can no longer repeat. */}
+      <ChromeFrame chrome={chrome}>
+        {chrome === undefined ? (
+          <header className="bill-head">
+            <div className="bill-typed">
+              <p className="bill-lab">{branch.name}</p>
+              {branch.address === null ? null : <p className="bill-contact">{branch.address}</p>}
+              {branch.phone === null && branch.email === null ? null : (
+                <p className="bill-contact">
+                  {[branch.phone, branch.email].filter(Boolean).join(" · ")}
+                </p>
+              )}
+            </div>
+          </header>
+        ) : (
+          <ChromeHead chrome={chrome} edit={edit} />
+        )}
+
+        <h2 className="receipt-title">{chrome?.title ?? "Payment receipt"}</h2>
+
+        <section className="bill-identity">
+          <div>
+            {body?.showBarcode === false ? null : (
+              <>
+                <Barcode value={payment.number} />
+                <p className="bill-number">{payment.number}</p>
+              </>
             )}
           </div>
-        </header>
-      ) : (
-        <ChromeHead chrome={chrome} edit={edit} />
-      )}
+          <dl className="bill-stamp">
+            <Fact label="Receipt no." value={payment.number} />
+            <Fact label="Date" value={formatStamp(payment.paidAt)} numeric />
+            <Fact label="Against bill" value={invoice.number} />
+          </dl>
+        </section>
 
-      <h2 className="receipt-title">{chrome?.title ?? "Payment receipt"}</h2>
-
-      <section className="bill-identity">
-        <div>
-          {body?.showBarcode === false ? null : (
-            <>
-              <Barcode value={payment.number} />
-              <p className="bill-number">{payment.number}</p>
-            </>
+        <dl className="bill-facts">
+          <Fact label="Received from" value={patient.name} />
+          <Fact label="Patient ID" value={patient.code} />
+          <Fact label="Age / Sex" value={`${age} / ${titleCase(patient.gender)}`} />
+          <Fact label="Registration" value={order.number} />
+          {patient.phone === null || body?.showPatientContact === false ? null : (
+            <Fact label="Phone" value={patient.phone} />
           )}
-        </div>
-        <dl className="bill-stamp">
-          <Fact label="Receipt no." value={payment.number} />
-          <Fact label="Date" value={formatStamp(payment.paidAt)} numeric />
-          <Fact label="Against bill" value={invoice.number} />
-        </dl>
-      </section>
-
-      <dl className="bill-facts">
-        <Fact label="Received from" value={patient.name} />
-        <Fact label="Patient ID" value={patient.code} />
-        <Fact label="Age / Sex" value={`${age} / ${titleCase(patient.gender)}`} />
-        <Fact label="Registration" value={order.number} />
-        {patient.phone === null || body?.showPatientContact === false ? null : (
-          <Fact label="Phone" value={patient.phone} />
-        )}
-        {body?.showReferringDoctor === false ? null : (
-          <Fact label="Referred by" value={order.referringDoctor ?? "Self"} />
-        )}
-      </dl>
-
-      {/* The figure the document exists to state, set large and boxed. */}
-      <section className="receipt-amount">
-        <div>
-          <p className="receipt-amount-label">Amount received</p>
-          <p className="receipt-amount-value" data-numeric>
-            {formatMoney(payment.amount)}
-          </p>
-          {body?.showAmountInWords === false ? null : (
-            <p className="receipt-amount-words">{document.amountInWords}</p>
-          )}
-        </div>
-        <dl className="receipt-details">
-          <Fact label="Mode" value={payment.method} />
-          {payment.reference === null ? null : <Fact label="Reference" value={payment.reference} />}
-          {payment.receivedBy === null || body?.showReceivedBy === false ? null : (
-            <Fact label="Received by" value={payment.receivedBy} />
+          {body?.showReferringDoctor === false ? null : (
+            <Fact label="Referred by" value={order.referringDoctor ?? "Self"} />
           )}
         </dl>
-      </section>
 
-      {body?.showBalanceDue === false ? null : (
-        <table className="bill-totals">
-          <caption className="sr-only-label">Where this payment leaves the bill</caption>
-          <tbody>
-            <LedgerRow label="Bill total" value={invoice.total} />
-            <LedgerRow label="Paid earlier" value={invoice.previouslyPaid} />
-            <LedgerRow label="This payment" value={payment.amount} />
-            <LedgerRow label="Balance due" value={invoice.balanceAfter} strong />
-          </tbody>
-        </table>
-      )}
+        {/* The figure the document exists to state, set large and boxed. */}
+        <section className="receipt-amount">
+          <div>
+            <p className="receipt-amount-label">Amount received</p>
+            <p className="receipt-amount-value" data-numeric>
+              {formatMoney(payment.amount)}
+            </p>
+            {body?.showAmountInWords === false ? null : (
+              <p className="receipt-amount-words">{document.amountInWords}</p>
+            )}
+          </div>
+          <dl className="receipt-details">
+            <Fact label="Mode" value={payment.method} />
+            {payment.reference === null ? null : (
+              <Fact label="Reference" value={payment.reference} />
+            )}
+            {payment.receivedBy === null || body?.showReceivedBy === false ? null : (
+              <Fact label="Received by" value={payment.receivedBy} />
+            )}
+          </dl>
+        </section>
 
-      {chrome === undefined ? (
-        <footer className="bill-foot">
-          {branch.footer === null ? null : <p>{branch.footer}</p>}
-        </footer>
-      ) : (
-        <>
-          {body?.note == null ? null : <p className="bill-note">{body.note}</p>}
-          <ChromeFoot chrome={chrome} edit={edit} />
-        </>
-      )}
+        {body?.showBalanceDue === false ? null : (
+          <table className="bill-totals">
+            <caption className="sr-only-label">Where this payment leaves the bill</caption>
+            <tbody>
+              <LedgerRow label="Bill total" value={invoice.total} />
+              <LedgerRow label="Paid earlier" value={invoice.previouslyPaid} />
+              <LedgerRow label="This payment" value={payment.amount} />
+              <LedgerRow label="Balance due" value={invoice.balanceAfter} strong />
+            </tbody>
+          </table>
+        )}
+
+        {chrome === undefined ? (
+          <footer className="bill-foot">
+            {branch.footer === null ? null : <p>{branch.footer}</p>}
+          </footer>
+        ) : (
+          <>
+            {body?.note == null ? null : <p className="bill-note">{body.note}</p>}
+            <ChromeFoot chrome={chrome} edit={edit} />
+          </>
+        )}
+      </ChromeFrame>
     </article>
   );
 }

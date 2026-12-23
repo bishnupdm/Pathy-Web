@@ -2,6 +2,7 @@
 
 import {
   ChromeFoot,
+  ChromeFrame,
   ChromeHead,
   ChromeMarginGuides,
   ChromePageImage,
@@ -96,20 +97,25 @@ export function BillPreview({
       {chrome === undefined ? null : <ChromeMarginGuides chrome={chrome} edit={edit} />}
       {chrome === undefined ? null : <ChromeWatermark chrome={chrome} />}
 
-      {chrome === undefined ? (
-        <header className="bill-head">
-          {branch.letterhead === null ? (
-            <div className="bill-typed">
-              <p className="bill-lab">{branch.name}</p>
-              {branch.address === null ? null : <p className="bill-contact">{branch.address}</p>}
-              {branch.phone === null && branch.email === null ? null : (
-                <p className="bill-contact">
-                  {[branch.phone, branch.email].filter(Boolean).join(" · ")}
-                </p>
-              )}
-            </div>
-          ) : (
-            /* A laboratory that has uploaded a letterhead has already decided
+      {/* Opened where `chromeFrameOpen` is emitted on the server. Without
+          page artwork it is not a frame at all and nothing changes; with
+          it, these spacer rows are what reserve the zones that
+          `chromeStyle`'s padding can no longer repeat. */}
+      <ChromeFrame chrome={chrome}>
+        {chrome === undefined ? (
+          <header className="bill-head">
+            {branch.letterhead === null ? (
+              <div className="bill-typed">
+                <p className="bill-lab">{branch.name}</p>
+                {branch.address === null ? null : <p className="bill-contact">{branch.address}</p>}
+                {branch.phone === null && branch.email === null ? null : (
+                  <p className="bill-contact">
+                    {[branch.phone, branch.email].filter(Boolean).join(" · ")}
+                  </p>
+                )}
+              </div>
+            ) : (
+              /* A laboratory that has uploaded a letterhead has already decided
                what its paper says at the top; printing our own name under it
                would contradict that.
 
@@ -118,139 +124,140 @@ export function BillPreview({
                fetch, resize or cache — and this element is also rendered into
                a print view, where a lazily-loaded image is an image that is
                not on the paper. */
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={branch.letterhead} alt="" className="bill-letterhead" />
-          )}
-        </header>
-      ) : (
-        <ChromeHead chrome={chrome} edit={edit} />
-      )}
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={branch.letterhead} alt="" className="bill-letterhead" />
+            )}
+          </header>
+        ) : (
+          <ChromeHead chrome={chrome} edit={edit} />
+        )}
 
-      {/* The number, as a barcode for the scanner and as digits for the
+        {/* The number, as a barcode for the scanner and as digits for the
           person holding the paper. Both, always — a code with no readable
           number under it is unusable the moment a scanner is out of reach. */}
-      <section className="bill-identity">
-        <div>
-          {body?.showBarcode === false ? null : (
-            <>
-              <Barcode value={bill.number} />
-              <p className="bill-number">Bill No. {bill.number}</p>
-            </>
-          )}
-        </div>
-        <dl className="bill-stamp">
+        <section className="bill-identity">
           <div>
-            <dt>Date</dt>
-            <dd data-numeric>{formatSheetDate(bill.raisedAt)}</dd>
+            {body?.showBarcode === false ? null : (
+              <>
+                <Barcode value={bill.number} />
+                <p className="bill-number">Bill No. {bill.number}</p>
+              </>
+            )}
           </div>
-          <div>
-            <dt>Order</dt>
-            <dd>{order.number}</dd>
-          </div>
-        </dl>
-      </section>
+          <dl className="bill-stamp">
+            <div>
+              <dt>Date</dt>
+              <dd data-numeric>{formatSheetDate(bill.raisedAt)}</dd>
+            </div>
+            <div>
+              <dt>Order</dt>
+              <dd>{order.number}</dd>
+            </div>
+          </dl>
+        </section>
 
-      <dl className="bill-facts">
-        <Fact label="Name" value={patient.name} />
-        <Fact
-          label="Age / Sex"
-          value={`${patient.ageIsEstimated ? `${patient.age} (stated)` : patient.age} / ${patient.gender}`}
-        />
-        <Fact label="Patient ID" value={patient.code} />
-        {/* "Self" is a real answer the visit may carry; an unreadable visit
+        <dl className="bill-facts">
+          <Fact label="Name" value={patient.name} />
+          <Fact
+            label="Age / Sex"
+            value={`${patient.ageIsEstimated ? `${patient.age} (stated)` : patient.age} / ${patient.gender}`}
+          />
+          <Fact label="Patient ID" value={patient.code} />
+          {/* "Self" is a real answer the visit may carry; an unreadable visit
             is a different thing and shows as an em dash rather than being
             quietly reported as self-referred. */}
-        {body?.showReferringDoctor === false ? null : (
-          <Fact label="Referred by" value={order.referringDoctor ?? "—"} />
-        )}
-        {patient.phone === null || body?.showPatientContact === false ? null : (
-          <Fact label="Mobile" value={patient.phone} />
-        )}
-      </dl>
-
-      <table className="bill-lines">
-        <caption>Investigations</caption>
-        <thead>
-          <tr>
-            <th scope="col" className="bill-serial">
-              #
-            </th>
-            <th scope="col">Investigation</th>
-            <th scope="col" className="bill-amount">
-              Amount
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {document.lines.map((line, index) => (
-            <LineRow key={`${String(line.serial)}-${String(index)}`} line={line} />
-          ))}
-        </tbody>
-      </table>
-
-      <table className="bill-totals">
-        <caption className="sr-only-label">Bill totals</caption>
-        <tbody>
-          {/* A zero discount and a zero tax are omitted rather than printed:
-              a bill is read by somebody checking one number, and rows of
-              nothing between them and it are noise. The total, the paid and
-              the balance always show, zero included — those three are what
-              the document is for. */}
-          {isZero(totals.discount) ? null : (
-            <TotalRow label="Subtotal" value={formatMoney(totals.subtotal)} />
+          {body?.showReferringDoctor === false ? null : (
+            <Fact label="Referred by" value={order.referringDoctor ?? "—"} />
           )}
-          {isZero(totals.discount) ? null : (
-            <TotalRow label="Discount" value={`− ${formatMoney(totals.discount)}`} />
+          {patient.phone === null || body?.showPatientContact === false ? null : (
+            <Fact label="Mobile" value={patient.phone} />
           )}
-          {isZero(totals.tax) ? null : <TotalRow label="Tax" value={formatMoney(totals.tax)} />}
-          <TotalRow label="Total amount" value={formatMoney(totals.total)} />
-          <TotalRow label="Amount paid" value={formatMoney(totals.paid)} />
-          <TotalRow label="Balance due" value={formatMoney(totals.balance)} strong />
-          <tr className="bill-words">
-            <th scope="row">Amount paid (in words)</th>
-            <td>{totals.paidInWords}</td>
-          </tr>
-        </tbody>
-      </table>
+        </dl>
 
-      {document.payments.length === 0 ? null : (
-        <table className="bill-lines bill-payments">
-          <caption>Payments received</caption>
+        <table className="bill-lines">
+          <caption>Investigations</caption>
           <thead>
             <tr>
-              <th scope="col">Date</th>
-              <th scope="col">Receipt</th>
-              <th scope="col">Mode</th>
-              <th scope="col">Received by</th>
+              <th scope="col" className="bill-serial">
+                #
+              </th>
+              <th scope="col">Investigation</th>
               <th scope="col" className="bill-amount">
                 Amount
               </th>
             </tr>
           </thead>
           <tbody>
-            {document.payments.map((payment) => (
-              <PaymentRow key={payment.number} payment={payment} />
+            {document.lines.map((line, index) => (
+              <LineRow key={`${String(line.serial)}-${String(index)}`} line={line} />
             ))}
           </tbody>
         </table>
-      )}
 
-      {chrome === undefined ? (
-        <footer className="bill-foot">
-          {branch.footer === null ? null : <p>{branch.footer}</p>}
-          {/* A bill is not a report, and a patient who has paid has not
+        <table className="bill-totals">
+          <caption className="sr-only-label">Bill totals</caption>
+          <tbody>
+            {/* A zero discount and a zero tax are omitted rather than printed:
+              a bill is read by somebody checking one number, and rows of
+              nothing between them and it are noise. The total, the paid and
+              the balance always show, zero included — those three are what
+              the document is for. */}
+            {isZero(totals.discount) ? null : (
+              <TotalRow label="Subtotal" value={formatMoney(totals.subtotal)} />
+            )}
+            {isZero(totals.discount) ? null : (
+              <TotalRow label="Discount" value={`− ${formatMoney(totals.discount)}`} />
+            )}
+            {isZero(totals.tax) ? null : <TotalRow label="Tax" value={formatMoney(totals.tax)} />}
+            <TotalRow label="Total amount" value={formatMoney(totals.total)} />
+            <TotalRow label="Amount paid" value={formatMoney(totals.paid)} />
+            <TotalRow label="Balance due" value={formatMoney(totals.balance)} strong />
+            <tr className="bill-words">
+              <th scope="row">Amount paid (in words)</th>
+              <td>{totals.paidInWords}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        {document.payments.length === 0 ? null : (
+          <table className="bill-lines bill-payments">
+            <caption>Payments received</caption>
+            <thead>
+              <tr>
+                <th scope="col">Date</th>
+                <th scope="col">Receipt</th>
+                <th scope="col">Mode</th>
+                <th scope="col">Received by</th>
+                <th scope="col" className="bill-amount">
+                  Amount
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {document.payments.map((payment) => (
+                <PaymentRow key={payment.number} payment={payment} />
+              ))}
+            </tbody>
+          </table>
+        )}
+
+        {chrome === undefined ? (
+          <footer className="bill-foot">
+            {branch.footer === null ? null : <p>{branch.footer}</p>}
+            {/* A bill is not a report, and a patient who has paid has not
               thereby been given a result. Saying so on the paper is cheaper
               than the phone call that follows when it is left unsaid. */}
-          <p>Results are issued separately as a laboratory report.</p>
-        </footer>
-      ) : (
-        <>
-          {body?.note === null || body === undefined ? null : (
-            <p className="bill-note">{body.note}</p>
-          )}
-          <ChromeFoot chrome={chrome} edit={edit} />
-        </>
-      )}
+            <p>Results are issued separately as a laboratory report.</p>
+          </footer>
+        ) : (
+          <>
+            {body?.note === null || body === undefined ? null : (
+              <p className="bill-note">{body.note}</p>
+            )}
+            <ChromeFoot chrome={chrome} edit={edit} />
+          </>
+        )}
+      </ChromeFrame>
     </article>
   );
 }
