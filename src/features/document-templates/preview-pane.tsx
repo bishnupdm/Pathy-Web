@@ -1,0 +1,203 @@
+"use client";
+
+import { useLayoutEffect, useRef, useState } from "react";
+import type { CSSProperties } from "react";
+import { Maximize2, Minus, Plus } from "lucide-react";
+
+import { BillPreview } from "@/features/billing/bill-preview";
+import { ReceiptPreview } from "@/features/billing/receipt-preview";
+import { ReportSheet } from "@/features/reports/report-sheet";
+import type { BillDocument } from "@/features/billing/bill-document";
+import type { ReceiptDocument } from "@/features/billing/receipt-document";
+import type { ReportDocument } from "@/features/reports/document-model";
+import { IconButton } from "@/components/ui/icon-button";
+import type { ChromeEdit } from "./editable";
+import type { DocumentChrome, DocumentType } from "./types";
+import type { SampleDocument } from "./use-workspace";
+
+/** 1 CSS px = 1/96 in; 1 CSS mm = 1/25.4 in. Both exact, by definition. */
+const MM_TO_PX = 96 / 25.4;
+
+/** The zoom stops. Coarse on purpose — a continuous slider here is fiddling. */
+const STEPS = [0.5, 0.65, 0.8, 1, 1.25, 1.5] as const;
+
+/**
+ * The document, at the size it will be printed
+ * (docs/UI_IMPLEMENTATION_PLAN.md §AD.10).
+ *
+ * ## It is the real component, not a picture of one
+ *
+ * `ReportSheet`, `BillPreview` and `ReceiptPreview` are the components that
+ * draw a real report, a real bill and a real receipt. They are given the
+ * sample document and the resolved chrome, and that is all that differs
+ * between this screen and the live ones. A preview drawn by a fourth
+ * component would be a fourth thing to keep in step, and the first
+ * divergence would be discovered on paper.
+ *
+ * ## Fit, then zoom
+ *
+ * A4 is 210mm — 794px, wider than this column at every width the workspace
+ * lays out for. Letting the sheet reflow would make the preview break its
+ * lines somewhere the printed page does not, which is the one thing a
+ * preview must never do. So it keeps its millimetres and is scaled, as
+ * every print preview is: `Fit` measures the tray, the two steppers move
+ * through fixed stops, and `zoom` rather than `transform: scale()` because
+ * a transform leaves the layout box at full size and a sheet painted at 70%
+ * would still reserve 297mm of page beneath it.
+ *
+ * The same arrangement as `ReportPaper` and `BillPaper`, which did this
+ * first; what is added here is the explicit control, because somebody
+ * checking a 4mm change to a header band needs to get closer than fit.
+ */
+export function PreviewPane({
+  documentType,
+  chrome,
+  document,
+  refreshing,
+  unsaved,
+  edit,
+}: {
+  documentType: DocumentType;
+  chrome: DocumentChrome;
+  document: SampleDocument;
+  /** A newer preview is in flight. */
+  refreshing: boolean;
+  /** Editing, when the workspace is in edit mode. */
+  edit?: ChromeEdit;
+  /**
+   * There are edits this drawing does not include.
+   *
+   * Deliberately a different state from `refreshing`, and worded
+   * differently: "updating…" promises the page is about to catch up, and
+   * nothing this screen does will make it, because the preview is drawn
+   * from what the server has and the edits are not saved yet.
+   */
+  unsaved: boolean;
+}) {
+  const stale = refreshing || unsaved;
+  const tray = useRef<HTMLDivElement>(null);
+  const [zoom, setZoom] = useState<number | null>(null);
+  const [fit, setFit] = useState(1);
+
+  const widthMm = chrome.page.size === "A4" ? 210 : 148;
+
+  // `useLayoutEffect`, so the first paint is already at the right scale.
+  // Safe despite the server render: the page holds the preview at null
+  // until its fetch resolves, so this subtree only ever mounts in a browser.
+  useLayoutEffect(() => {
+    const element = tray.current;
+    if (element === null) return;
+
+    const natural = widthMm * MM_TO_PX;
+
+    const measure = (available: number) => {
+      // Guarded: a tray inside a `display: none` ancestor measures 0, and a
+      // zero scale would make the sheet vanish rather than wait.
+      if (available <= 0) return;
+      setFit(Math.min(1, (available - 32) / natural));
+    };
+
+    measure(element.clientWidth);
+
+    // Feature-detected rather than assumed: jsdom has no `ResizeObserver`.
+    if (typeof ResizeObserver === "undefined") {
+      const onResize = () => {
+        measure(element.clientWidth);
+      };
+      window.addEventListener("resize", onResize);
+      return () => {
+        window.removeEventListener("resize", onResize);
+      };
+    }
+
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (entry !== undefined) measure(entry.contentRect.width);
+    });
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+    };
+  }, [widthMm]);
+
+  const scale = zoom ?? fit;
+
+  /** The stop nearest the current scale, so `Fit` can be stepped away from. */
+  const index = Math.max(
+    0,
+    STEPS.findIndex((step) => step >= scale - 0.001),
+  );
+
+  const stepTo = (next: number) => {
+    setZoom(STEPS[Math.min(STEPS.length - 1, Math.max(0, next))] ?? 1);
+  };
+
+  return (
+    <section className="flex min-h-0 min-w-0 flex-col" aria-label="Document preview">
+      <div className="flex items-center justify-between gap-md border-b border-border px-lg py-sm">
+        <div className="flex min-w-0 items-baseline gap-sm">
+          <span className="text-label text-ink">Preview</span>
+          <span className="truncate text-caption text-ink-muted">
+            {chrome.page.size} · sample data ·{" "}
+            {unsaved ? "unsaved changes not shown" : refreshing ? "updating…" : "up to date"}
+          </span>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-xs">
+          <IconButton
+            label="Zoom out"
+            size="sm"
+            icon={<Minus aria-hidden="true" className="size-4" />}
+            onClick={() => {
+              stepTo(index - 1);
+            }}
+          />
+          <span className="w-12 text-center text-caption text-ink-secondary tabular-nums">
+            {Math.round(scale * 100)}%
+          </span>
+          <IconButton
+            label="Zoom in"
+            size="sm"
+            icon={<Plus aria-hidden="true" className="size-4" />}
+            onClick={() => {
+              stepTo(index + 1);
+            }}
+          />
+          <IconButton
+            label="Fit to width"
+            size="sm"
+            icon={<Maximize2 aria-hidden="true" className="size-4" />}
+            onClick={() => {
+              setZoom(null);
+            }}
+          />
+        </div>
+      </div>
+
+      <div
+        ref={tray}
+        className="min-h-0 flex-1 overflow-auto bg-canvas px-lg py-lg"
+        // `aria-busy` rather than replacing the sheet with a spinner: the
+        // document on screen is still a true rendering of the last saved
+        // state, and blanking it on every keystroke would make the preview
+        // flicker through every edit.
+        aria-busy={stale}
+      >
+        <div className="flex justify-center">
+          <div
+            className="template-paper"
+            style={{ "--template-fit": scale, opacity: stale ? 0.75 : 1 } as CSSProperties}
+          >
+            {documentType === "REPORT" ? (
+              <ReportSheet document={document as ReportDocument} chrome={chrome} edit={edit} />
+            ) : documentType === "INVOICE" ? (
+              <BillPreview document={document as BillDocument} chrome={chrome} edit={edit} />
+            ) : (
+              <ReceiptPreview document={document as ReceiptDocument} chrome={chrome} edit={edit} />
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

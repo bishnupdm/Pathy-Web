@@ -1,0 +1,269 @@
+"use client";
+
+import { useId } from "react";
+import type { ReactNode } from "react";
+
+/**
+ * The small controls this workspace is built from
+ * (docs/UI_IMPLEMENTATION_PLAN.md §AD.9).
+ *
+ * Three of them, and none duplicates a shared component. `TextField`,
+ * `SelectField` and `TextAreaField` already exist and are used directly;
+ * what is here is a toggle, a millimetre stepper and a colour well, which
+ * the library has no equivalent of and which this screen needs dozens of.
+ *
+ * They are deliberately **dense**: this panel carries sixty-odd settings
+ * beside a preview that should get most of the window, so a control with a
+ * label above it and 12px of air below is the wrong shape here. The label
+ * sits beside the control and the row is one `--control-height` tall.
+ */
+
+/** A labelled on/off, as a real checkbox rather than a styled div. */
+export function Toggle({
+  label,
+  hint,
+  checked,
+  disabled = false,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (value: boolean) => void;
+}) {
+  const id = useId();
+
+  return (
+    <div className="flex items-start gap-sm py-xs">
+      <input
+        id={id}
+        type="checkbox"
+        checked={checked}
+        disabled={disabled}
+        onChange={(event) => {
+          onChange(event.target.checked);
+        }}
+        className="mt-[3px] size-4 shrink-0 rounded-sm border-border-strong accent-primary"
+      />
+      <label htmlFor={id} className="min-w-0 text-small text-ink">
+        {label}
+        {hint === undefined ? null : (
+          <span className="block text-caption text-ink-muted">{hint}</span>
+        )}
+      </label>
+    </div>
+  );
+}
+
+/**
+ * A measurement in millimetres.
+ *
+ * Millimetres rather than a slider or a percentage because that is the unit
+ * the paper is in and the one a laboratory's designer will quote. The
+ * competitor's screen this was measured against asks for the same thing in
+ * centimetres; millimetres are the finer of the two and the one every
+ * stylesheet in this project is already written in.
+ */
+export function Millimetres({
+  label,
+  value,
+  min = 0,
+  max = 80,
+  disabled = false,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min?: number;
+  max?: number;
+  disabled?: boolean;
+  onChange: (value: number) => void;
+}) {
+  const id = useId();
+
+  return (
+    <div className="flex items-center justify-between gap-md py-xs">
+      <label htmlFor={id} className="min-w-0 text-small text-ink">
+        {label}
+      </label>
+      <span className="flex shrink-0 items-center gap-xs">
+        <input
+          id={id}
+          type="number"
+          inputMode="decimal"
+          step={0.5}
+          min={min}
+          max={max}
+          value={value}
+          disabled={disabled}
+          onChange={(event) => {
+            const next = Number(event.target.value);
+            // A cleared field reads as NaN; holding the current value keeps
+            // the preview from collapsing while somebody retypes a number.
+            if (!Number.isNaN(next)) onChange(clamp(next, min, max));
+          }}
+          className="h-8 w-20 rounded-md border border-border-strong bg-surface px-sm text-right text-small text-ink tabular-nums"
+        />
+        <span className="text-caption text-ink-muted">mm</span>
+      </span>
+    </div>
+  );
+}
+
+/**
+ * A brand colour.
+ *
+ * Two controls over one value: the native well for picking and a text box
+ * for pasting the hex a brand guide states. The second is why this is not
+ * just an `<input type="color">` — nobody has their brand colour in their
+ * head as a position in a gradient.
+ */
+export function ColorWell({
+  label,
+  value,
+  fallback,
+  disabled = false,
+  onChange,
+}: {
+  label: string;
+  /** Null means "the document's own ink", which `fallback` shows. */
+  value: string | null;
+  fallback: string;
+  disabled?: boolean;
+  onChange: (value: string | null) => void;
+}) {
+  const id = useId();
+  const shown = value ?? fallback;
+
+  return (
+    <div className="flex items-center justify-between gap-md py-xs">
+      <label htmlFor={id} className="min-w-0 text-small text-ink">
+        {label}
+        {value === null ? <span className="block text-caption text-ink-muted">Default</span> : null}
+      </label>
+      <span className="flex shrink-0 items-center gap-xs">
+        <input
+          id={id}
+          type="color"
+          value={shown}
+          disabled={disabled}
+          onChange={(event) => {
+            onChange(event.target.value.toLowerCase());
+          }}
+          className="size-8 cursor-pointer rounded-md border border-border-strong bg-surface p-[2px]"
+        />
+        <input
+          type="text"
+          value={value ?? ""}
+          placeholder={fallback}
+          disabled={disabled}
+          spellCheck={false}
+          onChange={(event) => {
+            const next = event.target.value.trim().toLowerCase();
+            onChange(next === "" ? null : next);
+          }}
+          aria-label={`${label} hex value`}
+          className="h-8 w-24 rounded-md border border-border-strong bg-surface px-sm text-small text-ink tabular-nums"
+        />
+      </span>
+    </div>
+  );
+}
+
+/** One collapsible group of settings. */
+export function Section({
+  title,
+  description,
+  children,
+  defaultOpen = false,
+}: {
+  title: string;
+  description?: string;
+  children: ReactNode;
+  defaultOpen?: boolean;
+}) {
+  return (
+    <details
+      open={defaultOpen}
+      className="group border-b border-border last:border-b-0 [&_summary::-webkit-details-marker]:hidden"
+    >
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-md px-lg py-md hover:bg-surface-subtle">
+        <span className="min-w-0">
+          <span className="block text-label text-ink">{title}</span>
+          {description === undefined ? null : (
+            <span className="block text-caption text-ink-muted">{description}</span>
+          )}
+        </span>
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 16 16"
+          className="size-4 shrink-0 text-ink-muted transition-transform duration-fast group-open:rotate-90"
+        >
+          <path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+        </svg>
+      </summary>
+      <div className="flex flex-col gap-xs px-lg pb-lg">{children}</div>
+    </details>
+  );
+}
+
+/** A row of mutually exclusive choices, laid out as chips. */
+export function ChoiceRow<T extends string>({
+  label,
+  value,
+  options,
+  disabled = false,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: readonly { value: T; label: string }[];
+  disabled?: boolean;
+  onChange: (value: T) => void;
+}) {
+  const name = useId();
+
+  return (
+    <div className="flex flex-col gap-xs py-xs">
+      <span className="text-small text-ink">{label}</span>
+      <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-xs">
+        {options.map((option) => {
+          const id = `${name}-${option.value}`;
+          const selected = option.value === value;
+
+          return (
+            <label
+              key={option.value}
+              htmlFor={id}
+              className={
+                "cursor-pointer rounded-md border px-sm py-[5px] text-caption transition-colors duration-fast " +
+                (selected
+                  ? "border-primary bg-primary-soft text-primary"
+                  : "border-border-strong bg-surface text-ink-secondary hover:bg-surface-subtle") +
+                (disabled ? " cursor-not-allowed opacity-60" : "")
+              }
+            >
+              <input
+                id={id}
+                type="radio"
+                name={name}
+                className="sr-only"
+                checked={selected}
+                disabled={disabled}
+                onChange={() => {
+                  onChange(option.value);
+                }}
+              />
+              {option.label}
+            </label>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}

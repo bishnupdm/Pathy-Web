@@ -248,10 +248,22 @@ export const ADMINISTRATION: readonly NavItem[] = [
   { href: "/settings/members", label: "Members", permission: "user:read", icon: UsersRound },
   { href: "/settings/roles", label: "Roles", permission: "role:read", icon: ShieldCheck },
   { href: "/settings/branches", label: "Branches", permission: "branch:read", icon: Building },
+  // **Document templates** — what the laboratory's paper looks like
+  // (docs/UI_IMPLEMENTATION_PLAN.md §AD).
+  //
+  // Replaces `Report identity`, which configured one band of one document
+  // and whose route now redirects here. The screen covers all three
+  // documents the system issues — report, bill and receipt — plus the
+  // branding they share and the signatories a report carries.
+  //
+  // `tenant:read`, not `branch:read`: branding and templates are the
+  // laboratory's settings, which is exactly what that code has said since
+  // the first migration. A branch override additionally needs branch
+  // authority, which the server checks.
   {
-    href: "/settings/report-identity",
-    label: "Report identity",
-    permission: "branch:read",
+    href: "/settings/document-templates",
+    label: "Document templates",
+    permission: "tenant:read",
     icon: Stamp,
   },
 ];

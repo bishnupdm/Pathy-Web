@@ -54,11 +54,12 @@ const SECTIONS: readonly Section[] = [
     icon: Building,
   },
   {
-    href: "/settings/report-identity",
-    label: "Report identity",
+    href: "/settings/document-templates",
+    label: "Document templates",
     description:
-      "What a branch prints on its reports — letterhead, legal name, accreditation and signatories.",
-    permission: "branch:read",
+      "What the laboratory's paper looks like — branding, headers, footers and signatories, " +
+      "for reports, bills and receipts.",
+    permission: "tenant:read",
     icon: Stamp,
   },
 ];

@@ -477,7 +477,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
 
             {document ? (
               <BillPaper pageSize={pageSize}>
-                <BillPreview document={document} />
+                <BillPreview document={document} chrome={document.chrome} pageSize={pageSize} />
               </BillPaper>
             ) : (
               <Alert tone="info">{documentError ?? "Assembling the printable bill…"}</Alert>
@@ -652,7 +652,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
           page cannot be sure its data has arrived. */}
       {document ? (
         <div className="bill-print-only" data-page-size={pageSize}>
-          <BillPreview document={document} />
+          <BillPreview document={document} chrome={document.chrome} pageSize={pageSize} />
         </div>
       ) : null}
     </>

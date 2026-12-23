@@ -1,5 +1,13 @@
 "use client";
 
+import {
+  ChromeFoot,
+  ChromeHead,
+  ChromeWatermark,
+  chromeStyle,
+} from "@/features/document-templates/chrome-bands";
+import type { ChromeEdit } from "@/features/document-templates/editable";
+import type { ChromeBody, DocumentChrome } from "@/features/document-templates/types";
 import { code128bBars, code128bModuleCount } from "@/lib/barcode";
 import type {
   CultureBlock,
@@ -45,40 +53,77 @@ import type {
  * Re-drawing a released version from current data would show a document
  * nobody was ever given.
  */
-export function ReportSheet({ document }: { document: ReportDocument }) {
+/**
+ * The report, drawn in the browser.
+ *
+ * `chrome` is the laboratory's document template, resolved
+ * (docs/UI_IMPLEMENTATION_PLAN.md §AD). **Optional**, and absent this draws
+ * exactly what it drew before templates existed — which is what lets
+ * `report-sheet.test.tsx` keep asserting the sheet it was written against,
+ * and what every screen that renders a real report still gets.
+ *
+ * With chrome the head, the foot, the page size, the margins, the palette
+ * and the typeface are the template's, and the body below is still this
+ * file's. The same split the server makes, mirrored — see `chrome-bands`.
+ */
+export function ReportSheet({
+  document,
+  chrome,
+  edit,
+}: {
+  document: ReportDocument;
+  chrome?: DocumentChrome;
+  /**
+   * Editing, when this is the template workspace rather than a live
+   * screen. Absent everywhere else, so a real document can never become
+   * accidentally editable.
+   */
+  edit?: ChromeEdit;
+}) {
   const { branch, patient, order, timeline } = document;
+  const body = chrome?.body;
 
   return (
-    <article className="report-sheet" aria-label={`Report for ${patient.name}`}>
+    <article
+      className="report-sheet"
+      aria-label={`Report for ${patient.name}`}
+      style={chrome === undefined ? undefined : chromeStyle(chrome)}
+    >
       {document.watermark === null ? null : (
         <p className="report-watermark" aria-hidden="true">
           {document.watermark}
         </p>
       )}
 
-      <header className="report-head">
-        {branch.letterhead === null ? (
-          <div className="report-typed">
-            <p className="report-lab">{branch.name}</p>
-            {branch.address === null ? null : <p className="report-contact">{branch.address}</p>}
-            {branch.phone === null && branch.email === null ? null : (
-              <p className="report-contact">
-                {[branch.phone, branch.email].filter(Boolean).join(" · ")}
-              </p>
-            )}
-            {branch.accreditationNumber === null ? null : (
-              <p className="report-contact">Accreditation {branch.accreditationNumber}</p>
-            )}
-          </div>
-        ) : (
-          /* A bare `<img>`, not `next/image`: the source is a data URI the
-             server already inlined, so there is nothing to fetch or resize,
-             and this element also renders into the print copy where a
-             lazily-loaded image is an image that is not on the paper. */
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={branch.letterhead} alt="" className="report-letterhead" />
-        )}
-      </header>
+      {chrome === undefined ? null : <ChromeWatermark chrome={chrome} />}
+
+      {chrome === undefined ? (
+        <header className="report-head">
+          {branch.letterhead === null ? (
+            <div className="report-typed">
+              <p className="report-lab">{branch.name}</p>
+              {branch.address === null ? null : <p className="report-contact">{branch.address}</p>}
+              {branch.phone === null && branch.email === null ? null : (
+                <p className="report-contact">
+                  {[branch.phone, branch.email].filter(Boolean).join(" · ")}
+                </p>
+              )}
+              {branch.accreditationNumber === null ? null : (
+                <p className="report-contact">Accreditation {branch.accreditationNumber}</p>
+              )}
+            </div>
+          ) : (
+            /* A bare `<img>`, not `next/image`: the source is a data URI the
+               server already inlined, so there is nothing to fetch or resize,
+               and this element also renders into the print copy where a
+               lazily-loaded image is an image that is not on the paper. */
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={branch.letterhead} alt="" className="report-letterhead" />
+          )}
+        </header>
+      ) : (
+        <ChromeHead chrome={chrome} edit={edit} />
+      )}
 
       {/* Who, what, and when — the three blocks a clinician's eye goes to
           before reading a single value. The barcode is for the scanner and
@@ -96,7 +141,9 @@ export function ReportSheet({ document }: { document: ReportDocument }) {
           {/* "Self" is a real answer a visit may carry; an unreadable one
               is a different thing and shows as an em dash rather than
               being quietly reported as self-referred. */}
-          <Fact label="Referred by" value={order.referringDoctor ?? "—"} />
+          {body?.showReferringDoctor === false ? null : (
+            <Fact label="Referred by" value={order.referringDoctor ?? "—"} />
+          )}
         </dl>
 
         <dl className="report-facts">
@@ -111,14 +158,20 @@ export function ReportSheet({ document }: { document: ReportDocument }) {
         </dl>
 
         <div className="report-stamps">
-          <Barcode value={order.number} />
-          <p className="report-barcode-text">{order.number}</p>
-          <dl className="report-facts">
-            <Fact label="Registered" value={formatStamp(timeline.registeredAt)} numeric />
-            <Fact label="Collected" value={formatStamp(timeline.collectedAt)} numeric />
-            <Fact label="Received" value={formatStamp(timeline.receivedAt)} numeric />
-            <Fact label="Reported" value={formatStamp(timeline.reportedAt)} numeric />
-          </dl>
+          {body?.showBarcode === false ? null : (
+            <>
+              <Barcode value={order.number} />
+              <p className="report-barcode-text">{order.number}</p>
+            </>
+          )}
+          {body?.showTimeline === false ? null : (
+            <dl className="report-facts">
+              <Fact label="Registered" value={formatStamp(timeline.registeredAt)} numeric />
+              <Fact label="Collected" value={formatStamp(timeline.collectedAt)} numeric />
+              <Fact label="Received" value={formatStamp(timeline.receivedAt)} numeric />
+              <Fact label="Reported" value={formatStamp(timeline.reportedAt)} numeric />
+            </dl>
+          )}
         </div>
       </section>
 
@@ -132,7 +185,7 @@ export function ReportSheet({ document }: { document: ReportDocument }) {
                 <h2 className="report-department">{group.department}</h2>
               )}
               {group.sections.map((section) => (
-                <Section key={section.testCode + section.testName} section={section} />
+                <Section key={section.testCode + section.testName} section={section} body={body} />
               ))}
             </section>
           ))
@@ -141,7 +194,7 @@ export function ReportSheet({ document }: { document: ReportDocument }) {
 
       {document.sections.length === 0 ? null : <p className="report-end">~ End of report ~</p>}
 
-      {document.signatories.length === 0 ? null : (
+      {document.signatories.length === 0 || body?.showSignatures === false ? null : (
         <section className="report-signatures">
           {document.signatories.map((signatory) => (
             <Signature key={signatory.name} signatory={signatory} />
@@ -149,17 +202,21 @@ export function ReportSheet({ document }: { document: ReportDocument }) {
         </section>
       )}
 
-      {branch.footer === null ? null : (
-        <footer className="report-foot">
-          <p>{branch.footer}</p>
-        </footer>
+      {chrome === undefined ? (
+        branch.footer === null ? null : (
+          <footer className="report-foot">
+            <p>{branch.footer}</p>
+          </footer>
+        )
+      ) : (
+        <ChromeFoot chrome={chrome} edit={edit} />
       )}
     </article>
   );
 }
 
 /** One ordered test, in whichever of the three layouts it reports in. */
-function Section({ section }: { section: ReportDocumentSection }) {
+function Section({ section, body }: { section: ReportDocumentSection; body?: ChromeBody }) {
   return (
     <section className="report-test">
       <div className="report-test-head">
@@ -176,9 +233,11 @@ function Section({ section }: { section: ReportDocumentSection }) {
         )}
       </div>
 
-      {section.method === null ? null : <p className="report-aside">Method: {section.method}</p>}
+      {section.method === null || body?.showMethod === false ? null : (
+        <p className="report-aside">Method: {section.method}</p>
+      )}
 
-      {section.specimen === null ? null : (
+      {section.specimen === null || body?.showSpecimen === false ? null : (
         <p className="report-aside">
           Specimen {section.specimen.barcode ?? "—"}
           {section.specimen.collectedAt === null
@@ -188,7 +247,7 @@ function Section({ section }: { section: ReportDocumentSection }) {
       )}
 
       {section.kind === "QUANTITATIVE" ? (
-        <Quantitative rows={section.rows} />
+        <Quantitative rows={section.rows} body={body} />
       ) : section.kind === "MICROBIOLOGY" ? (
         <Culture culture={section.culture} />
       ) : (
@@ -206,7 +265,15 @@ function Section({ section }: { section: ReportDocumentSection }) {
   );
 }
 
-function Quantitative({ rows }: { rows: readonly QuantitativeRow[] }) {
+function Quantitative({ rows, body }: { rows: readonly QuantitativeRow[]; body?: ChromeBody }) {
+  // Three columns a template may withhold. The header and every row read
+  // the same three flags, so a hidden column cannot leave an orphaned
+  // heading above values that moved left — the same arrangement
+  // `ReportHtmlService.quantitative` makes.
+  const units = body?.showUnits !== false;
+  const ranges = body?.showReferenceRanges !== false;
+  const flags = body?.showAbnormalFlags !== false;
+
   return (
     <table className="report-values">
       <thead>
@@ -215,8 +282,8 @@ function Quantitative({ rows }: { rows: readonly QuantitativeRow[] }) {
           <th scope="col" className="report-value">
             Value
           </th>
-          <th scope="col">Unit</th>
-          <th scope="col">Reference</th>
+          {units ? <th scope="col">Unit</th> : null}
+          {ranges ? <th scope="col">Reference</th> : null}
         </tr>
       </thead>
       <tbody>
@@ -227,16 +294,16 @@ function Quantitative({ rows }: { rows: readonly QuantitativeRow[] }) {
                 alone (docs/DESIGN.md §6) — and this document is also
                 photocopied in black and white. */}
             <td
-              className={`report-value${abnormal(row.flag) ? " report-abnormal" : ""}`}
+              className={`report-value${flags && abnormal(row.flag) ? " report-abnormal" : ""}`}
               data-numeric
             >
               {trimDecimal(row.value)}
-              {flagLabel(row.flag) === "" ? null : (
+              {!flags || flagLabel(row.flag) === "" ? null : (
                 <span className="report-flag"> {flagLabel(row.flag)}</span>
               )}
             </td>
-            <td>{row.unit ?? "—"}</td>
-            <td>{row.referenceRange ?? "—"}</td>
+            {units ? <td>{row.unit ?? "—"}</td> : null}
+            {ranges ? <td>{row.referenceRange ?? "—"}</td> : null}
           </tr>
         ))}
       </tbody>

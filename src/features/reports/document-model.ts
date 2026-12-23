@@ -21,6 +21,8 @@
  * grouping, the reference ranges, the attribution, the age. The browser
  * chooses how it is painted and nothing about what it says.
  */
+import type { DocumentChrome } from "@/features/document-templates/types";
+
 export interface ReportDocument {
   branch: ReportBranch;
   patient: ReportPatient;
@@ -34,6 +36,21 @@ export interface ReportDocument {
   generatedAt: string;
   /** The banner across the page, or null once there is a real report. */
   watermark: string | null;
+  /**
+   * The furniture this document prints in
+   * (docs/UI_IMPLEMENTATION_PLAN.md §AD).
+   *
+   * Travels with the model because they are one document: `ReportSheet`
+   * draws this on screen while `ReportHtmlService` draws the same model on
+   * paper, and the pair is only safe while **neither composes anything**
+   * (§Y.4). A screen that took the body from the model and the head from
+   * nothing would be exactly the divergence that rule prevents.
+   *
+   * Optional, so a fixture or an older response without one still draws —
+   * as the pre-template document did, which is what keeps this file's
+   * suite meaning what it meant.
+   */
+  chrome?: DocumentChrome;
 }
 
 export interface ReportBranch {

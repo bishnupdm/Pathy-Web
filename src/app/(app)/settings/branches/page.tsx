@@ -286,8 +286,8 @@ export default function BranchesPage() {
           different permissions, so the link is stated rather than implied. */}
       <p className="-mt-md text-caption text-ink-muted">
         Letterhead, legal name, accreditation and signatories are set under{" "}
-        <Link href="/settings/report-identity" className="text-primary hover:underline">
-          Report identity
+        <Link href="/settings/document-templates" className="text-primary hover:underline">
+          Document templates
         </Link>
         .
       </p>
@@ -436,8 +436,8 @@ export default function BranchesPage() {
           {editing ? (
             <p className="text-caption text-ink-muted">
               The letterhead, legal name, accreditation number and report footer are set under{" "}
-              <Link href="/settings/report-identity" className="text-primary hover:underline">
-                Report identity
+              <Link href="/settings/document-templates" className="text-primary hover:underline">
+                Document templates
               </Link>
               .
             </p>

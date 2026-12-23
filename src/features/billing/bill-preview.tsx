@@ -1,5 +1,13 @@
 "use client";
 
+import {
+  ChromeFoot,
+  ChromeHead,
+  ChromeWatermark,
+  chromeStyle,
+} from "@/features/document-templates/chrome-bands";
+import type { ChromeEdit } from "@/features/document-templates/editable";
+import type { DocumentChrome } from "@/features/document-templates/types";
 import { code128bBars, code128bModuleCount } from "@/lib/barcode";
 import { formatMoney } from "@/lib/money";
 import type { BillDocument, BillLine, BillPaymentLine } from "./bill-document";
@@ -44,50 +52,87 @@ import type { BillDocument, BillLine, BillPaymentLine } from "./bill-document";
  * reader, or one who simply needs the balance, should not have to parse a
  * facsimile of A5 to get it (§T.7 note 2).
  */
-export function BillPreview({ document }: { document: BillDocument }) {
+export function BillPreview({
+  document,
+  chrome,
+  edit,
+  pageSize,
+}: {
+  document: BillDocument;
+  chrome?: DocumentChrome;
+  /**
+   * Editing, when this is the template workspace rather than a live
+   * screen. Absent everywhere else, so a real document can never become
+   * accidentally editable.
+   */
+  edit?: ChromeEdit;
+  /**
+   * The stock this is being shown on, where the reader has chosen one.
+   *
+   * It beats the template's page size for the same reason it beats it on
+   * paper: it is the tray at the counter that asked (`BillRenderQueryDto`).
+   * Omitted — in the template workspace — the template decides.
+   */
+  pageSize?: DocumentChrome["page"]["size"];
+}) {
   const { branch, patient, bill, order, totals } = document;
+  const body = chrome?.body;
 
   return (
-    <article className="bill-sheet" aria-label={`Bill ${bill.number}`}>
+    <article
+      className="bill-sheet"
+      aria-label={`Bill ${bill.number}`}
+      style={chrome === undefined ? undefined : chromeStyle(chrome, pageSize)}
+    >
       {document.watermark === null ? null : (
         <p className="bill-watermark" aria-hidden="true">
           {document.watermark}
         </p>
       )}
 
-      <header className="bill-head">
-        {branch.letterhead === null ? (
-          <div className="bill-typed">
-            <p className="bill-lab">{branch.name}</p>
-            {branch.address === null ? null : <p className="bill-contact">{branch.address}</p>}
-            {branch.phone === null && branch.email === null ? null : (
-              <p className="bill-contact">
-                {[branch.phone, branch.email].filter(Boolean).join(" · ")}
-              </p>
-            )}
-          </div>
-        ) : (
-          /* A laboratory that has uploaded a letterhead has already decided
-             what its paper says at the top; printing our own name under it
-             would contradict that.
+      {chrome === undefined ? null : <ChromeWatermark chrome={chrome} />}
 
-             A bare `<img>`, not `next/image`: the source is a data URI the
-             server already inlined, so there is nothing for an optimiser to
-             fetch, resize or cache — and this element is also rendered into
-             a print view, where a lazily-loaded image is an image that is
-             not on the paper. */
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={branch.letterhead} alt="" className="bill-letterhead" />
-        )}
-      </header>
+      {chrome === undefined ? (
+        <header className="bill-head">
+          {branch.letterhead === null ? (
+            <div className="bill-typed">
+              <p className="bill-lab">{branch.name}</p>
+              {branch.address === null ? null : <p className="bill-contact">{branch.address}</p>}
+              {branch.phone === null && branch.email === null ? null : (
+                <p className="bill-contact">
+                  {[branch.phone, branch.email].filter(Boolean).join(" · ")}
+                </p>
+              )}
+            </div>
+          ) : (
+            /* A laboratory that has uploaded a letterhead has already decided
+               what its paper says at the top; printing our own name under it
+               would contradict that.
+
+               A bare `<img>`, not `next/image`: the source is a data URI the
+               server already inlined, so there is nothing for an optimiser to
+               fetch, resize or cache — and this element is also rendered into
+               a print view, where a lazily-loaded image is an image that is
+               not on the paper. */
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={branch.letterhead} alt="" className="bill-letterhead" />
+          )}
+        </header>
+      ) : (
+        <ChromeHead chrome={chrome} edit={edit} />
+      )}
 
       {/* The number, as a barcode for the scanner and as digits for the
           person holding the paper. Both, always — a code with no readable
           number under it is unusable the moment a scanner is out of reach. */}
       <section className="bill-identity">
         <div>
-          <Barcode value={bill.number} />
-          <p className="bill-number">Bill No. {bill.number}</p>
+          {body?.showBarcode === false ? null : (
+            <>
+              <Barcode value={bill.number} />
+              <p className="bill-number">Bill No. {bill.number}</p>
+            </>
+          )}
         </div>
         <dl className="bill-stamp">
           <div>
@@ -111,8 +156,12 @@ export function BillPreview({ document }: { document: BillDocument }) {
         {/* "Self" is a real answer the visit may carry; an unreadable visit
             is a different thing and shows as an em dash rather than being
             quietly reported as self-referred. */}
-        <Fact label="Referred by" value={order.referringDoctor ?? "—"} />
-        {patient.phone === null ? null : <Fact label="Mobile" value={patient.phone} />}
+        {body?.showReferringDoctor === false ? null : (
+          <Fact label="Referred by" value={order.referringDoctor ?? "—"} />
+        )}
+        {patient.phone === null || body?.showPatientContact === false ? null : (
+          <Fact label="Mobile" value={patient.phone} />
+        )}
       </dl>
 
       <table className="bill-lines">
@@ -182,13 +231,22 @@ export function BillPreview({ document }: { document: BillDocument }) {
         </table>
       )}
 
-      <footer className="bill-foot">
-        {branch.footer === null ? null : <p>{branch.footer}</p>}
-        {/* A bill is not a report, and a patient who has paid has not
-            thereby been given a result. Saying so on the paper is cheaper
-            than the phone call that follows when it is left unsaid. */}
-        <p>Results are issued separately as a laboratory report.</p>
-      </footer>
+      {chrome === undefined ? (
+        <footer className="bill-foot">
+          {branch.footer === null ? null : <p>{branch.footer}</p>}
+          {/* A bill is not a report, and a patient who has paid has not
+              thereby been given a result. Saying so on the paper is cheaper
+              than the phone call that follows when it is left unsaid. */}
+          <p>Results are issued separately as a laboratory report.</p>
+        </footer>
+      ) : (
+        <>
+          {body?.note === null || body === undefined ? null : (
+            <p className="bill-note">{body.note}</p>
+          )}
+          <ChromeFoot chrome={chrome} edit={edit} />
+        </>
+      )}
     </article>
   );
 }

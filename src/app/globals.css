@@ -1053,6 +1053,181 @@
 }
 
 /* ----------------------------------------------------------------------
+ * The payment receipt sheet
+ *
+ * The same arrangement as the bill above — sized in millimetres, black on
+ * white, drawn once and shown on screen as well as printed. It reuses the
+ * bill's identity, facts and totals rules rather than restating them,
+ * because the two documents genuinely share those blocks; what is here is
+ * only what a receipt has and a bill does not.
+ *
+ * A receipt under a document template sets its own page size, padding,
+ * palette and typeface from `chromeStyle`, which is why the geometry below
+ * is only the untemplated fallback.
+ * ---------------------------------------------------------------------- */
+
+.receipt-sheet {
+  position: relative;
+  box-sizing: border-box;
+  width: 148mm;
+  min-height: 210mm;
+  padding: 8mm;
+  background: #ffffff;
+  color: #16181d;
+  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-size: 9pt;
+  line-height: 1.45;
+}
+
+.receipt-title {
+  margin: 0 0 3mm;
+  font-size: 11pt;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  text-align: center;
+  color: var(--doc-primary, #16181d);
+}
+
+/* The one figure the document exists to state. Boxed and set large, because
+ * everything else on a receipt is the context that makes it mean
+ * something. */
+.receipt-amount {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6mm;
+  margin-top: 4mm;
+  padding: 3mm 4mm;
+  border: 0.4mm solid var(--doc-primary, #16181d);
+  border-radius: 1.5mm;
+}
+
+.receipt-amount-label {
+  margin: 0;
+  font-size: 7.5pt;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--doc-secondary, #4a4f5a);
+}
+
+.receipt-amount-value {
+  margin: 0.5mm 0 0;
+  font-size: 18pt;
+  font-weight: 700;
+  color: var(--doc-primary, #16181d);
+}
+
+.receipt-amount-words {
+  margin: 0.8mm 0 0;
+  max-width: 80mm;
+  font-size: 8pt;
+  font-style: italic;
+  color: var(--doc-secondary, #4a4f5a);
+}
+
+.receipt-details {
+  margin: 0;
+  text-align: right;
+}
+
+/* A standing note from the template, above the footer band. */
+.bill-note {
+  margin: 4mm 0 0;
+  font-size: 8pt;
+  color: var(--doc-secondary, #444444);
+}
+
+/* The template workspace's preview tray.
+ *
+ * `zoom`, not `transform: scale()` — a transform leaves the layout box at
+ * full size, so a sheet painted at 70% would still reserve 297mm of page
+ * beneath it. The same choice `.report-paper` and `.bill-paper` make. */
+.template-paper > * {
+  zoom: var(--template-fit, 1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 5%),
+    0 10px 24px rgb(0 0 0 / 6%);
+}
+
+/* ----------------------------------------------------------------------
+ * Editing the document in place — docs/UI_IMPLEMENTATION_PLAN.md §AE.3
+ *
+ * These rules exist only inside the template workspace: every one is
+ * scoped to an attribute the editable components set, and a sheet rendered
+ * without an editing controller has none of them. A live report can never
+ * pick up a caret or a hover ring.
+ * ---------------------------------------------------------------------- */
+
+.template-paper {
+  --doc-edit-ring: color-mix(in srgb, var(--color-primary) 55%, transparent);
+}
+
+/* A document that looks inert until clicked does not read as editable, so
+ * the affordance is on hover as well as on selection. Kept to an inset
+ * ring: an outline would shift the millimetre layout it sits in. */
+[data-doc-field]:hover {
+  box-shadow: 0 0 0 0.3mm var(--doc-edit-ring);
+}
+
+[data-doc-field]:focus-visible {
+  box-shadow: 0 0 0 0.45mm var(--color-primary);
+}
+
+/* The placeholder is an editing affordance and never part of the text, so
+ * it is drawn rather than inserted — nothing here can reach the model or
+ * the PDF. */
+[data-doc-field][data-doc-empty]::before {
+  content: attr(data-doc-placeholder);
+  font-style: italic;
+  opacity: 0.8;
+}
+
+.doc-selectable {
+  position: relative;
+}
+
+.doc-selectable:hover {
+  outline: 0.3mm dashed var(--doc-edit-ring);
+  outline-offset: -0.3mm;
+}
+
+.doc-selectable[data-doc-selected] {
+  outline: 0.45mm solid var(--color-primary);
+  outline-offset: -0.45mm;
+}
+
+/* The ring is an editing cue, not part of the document: it must never
+ * reach the printer's copy. */
+@media print {
+  [data-doc-field],
+  .doc-selectable,
+  .doc-selectable[data-doc-selected] {
+    box-shadow: none !important;
+    outline: none !important;
+  }
+
+  [data-doc-field][data-doc-empty]::before {
+    content: "";
+  }
+}
+
+/* A band a template draws, on any of the three sheets. `overflow: hidden`
+ * is load-bearing: artwork taller than its band must be clipped to the
+ * millimetres the page reserved, or the preview shows a header the printed
+ * page does not have room for. */
+.doc-band {
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.doc-band p {
+  margin: 0;
+}
+
+/* ----------------------------------------------------------------------
  * The report sheet
  *
  * The same arrangement as the bill above, for the same reasons: a document

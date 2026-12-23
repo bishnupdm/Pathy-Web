@@ -98,6 +98,8 @@ export interface BillPaymentLine {
   voided: boolean;
 }
 
+import type { DocumentChrome } from "@/features/document-templates/types";
+
 export interface BillDocument {
   branch: BillBranch;
   patient: BillPatient;
@@ -111,4 +113,16 @@ export interface BillDocument {
   generatedAt: string;
   /** "CANCELLED" for a withdrawn bill, null otherwise. */
   watermark: string | null;
+  /**
+   * The furniture this document prints in
+   * (docs/UI_IMPLEMENTATION_PLAN.md §AD).
+   *
+   * Resolved from the **version the invoice was stamped with**, so a bill
+   * opened six weeks later shows on screen what the patient is holding
+   * rather than what the laboratory prints today.
+   *
+   * Optional, so a fixture without one still draws exactly what this
+   * screen drew before templates existed.
+   */
+  chrome?: DocumentChrome;
 }

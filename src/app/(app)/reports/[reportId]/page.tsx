@@ -263,7 +263,7 @@ export default function ReportPage({ params }: { params: Promise<{ reportId: str
           the patient was given. */}
       {document !== null && shown === null ? (
         <div className="report-print-only">
-          <ReportSheet document={document} />
+          <ReportSheet document={document} chrome={document.chrome} />
         </div>
       ) : null}
 
