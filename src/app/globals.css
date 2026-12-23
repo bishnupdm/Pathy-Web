@@ -1712,13 +1712,32 @@ html:has(.app-shell) body {
     display: none !important;
   }
 
-  /* Never let a row, a test or a signature block fall across the fold. */
-  .report-sheet tr,
-  .report-test,
+  /* What may fall across the fold, and what may not —
+   * `ReportHtmlService`'s rules to the selector, because the two
+   * renderings are one document (§Y.4).
+   *
+   * A **row** may not split, nor an isolate, nor a signature. A **test
+   * may**, and the server states that as `break-inside: auto` rather
+   * than leaving it to the default. This file said `avoid` instead,
+   * which is stricter than the paper and emptied a page: a 24-parameter
+   * panel is ~200mm, the body between a full-page letterhead's reserved
+   * zones is ~225mm, and once the identity block had taken its share the
+   * panel no longer fitted — so it moved whole to page two and left page
+   * one blank below the patient (§AF.8). */
+  .report-values tr,
   .report-isolate,
   .report-signature {
     break-inside: avoid;
     page-break-inside: avoid;
+  }
+
+  .report-test {
+    break-inside: auto;
+    page-break-inside: auto;
+  }
+
+  .report-prose {
+    break-inside: avoid-page;
   }
 
   .bill-sheet,
