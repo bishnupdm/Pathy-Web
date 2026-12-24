@@ -187,33 +187,41 @@ export function MemberDrawer({
           />
         </Section>
 
-        <Section
-          title="Roles"
-          description="What this person may do. Saved separately from their branches."
-        >
-          <CheckboxGroup
-            legend="Roles held"
-            choices={roles.map((role) => ({ value: role.value, label: role.label }))}
-            selected={roleIds}
-            onChange={setRoleIds}
-            empty="This laboratory has no roles yet."
-          />
-          <SectionAction
-            busy={busy === "roles"}
-            label="Save roles"
-            onClick={() =>
-              void run(
-                "roles",
-                () =>
-                  apiData(`/api/v1/roles/memberships/${member.membershipId}`, {
-                    method: "PUT",
-                    body: { roleIds },
-                  }),
-                "Roles saved",
-              )
-            }
-          />
-        </Section>
+        {/* The owner's roles are not editable — they hold every permission
+            by owning the account, and the server refuses the change — so the
+            section is absent rather than present-and-refused
+            (docs/DESIGN.md §64). Details and branches stay editable:
+            ownership is about what they may do, not what they are called or
+            where they work. The Access section below says so. */}
+        {member.isOwner ? null : (
+          <Section
+            title="Roles"
+            description="What this person may do. Saved separately from their branches."
+          >
+            <CheckboxGroup
+              legend="Roles held"
+              choices={roles.map((role) => ({ value: role.value, label: role.label }))}
+              selected={roleIds}
+              onChange={setRoleIds}
+              empty="This laboratory has no roles yet."
+            />
+            <SectionAction
+              busy={busy === "roles"}
+              label="Save roles"
+              onClick={() =>
+                void run(
+                  "roles",
+                  () =>
+                    apiData(`/api/v1/roles/memberships/${member.membershipId}`, {
+                      method: "PUT",
+                      body: { roleIds },
+                    }),
+                  "Roles saved",
+                )
+              }
+            />
+          </Section>
+        )}
 
         <Section
           title="Branches"
@@ -244,7 +252,13 @@ export function MemberDrawer({
         </Section>
 
         <Section title="Access">
-          {isSelf ? (
+          {member.isOwner ? (
+            <p className="text-small text-ink-secondary">
+              {member.name} owns this laboratory account, so they hold every permission and their
+              access cannot be withdrawn — which is what keeps one person always able to restore
+              everybody else&rsquo;s.
+            </p>
+          ) : isSelf ? (
             <p className="text-small text-ink-secondary">
               This is your own membership. Changing your own access is not possible — ask another
               administrator, so a mistake never locks out the person making it.

@@ -82,7 +82,17 @@ export default function MembersPage() {
       key: "roles",
       header: "Roles",
       render: (row) =>
-        row.roles.length === 0 ? (
+        // Ownership is stated instead of the roles, never beside them. The
+        // owner holds every permission by owning the account, so listing
+        // what they also happen to hold would describe their access with
+        // the one fact that does not determine it.
+        //
+        // Plain text rather than a `StatusBadge`: that palette is business
+        // *status* and is never borrowed for anything else (docs/DESIGN.md
+        // §6, §7). Ownership is not a status — it does not change.
+        row.isOwner ? (
+          <span className="text-small font-medium text-ink">Account owner</span>
+        ) : row.roles.length === 0 ? (
           // Worth saying out loud: a member with no role can sign in and do
           // nothing, which looks to them like a broken account.
           <span className="text-small text-warning">No role</span>

@@ -9,6 +9,15 @@ export interface Member {
   status: MemberStatus;
   /** The person's platform account. Read-only for a tenant administrator. */
   accountStatus: MemberStatus;
+  /**
+   * Whether this person owns the laboratory account.
+   *
+   * One member per laboratory. They hold every permission by owning it
+   * rather than by holding a role, so the server refuses any change to
+   * their roles or their access — and this screen renders ownership where
+   * it would otherwise render those controls (docs/DESIGN.md §64).
+   */
+  isOwner: boolean;
   roles: { id: string; name: string }[];
   branches: { id: string; name: string; code: string }[];
   createdAt: string;

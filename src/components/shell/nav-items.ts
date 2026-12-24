@@ -303,6 +303,37 @@ const HIDDEN_HREFS: ReadonlySet<string> = new Set([
   "/operations",
   "/reception",
   "/billing",
+  // **Roles**, pulled by explicit instruction while access moves to being
+  // configured per member rather than per role. Hidden the same way as the
+  // five above and for the same reason it is a navigation-only change: the
+  // role screen, `GET/PUT /roles`, the `role:*` codes and every grant they
+  // back are untouched, and `/settings/members` still shows and assigns the
+  // roles a membership holds. Nothing may be gated on a role's *name*
+  // (`landing.ts` states why), so this hides a screen and no authority.
+  "/settings/roles",
+  // **Five master-data screens**, pulled by explicit instruction because
+  // this phase does nothing with them — specimen configuration and the two
+  // microbiology axes are configured by script and catalogue import for now
+  // (`scripts/specimen-masters.mjs`, `scripts/specimen-map.csv`,
+  // `npm run catalogue:import`), and no narrative template is being written.
+  //
+  // Hidden rather than shown only in development: a rail that differs
+  // between development and production is a second navigation to reason
+  // about, and the screen somebody cannot reach is then the one nobody
+  // tested. One list, one answer everywhere — and `npm run dev` opens any of
+  // these by URL exactly as production does.
+  //
+  // Nothing behind them moves. `tests.sample_type_id` / `container_id` and
+  // `needsSpecimenConfiguration` still decide whether a test needs a tube,
+  // `groupForCollection` still plans one specimen per
+  // `(sample_type_id, container_id)`, and `micro_results` still keys its grid
+  // on `organisms` and `antibiotics`. This hides five editors, not the data
+  // they edit.
+  "/master-data/sample-types",
+  "/master-data/containers",
+  "/master-data/organisms",
+  "/master-data/antibiotics",
+  "/master-data/narrative-templates",
 ]);
 
 /** Exported so `landing.ts` can keep its own `/operations` tab resolution
