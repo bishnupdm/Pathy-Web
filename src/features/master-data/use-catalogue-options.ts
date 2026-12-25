@@ -7,6 +7,18 @@ import { apiData } from "@/lib/api-client";
 export interface CatalogueOption {
   value: string;
   label: string;
+  /**
+   * The record's own code, where it has one.
+   *
+   * The label already contains it, parenthesised — but a caller that needs
+   * to *recognise* a record has to match on the code itself rather than
+   * pick it back out of a display string that exists to be read. The
+   * add-member drawer selects the branch coded `MAIN` by default this way.
+   *
+   * Optional because not every catalogue resource has a code; it is
+   * `undefined` for exactly the rows whose label is the bare name.
+   */
+  code?: string;
 }
 
 /**
@@ -56,6 +68,7 @@ export function useCatalogueOptionsState(resource: string): {
           rows.map((row) => ({
             value: row.id,
             label: row.code ? `${row.name} (${row.code})` : row.name,
+            code: row.code,
           })),
         );
         setLoadedFor(resource);

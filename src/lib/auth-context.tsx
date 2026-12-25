@@ -50,6 +50,18 @@ export interface ActiveTenant {
 export interface CurrentUser {
   userId: string;
   email: string;
+  /**
+   * Their own name and telephone number.
+   *
+   * Absent from `/auth/me` until 2026-12-25 — the gap
+   * `docs/UI_IMPLEMENTATION_PLAN.md` §O.1 recorded, which is why this
+   * application rendered an email address wherever a name belonged. The
+   * person changes both themselves through `PATCH /auth/me`; an
+   * administrator changes a *member's* through `PATCH /members/:id`, and
+   * those are different resources with different rules.
+   */
+  name: string;
+  phone: string | null;
   activeTenant: ActiveTenant | null;
 }
 
@@ -67,6 +79,16 @@ interface AuthState {
    * (docs/PRD.md §12).
    */
   can: (permission: string) => boolean;
+  /**
+   * Replace the session snapshot with one the server just answered with.
+   *
+   * `PATCH /auth/me` returns the same shape as `GET /auth/me`, so the screen
+   * that changed a name hands the row back rather than making this provider
+   * re-read it: a second `GET` would be a round trip to learn what the
+   * response already said, and a window in which the rail still greets
+   * somebody by their old name.
+   */
+  applyUser: (user: CurrentUser) => void;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -142,6 +164,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signIn,
       signOut,
       can: (permission) => user?.activeTenant?.permissions.includes(permission) ?? false,
+      applyUser: setUser,
     }),
     [user, loading, signIn, signOut],
   );

@@ -139,11 +139,17 @@ describe("Sidebar, a closed group holding the current page", () => {
 /**
  * Which laboratory the rail says you are in (PRA-001).
  *
- * `Sidebar` accepted `tenantCode` and never rendered it: the identity line
- * was `{branchLabel ? ` · ${branchLabel}` : ""}`, so the expanded rail showed
- * a branch behind a leading separator with nothing before it, an empty
- * paragraph for a single-branch membership, and the laboratory's code
- * nowhere at all. The mobile drawer rendered the code, so the two disagreed.
+ * **The expanded rail no longer prints one** — the identity line was removed
+ * by explicit instruction, 2026-12-25, now that `/settings/account` carries
+ * the Lab ID and the user menu names the laboratory above it. These cases
+ * hold that removal in place: the line's history is that it kept coming back
+ * wrong (a branch behind a leading separator, an empty paragraph for a
+ * single-branch membership), so "there is no paragraph" is worth asserting
+ * rather than leaving to whoever edits the header next.
+ *
+ * The **collapsed** rail still says it, in the `title` and an `sr-only`
+ * copy: at 72px there is no wordmark either, and a rail that names nothing
+ * at all is how somebody edits the wrong laboratory.
  */
 describe("Sidebar identity", () => {
   afterEach(cleanup);
@@ -162,39 +168,24 @@ describe("Sidebar identity", () => {
     );
   }
 
-  it("names the laboratory and the branch together", () => {
-    renderRail("ALPHA", "Andheri");
-    expect(screen.getByText("ALPHA · Andheri")).toBeTruthy();
-  });
-
-  it("names the laboratory alone when no branch is chosen", () => {
-    renderRail("ALPHA", "");
-    expect(screen.getByText("ALPHA")).toBeTruthy();
-    // The bug: a separator with nothing before it.
-    expect(screen.queryByText(/^\s*·/)).toBeNull();
-  });
-
-  it("falls back to the branch alone rather than rendering a separator", () => {
-    renderRail("", "Andheri");
-    expect(screen.getByText("Andheri")).toBeTruthy();
-    expect(screen.queryByText(/·/)).toBeNull();
-  });
-
-  it("renders no identity paragraph at all when there is nothing to say", () => {
+  it("prints no identity line in the expanded rail", () => {
     const { container } = render(
       <Sidebar
         pathname="/dashboard"
         can={() => true}
-        tenantCode=""
-        branchLabel=""
+        tenantCode="ALPHA"
+        branchLabel="Andheri"
         collapsed={false}
         onToggleCollapsed={() => {}}
         badges={{}}
       />,
     );
-    // An empty <p> still occupies its `mt-sm`, which is the blank line a
-    // single-branch membership used to get.
+
     expect(container.querySelector("aside p.mt-sm")).toBeNull();
+    expect(screen.queryByText("ALPHA · Andheri")).toBeNull();
+    // And no half of it either — a separator with nothing before it is the
+    // shape this line kept reverting to.
+    expect(screen.queryByText(/·/)).toBeNull();
   });
 
   it("still says which laboratory it is when collapsed to 72px", () => {

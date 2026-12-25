@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import { initialsFromEmail } from "@/components/ui/avatar";
 import ProfilePage from "@/app/(app)/profile/page";
@@ -15,11 +15,21 @@ import ProfilePage from "@/app/(app)/profile/page";
  * than being papered over by a fetch nobody looks at.
  */
 
-const api = { calls: 0 };
+const api = { calls: 0, writes: [] as { path: string; method?: string; body?: unknown }[] };
 vi.mock("@/lib/api-client", () => ({
-  apiData: () => {
+  apiData: (path: string, options: { method?: string; body?: unknown } = {}) => {
     api.calls += 1;
-    return Promise.resolve({});
+    if (options.method === undefined) return Promise.resolve({});
+    api.writes.push({ path, method: options.method, body: options.body });
+    // The write answers with the session payload, which the provider adopts.
+    return Promise.resolve({
+      ...SIGNED_IN,
+      ...(options.body as Record<string, unknown>),
+      phone:
+        ((options.body as { phone?: string }).phone ?? "") === ""
+          ? null
+          : (options.body as { phone?: string }).phone,
+    });
   },
   apiRequest: () => {
     api.calls += 1;
@@ -31,6 +41,8 @@ vi.mock("@/lib/api-client", () => ({
 const SIGNED_IN = {
   userId: "11111111-1111-4111-8111-111111111111",
   email: "r.nair@lab.test",
+  name: "Rohan Nair",
+  phone: "+91 98200 44444",
   activeTenant: {
     tenantId: "22222222-2222-4222-8222-222222222222",
     tenantCode: "LAB001",
@@ -47,13 +59,18 @@ const SIGNED_IN = {
 
 const session = { user: SIGNED_IN as unknown };
 const signOut = vi.fn();
+const applyUser = vi.fn((next: unknown) => {
+  session.user = next;
+});
 vi.mock("@/lib/auth-context", () => ({
-  useAuth: () => ({ user: session.user, signOut, loading: false, can: () => false }),
+  useAuth: () => ({ user: session.user, signOut, applyUser, loading: false, can: () => false }),
 }));
 
 afterEach(() => {
   cleanup();
   api.calls = 0;
+  api.writes.length = 0;
+  applyUser.mockClear();
   session.user = SIGNED_IN;
 });
 
@@ -77,9 +94,72 @@ describe("initialsFromEmail", () => {
 // --------------------------------------------------------------- the screen
 
 describe("ProfilePage", () => {
-  it("asks the server for nothing — the session payload is the whole page", () => {
+  it("asks the server for nothing until something is saved", () => {
     render(<ProfilePage />);
+    // The session payload is the whole of the read side: `/auth/me` already
+    // carries the name, the address, the telephone number and the role.
     expect(api.calls).toBe(0);
+  });
+
+  it("shows the name, the address, the telephone number and the role", () => {
+    render(<ProfilePage />);
+
+    expect(screen.getAllByText("Rohan Nair").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("r.nair@lab.test").length).toBeGreaterThan(0);
+    expect(screen.getByText("+91 98200 44444")).toBeTruthy();
+    expect(screen.getByText("Technician")).toBeTruthy();
+  });
+
+  it("edits all three, and never the role", async () => {
+    render(<ProfilePage />);
+    screen.getByRole("button", { name: "Edit" }).click();
+
+    await waitFor(() => {
+      // `required` appends a red asterisk to the label, so these match on the stem.
+      expect(screen.getByLabelText(/^Name/)).toBeTruthy();
+    });
+    expect(screen.getByLabelText(/^Email/)).toBeTruthy();
+    expect(screen.getByLabelText(/^Phone/)).toBeTruthy();
+
+    // Access is granted, never claimed: a field here would make the
+    // permission system decorative, and no endpoint accepts one.
+    expect(screen.queryByLabelText(/^Role/)).toBeNull();
+    expect(screen.getByText("Role")).toBeTruthy();
+    expect(screen.getByText("Technician")).toBeTruthy();
+  });
+
+  it("saves the three in one PATCH and adopts what the server answered", async () => {
+    render(<ProfilePage />);
+    screen.getByRole("button", { name: "Edit" }).click();
+
+    fireEvent.change(await screen.findByLabelText(/^Name/), { target: { value: "R. Nair" } });
+    // Cleared means cleared: the server reads a blank as "remove it".
+    fireEvent.change(screen.getByLabelText(/^Phone/), { target: { value: "" } });
+    screen.getByRole("button", { name: "Save" }).click();
+
+    await waitFor(() => {
+      expect(api.writes).toHaveLength(1);
+    });
+    expect(api.writes[0]).toEqual({
+      path: "/api/v1/auth/me",
+      method: "PATCH",
+      body: { name: "R. Nair", email: "r.nair@lab.test", phone: "" },
+    });
+    // The provider is handed the response rather than re-reading `/auth/me`.
+    expect(applyUser).toHaveBeenCalledTimes(1);
+  });
+
+  it("abandons an edit on Cancel without asking the server anything", async () => {
+    render(<ProfilePage />);
+    screen.getByRole("button", { name: "Edit" }).click();
+
+    fireEvent.change(await screen.findByLabelText(/^Name/), { target: { value: "Nobody" } });
+    screen.getByRole("button", { name: "Cancel" }).click();
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Rohan Nair").length).toBeGreaterThan(0);
+    });
+    expect(api.writes).toEqual([]);
   });
 
   it("shows the signed-in email and the laboratory code", () => {
@@ -112,6 +192,14 @@ describe("ProfilePage", () => {
     expect(screen.getByText("Technician, Verifier")).toBeTruthy();
   });
 
+  it("says what an administrator still decides, rather than offering it", () => {
+    render(<ProfilePage />);
+
+    expect(
+      screen.getByText(/Your role, your branches and your password are not changed here/),
+    ).toBeTruthy();
+  });
+
   it("falls back to the usual em dash for a membership holding no role", () => {
     session.user = {
       ...SIGNED_IN,
@@ -122,13 +210,6 @@ describe("ProfilePage", () => {
 
     const role = screen.getByText("Role").nextElementSibling;
     expect(role?.textContent).toBe("—");
-  });
-
-  it("says who to ask rather than offering a form no endpoint would accept", () => {
-    render(<ProfilePage />);
-
-    expect(screen.getByText(/Ask an administrator of this laboratory/)).toBeTruthy();
-    expect(screen.queryByRole("textbox")).toBeNull();
   });
 
   it("signs out through the shared session action", async () => {

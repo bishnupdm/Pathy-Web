@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Building, ShieldCheck, Stamp, UsersRound } from "lucide-react";
+import { Building, Building2, ShieldCheck, Stamp, UsersRound } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import { useAuth } from "@/lib/auth-context";
@@ -30,6 +30,20 @@ interface Section {
 }
 
 const SECTIONS: readonly Section[] = [
+  // The laboratory itself, first: it is the only entry here that reads
+  // rather than writes, and the one the other four are each a form for part
+  // of. Reached from the user menu beside **My account** as well — the
+  // menu is where somebody looks for an account, and this grid is where
+  // somebody looks for a setting.
+  {
+    href: "/settings/account",
+    label: "Lab account",
+    description:
+      "This laboratory as its documents name it — registered name, registration number, " +
+      "contact details, locations and how many people work in it.",
+    permission: "tenant:read",
+    icon: Building2,
+  },
   {
     href: "/settings/members",
     label: "Members",

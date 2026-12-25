@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 
+import { useAuth } from "@/lib/auth-context";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
@@ -21,6 +22,15 @@ import { PageHeader } from "@/components/ui/page-header";
  * conversation actually needs is the digest, which Next.js assigns and the
  * server logs — so that is the only thing shown.
  *
+ * ## The reference names the laboratory as well as the crash
+ *
+ * Next.js assigns the digest and the server logs it, which answers *which
+ * crash*. It says nothing about *whose*, and in a multi-tenant system that
+ * is the first thing a support conversation has to establish — the same
+ * reason every server log line now carries the Lab ID
+ * (`common/http/lab-id.ts`). So both are quoted, and a laboratory reporting
+ * a broken screen hands over one string that identifies them and it.
+ *
  * ## Recovery before explanation
  *
  * §81 asks for a way out, not an apology. `reset()` re-renders the segment
@@ -35,6 +45,12 @@ export default function AppError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  // Safe here: `AuthProvider` is mounted in the root layout, which renders
+  // above every route-segment error boundary. A crash inside the layout
+  // itself is Next.js's `global-error`, not this component.
+  const { user } = useAuth();
+  const labId = user?.activeTenant?.tenantCode ?? null;
+
   useEffect(() => {
     // The browser console is the only sink available here; the server has
     // already logged this with its own request id.
@@ -58,12 +74,12 @@ export default function AppError({
         }
       >
         If it keeps happening, tell an administrator
-        {error.digest ? (
+        {error.digest === undefined && labId === null ? null : (
           <>
             {" and quote reference "}
-            <span className="font-mono">{error.digest}</span>
+            <span className="font-mono">{[labId, error.digest].filter(Boolean).join(" · ")}</span>
           </>
-        ) : null}
+        )}
         .
       </Alert>
     </div>

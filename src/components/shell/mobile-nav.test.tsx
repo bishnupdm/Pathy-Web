@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 import { MobileNav } from "./mobile-nav";
-import { Sidebar } from "./sidebar";
+import { tenantIdentity } from "./tenant-identity";
 
 /** As `sidebar.test.tsx`: the Quick Bill pill navigates, so it needs one. */
 const routerPush = vi.fn();
@@ -63,8 +63,20 @@ describe("MobileNav identity", () => {
     expect(container.querySelector("p.mt-sm")).toBeNull();
   });
 
-  it("says exactly what the rail says, for the same session", () => {
-    const { container: drawer } = render(
+  /**
+   * The drawer keeps its line; the **expanded rail no longer has one**.
+   *
+   * These two used to be asserted equal, because the drawer named the
+   * laboratory and the rail did not — the defect PRA-001 fixed. The rail's
+   * line was then removed by explicit instruction, 2026-12-25, which makes
+   * that comparison a test of a premise that no longer holds. What is still
+   * worth holding is that the drawer — which *is* the rail at this
+   * breakpoint, and is where somebody on a phone checks which laboratory
+   * they are in — states it through `tenantIdentity` rather than composing
+   * its own.
+   */
+  it("names the laboratory and the branch, through the shared formatter", () => {
+    const { container } = render(
       <MobileNav
         open
         onClose={() => {}}
@@ -74,25 +86,10 @@ describe("MobileNav identity", () => {
         branchLabel="Andheri"
       />,
     );
-    const fromDrawer = drawer.querySelector("p.mt-sm")?.textContent;
 
-    cleanup();
-
-    const { container: rail } = render(
-      <Sidebar
-        pathname="/dashboard"
-        can={() => true}
-        tenantCode="ALPHA"
-        branchLabel="Andheri"
-        collapsed={false}
-        onToggleCollapsed={() => {}}
-        badges={{}}
-      />,
+    expect(container.querySelector("p.mt-sm")?.textContent).toBe(
+      tenantIdentity("ALPHA", "Andheri"),
     );
-    const fromRail = rail.querySelector("aside p.mt-sm")?.textContent;
-
-    expect(fromDrawer).toBe("ALPHA · Andheri");
-    expect(fromRail).toBe(fromDrawer);
   });
 });
 

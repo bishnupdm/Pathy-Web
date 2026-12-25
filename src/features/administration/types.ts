@@ -13,12 +13,22 @@ export interface Member {
    * Whether this person owns the laboratory account.
    *
    * One member per laboratory. They hold every permission by owning it
-   * rather than by holding a role, so the server refuses any change to
-   * their roles or their access — and this screen renders ownership where
-   * it would otherwise render those controls (docs/DESIGN.md §64).
+   * rather than by being granted it, so the server refuses any change to
+   * their permissions or their access — and this screen renders ownership
+   * where it would otherwise render those controls (docs/DESIGN.md §64).
    */
   isOwner: boolean;
-  roles: { id: string; name: string }[];
+  /**
+   * The permission codes this person holds, granted to the membership
+   * directly.
+   *
+   * It was a list of role names until 2026-12-25, when access became
+   * something a laboratory configures per employee (migration
+   * `PerMemberPermissions`). The codes are the same strings the server
+   * checks, so a screen counts and groups what is actually enforced. For the
+   * account owner it is the whole catalogue.
+   */
+  permissions: string[];
   branches: { id: string; name: string; code: string }[];
   createdAt: string;
 }

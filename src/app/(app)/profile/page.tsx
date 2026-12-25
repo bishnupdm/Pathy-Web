@@ -6,34 +6,26 @@ import { useAuth } from "@/lib/auth-context";
 import { Alert } from "@/components/ui/alert";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { DescriptionList, Fact } from "@/components/ui/description-list";
 import { PageHeader } from "@/components/ui/page-header";
-import { Surface, SurfacePanel } from "@/components/ui/surface";
+import { Surface } from "@/components/ui/surface";
+import { AccountCard } from "@/features/profile/account-card";
 
 /**
  * Your own account — docs/UI_IMPLEMENTATION_PLAN.md §D.7, docs/DESIGN.md §61.
  *
- * ## It reads, and does not write
+ * ## It edits three things and states a fourth
  *
- * Everything on this page comes from `GET /auth/me`, which the session
- * already holds: there is no request here at all. That is not a shortcut —
- * it is the whole shape of the screen, for two reasons.
+ * **Self-service profile editing is the thing §O.1 was deferred to**, and it
+ * arrived on 2026-12-25: `/auth/me` now carries the caller's `name` and
+ * `phone`, and `PATCH /auth/me` writes those two plus their sign-in address.
+ * Nothing on this screen reaches for `PATCH /members/:membershipId`, which
+ * is an administrator's route over somebody else and is refused outright for
+ * anybody holding a membership in a second laboratory.
  *
- * `/auth/me` returns `userId`, `email` and the active tenant's `tenantCode`,
- * `membershipId`, `authorizedBranchIds`, `branches`, `roles` and
- * `permissions`. **No display name, no phone, no laboratory name** — that
- * trio is a recorded open product decision (§O.1), deferred to when
- * self-service profile editing is built, and nothing on this page may be
- * written to depend on one existing. Role name is not in that gap: it is
- * resolved by the server (`RolesService.namesForMembership`, no permission
- * code — the resource is the caller's own membership) specifically so it
- * sits where those later additions will.
- *
- * And there is no self-service write to answer with: `PATCH
- * /members/:membershipId` requires `user:manage`, is refused outright for
- * anybody holding an active membership in a second laboratory, and there is
- * no password-change route at all (docs/API.md §11.1). So the page says who
- * to ask rather than offering a form that would 403 — see the closing alert.
+ * The **role is stated, never edited** — access is granted, not claimed —
+ * and so are the branches and the password, which have no self-service route
+ * at all. The closing alert says which is which, instead of the screen
+ * offering a control that would 403.
  *
  * ## Not in the navigation rail
  *
@@ -41,6 +33,14 @@ import { Surface, SurfacePanel } from "@/components/ui/surface";
  * none, because the resource is the caller's own session, so it belongs to
  * the user menu that already carries Sign out rather than to a
  * permission-gated group.
+ *
+ * ## It is titled "My account"
+ *
+ * The menu entry it hangs off was renamed from `Profile` when **Lab
+ * account** (`/settings/account`) was added beside it, and a screen whose
+ * heading disagrees with the entry that opened it reads as the wrong
+ * screen. **The route is unchanged** — a label need not be its path
+ * (`nav-items.ts`), and `/profile` is what every bookmark points at.
  */
 export default function ProfilePage() {
   const { user, signOut } = useAuth();
@@ -50,18 +50,11 @@ export default function ProfilePage() {
   // rather than asserted: an unreachable branch is cheaper than a `!`.
   if (!user) return null;
   const tenant = user.activeTenant;
-  // A membership can hold more than one role (docs/API.md §9) — joined
-  // rather than listed, since this is one fact among several rather than
-  // its own panel. `undefined` rather than `""` so `Fact` renders its em
-  // dash instead of a blank cell for a membership that holds none.
-  const roleNames = tenant?.roles.length
-    ? tenant.roles.map((role) => role.name).join(", ")
-    : undefined;
 
   return (
     <div className="flex flex-col gap-xl">
       <PageHeader
-        title="Profile"
+        title="My account"
         description="Your account in this laboratory."
         action={
           <Button
@@ -77,47 +70,43 @@ export default function ProfilePage() {
       <Surface padding="lg" className="flex items-center gap-lg">
         <Avatar email={user.email} size="lg" />
         <div className="min-w-0">
-          {/* The address is the identity, so it is the heading. There is no
-              name to put above it (§O.1). */}
-          <p className="truncate text-section-title text-ink">{user.email}</p>
+          {/* The name is the heading now that there is one. The address sits
+              under it, because that is the credential rather than the
+              person. */}
+          <p className="truncate text-section-title text-ink">{user.name}</p>
+          {/* The address, then the laboratory — and the missing-laboratory
+              sentence on its own line rather than behind a separator with
+              nothing before it, which is the shape `tenantIdentity` exists
+              to prevent. */}
           <p className="mt-xs text-small text-ink-muted">
+            {user.email}
             {tenant ? (
               <>
-                Signed in to <span className="font-mono">{tenant.tenantCode}</span>
+                {" · "}
+                <span className="font-mono">{tenant.tenantCode}</span>
               </>
-            ) : (
-              "No laboratory selected for this session."
-            )}
+            ) : null}
           </p>
+          {tenant === null ? (
+            <p className="mt-xs text-small text-ink-muted">
+              No laboratory selected for this session.
+            </p>
+          ) : null}
         </div>
       </Surface>
 
-      <SurfacePanel title="Account" bodyClassName="px-xl py-lg">
-        <DescriptionList columns={3}>
-          <Fact label="Email">{user.email}</Fact>
-          {/* A code, not a name: the session payload carries no laboratory
-              name (§O.1), and the sidebar shows the same code. */}
-          <Fact label="Laboratory" mono>
-            {tenant?.tenantCode}
-          </Fact>
-          {/* Named access, not authority: what this role lets the caller do
-              is still `permissions`, further down the alert at the bottom
-              points to. Two tests with identical codes but different names
-              across two laboratories is why nothing else in the application
-              branches on this string (§O.2). */}
-          <Fact label="Role">{roleNames}</Fact>
-        </DescriptionList>
-      </SurfacePanel>
+      {/* Name, email and telephone number are editable here; the role is a
+          fact. `AccountCard` carries both modes and the reasoning for the
+          exception. */}
+      <AccountCard />
 
-      {/* Not a disabled form. There is no endpoint behind one: a tenant
-          administrator's `PATCH` is refused for anybody who also works for
-          another laboratory, and no self-service password route exists
-          (docs/API.md §11.1). Saying so is more use than a button that
-          would 403. */}
-      <Alert tone="info" title="Changing any of this">
-        Your email address is your sign-in identity and is never editable. Ask an administrator of
-        this laboratory to correct your details, change your branches or roles, or reset your
-        password.
+      {/* What this screen still cannot do, now that it can do the rest. The
+          two are genuinely different: branches and roles are an
+          administrator's to grant, and there is no password route anywhere
+          in the API (docs/API.md §11.1). */}
+      <Alert tone="info" title="What an administrator still does">
+        Your role, your branches and your password are not changed here. Ask an administrator of
+        this laboratory to change what you may do or where you may work, or to reset your password.
       </Alert>
     </div>
   );

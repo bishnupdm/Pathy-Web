@@ -462,6 +462,71 @@
     );
   }
 
+  /* The sign-in screen's own palette (UI_IMPLEMENTATION_PLAN.md §AM).
+   *
+   * A deep bottle green falling to near-black: more saturated than the
+   * rail's, and darker than the emerald, blue-teal and leaf green tried here
+   * and turned down. It re-points the brand tokens for one subtree, so the
+   * button, the focus ring and the panel move together and no component
+   * names a colour. White is 11.50:1 on `primary` and 9.89:1 on the head of
+   * the panel, which is its lowest: the fade only deepens. */
+  .sign-in-palette {
+    --color-primary: #0b4229;
+    --color-primary-hover: #11573a;
+    --color-primary-pressed: #062a19;
+    --color-primary-soft: #d8eadf;
+    --color-sidebar: #0e4d30;
+    --color-sidebar-deep: #03170d;
+
+    /* Crisper on pure white than the canvas-tuned defaults:
+     * ink 17.08:1 · secondary 7.28:1 · placeholder 4.66:1 · control edge 3.19:1 */
+    --color-ink: #0f1f18;
+    --color-ink-secondary: #4b5a53;
+    --color-ink-disabled: #6b7771;
+    --color-border-strong: #87938d;
+    --text-label: 14px;
+  }
+
+  .sign-in-palette .bg-sidebar-gradient {
+    background-image: linear-gradient(
+      160deg,
+      var(--color-sidebar) 0%,
+      var(--color-sidebar-deep) 100%
+    );
+  }
+
+  /* The headline grows only where the panel has the room for it. */
+  @media (min-width: 1280px) and (min-height: 800px) {
+    .sign-in-palette .bg-sidebar-gradient {
+      --text-display: 44px;
+      --text-display--line-height: 1.12;
+      --text-display--letter-spacing: -1px;
+    }
+  }
+
+  /* 16px, because iOS zooms the page into any smaller field on focus. The
+   * halo is added to the focus ring, never in place of it. */
+  .sign-in-palette input {
+    font-size: 16px;
+  }
+
+  .sign-in-palette input:focus-visible {
+    box-shadow: 0 0 0 4px var(--color-primary-soft);
+  }
+
+  /* A saved login is the usual way in, and Chrome paints one pale blue.
+   * An inset shadow is the only property that covers that fill. */
+  .sign-in-palette input:autofill {
+    box-shadow: inset 0 0 0 100px var(--color-surface);
+    -webkit-text-fill-color: var(--color-ink);
+  }
+
+  .sign-in-palette input:autofill:focus-visible {
+    box-shadow:
+      inset 0 0 0 100px var(--color-surface),
+      0 0 0 4px var(--color-primary-soft);
+  }
+
   /* The focus ring *on the rail* (DESIGN.md §5, "Contrast Floors": a focus
    * indicator owes 3:1 against its own background).
    *

@@ -28,7 +28,7 @@ import type { Member, MemberStatus } from "@/features/administration/types";
  * went longest without having: until it existed, adding a second member meant
  * a development script that refuses to run in production.
  *
- * ## Roles and branches are columns, not a detail page
+ * ## Access and branches are columns, not a detail page
  *
  * The question an administrator opens this on is almost never "what is this
  * person's phone number" — it is "who can verify results", or "why can this
@@ -79,26 +79,31 @@ export default function MembersPage() {
       ),
     },
     {
-      key: "roles",
-      header: "Roles",
+      key: "permissions",
+      header: "Access",
       render: (row) =>
-        // Ownership is stated instead of the roles, never beside them. The
-        // owner holds every permission by owning the account, so listing
-        // what they also happen to hold would describe their access with
-        // the one fact that does not determine it.
+        // Ownership is stated instead of a count, never beside one. The
+        // owner holds every permission by owning the account, so a figure
+        // would describe their access with the one fact that does not
+        // determine it.
         //
         // Plain text rather than a `StatusBadge`: that palette is business
         // *status* and is never borrowed for anything else (docs/DESIGN.md
         // §6, §7). Ownership is not a status — it does not change.
         row.isOwner ? (
           <span className="text-small font-medium text-ink">Account owner</span>
-        ) : row.roles.length === 0 ? (
-          // Worth saying out loud: a member with no role can sign in and do
-          // nothing, which looks to them like a broken account.
-          <span className="text-small text-warning">No role</span>
+        ) : row.permissions.length === 0 ? (
+          // Worth saying out loud: a member with no permissions can sign in
+          // and do nothing, which looks to them like a broken account.
+          <span className="text-small text-warning">Not configured</span>
         ) : (
+          // A count, not the codes. There can be forty of them, the drawer
+          // is where they are read one by one, and a cell listing
+          // `patient:create, patient:read, …` is unreadable in both senses.
           <span className="text-small text-ink-secondary">
-            {row.roles.map((role) => role.name).join(", ")}
+            {row.permissions.length === 1
+              ? "1 permission"
+              : `${String(row.permissions.length)} permissions`}
           </span>
         ),
     },

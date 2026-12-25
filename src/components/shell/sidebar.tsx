@@ -185,19 +185,6 @@ export function Sidebar({
         ) : (
           <div className="min-w-0">
             <BrandLockup wordmark />
-            {/* The laboratory's code, not its name: the session payload
-                carries `tenantCode` and no display name, and widening the
-                API for a label is not this phase's call
-                (docs/UI_IMPLEMENTATION_PLAN.md §O.1). The branch joins it
-                through `tenantIdentity`, which the mobile drawer also reads
-                so the two cannot say different things.
-
-                Omitted entirely when there is nothing to say: an empty
-                paragraph still occupies its `mt-sm`, which is the blank line
-                a single-branch membership used to get. */}
-            {identity === "" ? null : (
-              <p className="mt-sm truncate text-caption text-sidebar-ink">{identity}</p>
-            )}
           </div>
         )}
       </div>

@@ -14,11 +14,12 @@ import { useCatalogueOptions } from "@/features/master-data/use-catalogue-option
 
 import { CheckboxGroup } from "./checkbox-group";
 import { CredentialNotice } from "./credential-notice";
+import { PermissionPicker } from "./permission-picker";
 import { MEMBER_STATUSES, MEMBER_STATUS_LABEL } from "./types";
 import type { Member, MemberStatus } from "./types";
 
 /** Which part of the drawer is mid-save, so only that button shows it. */
-type Busy = "details" | "roles" | "branches" | "status" | "reset" | null;
+type Busy = "details" | "permissions" | "branches" | "status" | "reset" | null;
 
 /**
  * Manage one member.
@@ -28,9 +29,10 @@ type Busy = "details" | "roles" | "branches" | "status" | "reset" | null;
  * because an administrator fixing somebody's branch access should not have
  * to re-submit their phone number to do it.
  *
- * Roles are saved through the roles resource rather than a member route.
- * There is one implementation of "who holds this role" and it lives there
- * (docs/API.md §11).
+ * **Permissions are granted here, directly.** There is no role to assign as
+ * of 2026-12-25 — `PUT /members/:membershipId/permissions` replaces the
+ * whole set, and `PermissionService.permissionsFor` reads nothing else
+ * (migration `PerMemberPermissions`).
  */
 export function MemberDrawer({
   member,
@@ -43,12 +45,11 @@ export function MemberDrawer({
 }) {
   const { user } = useAuth();
   const toast = useToast();
-  const roles = useCatalogueOptions("roles");
   const branches = useCatalogueOptions("branches");
 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-  const [roleIds, setRoleIds] = useState<string[]>([]);
+  const [permissions, setPermissions] = useState<string[]>([]);
   const [branchIds, setBranchIds] = useState<string[]>([]);
   const [status, setStatus] = useState<MemberStatus>("ACTIVE");
   /**
@@ -72,7 +73,7 @@ export function MemberDrawer({
     setSeededFor(member.membershipId);
     setName(member.name);
     setPhone(member.phone ?? "");
-    setRoleIds(member.roles.map((role) => role.id));
+    setPermissions([...member.permissions]);
     setBranchIds(member.branches.map((branch) => branch.id));
     setStatus(member.status);
     setAppliedStatus(member.status);
@@ -90,9 +91,11 @@ export function MemberDrawer({
    *
    * The server refuses a self status change outright; mirroring it here
    * means the control is absent rather than present-and-refused
-   * (docs/DESIGN.md §64). Roles stay editable because the server has its own
-   * narrower guard on that — it refuses only the change that would strip
-   * your role management.
+   * (docs/DESIGN.md §64). **Your own permissions are refused too**, and for
+   * the stronger reason: reaching this drawer means holding `user:manage`,
+   * so an administrator who could strip themselves of it would be the one
+   * person nobody can put back — "you cannot change your own access" is the
+   * whole lockout guarantee (`AGENTS.md`).
    */
   const isSelf = member.membershipId === user?.activeTenant?.membershipId;
 
@@ -187,36 +190,39 @@ export function MemberDrawer({
           />
         </Section>
 
-        {/* The owner's roles are not editable — they hold every permission
-            by owning the account, and the server refuses the change — so the
-            section is absent rather than present-and-refused
-            (docs/DESIGN.md §64). Details and branches stay editable:
-            ownership is about what they may do, not what they are called or
-            where they work. The Access section below says so. */}
-        {member.isOwner ? null : (
+        {/* **The owner's permissions are not configurable, and neither are
+            your own.** The owner holds the whole catalogue by owning the
+            account, and an administrator editing their own access is how a
+            laboratory loses its last administrator — the server refuses
+            both, so both sections are absent rather than
+            present-and-refused (docs/DESIGN.md §64). Details and branches
+            stay editable for the owner: ownership is about what they may
+            do, not what they are called or where they work. */}
+        {member.isOwner ? null : isSelf ? (
+          <Section title="Permissions" description="What this person may do.">
+            <Alert tone="info" title="You cannot change your own permissions">
+              Ask the account owner, or another administrator, to change them for you. This is what
+              stops a laboratory being left with nobody who can restore anybody&rsquo;s access.
+            </Alert>
+          </Section>
+        ) : (
           <Section
-            title="Roles"
-            description="What this person may do. Saved separately from their branches."
+            title="Permissions"
+            description="What this person may do. Granted to them individually — there are no job roles to pick from."
           >
-            <CheckboxGroup
-              legend="Roles held"
-              choices={roles.map((role) => ({ value: role.value, label: role.label }))}
-              selected={roleIds}
-              onChange={setRoleIds}
-              empty="This laboratory has no roles yet."
-            />
+            <PermissionPicker selected={permissions} onChange={setPermissions} />
             <SectionAction
-              busy={busy === "roles"}
-              label="Save roles"
+              busy={busy === "permissions"}
+              label="Save permissions"
               onClick={() =>
                 void run(
-                  "roles",
+                  "permissions",
                   () =>
-                    apiData(`/api/v1/roles/memberships/${member.membershipId}`, {
+                    apiData(`/api/v1/members/${member.membershipId}/permissions`, {
                       method: "PUT",
-                      body: { roleIds },
+                      body: { permissions },
                     }),
-                  "Roles saved",
+                  "Permissions saved",
                 )
               }
             />

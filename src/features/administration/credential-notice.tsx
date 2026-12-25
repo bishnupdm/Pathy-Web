@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import { Check, Copy, KeyRound } from "lucide-react";
+import { KeyRound } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { CopyButton } from "@/components/ui/copy-button";
 
 /**
  * A one-time password, shown once.
@@ -27,20 +27,6 @@ export function CredentialNotice({
   email: string;
   onDone: () => void;
 }) {
-  const [copied, setCopied] = useState(false);
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(password);
-      setCopied(true);
-    } catch {
-      // Clipboard access can be refused — over plain HTTP, or by policy.
-      // The password is on screen regardless, which is the thing that
-      // matters; a failed copy must not look like a failed invitation.
-      setCopied(false);
-    }
-  }
-
   return (
     <div className="flex flex-col gap-lg">
       <div className="flex items-start gap-md rounded-lg border border-warning bg-warning-soft px-lg py-md">
@@ -59,24 +45,12 @@ export function CredentialNotice({
           <code className="rounded-sm border border-border-strong bg-surface-subtle px-lg py-sm font-mono text-section-title tracking-wide text-ink">
             {password}
           </code>
-          <Button type="button" onClick={() => void copy()}>
-            {copied ? (
-              <>
-                <Check aria-hidden="true" className="size-4" />
-                Copied
-              </>
-            ) : (
-              <>
-                <Copy aria-hidden="true" className="size-4" />
-                Copy
-              </>
-            )}
-          </Button>
+          {/* The gesture, the swallowed refusal and the announcement are
+              `CopyButton`'s — lifted out of here unchanged when the Lab
+              account screen needed the same thing. A refused clipboard
+              must not read as a failed invitation. */}
+          <CopyButton value={password} announcement="Password copied to the clipboard." />
         </div>
-        {/* Announced, so a screen-reader user learns the copy succeeded. */}
-        <p aria-live="polite" className="sr-only-label">
-          {copied ? "Password copied to the clipboard." : ""}
-        </p>
       </div>
 
       <div className="flex justify-end">
@@ -100,6 +74,36 @@ export function ExistingAccountNotice({ email, onDone }: { email: string; onDone
         <p className="mt-xs text-small text-ink-secondary">
           {email} already signs in to this system, so they now have access to this laboratory with
           the password they already use. Their existing access elsewhere is unchanged.
+        </p>
+      </div>
+
+      <div className="flex justify-end">
+        <Button type="button" variant="primary" onClick={onDone}>
+          Done
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The third answer: a new account whose password the administrator set.
+ *
+ * There is nothing unrecoverable to show — they typed it — so this panel
+ * carries no secret and no copy gesture, only the confirmation that the
+ * person can now sign in and with which address. It is a panel rather than a
+ * silent close because the address is the half of the credential an
+ * administrator is most likely to have mistyped, and this is the last moment
+ * it can be read back before the drawer goes.
+ */
+export function PasswordSetNotice({ email, onDone }: { email: string; onDone: () => void }) {
+  return (
+    <div className="flex flex-col gap-lg">
+      <div className="rounded-lg border border-border bg-surface-subtle px-lg py-md">
+        <p className="text-label text-ink">They can sign in now</p>
+        <p className="mt-xs text-small text-ink-secondary">
+          {email} signs in with the password you set. If it is lost, reset it from their row —
+          nothing can look it up.
         </p>
       </div>
 

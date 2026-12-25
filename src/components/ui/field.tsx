@@ -1,10 +1,13 @@
+"use client";
+
+import { Eye, EyeOff } from "lucide-react";
 import type {
   InputHTMLAttributes,
   ReactNode,
   SelectHTMLAttributes,
   TextareaHTMLAttributes,
 } from "react";
-import { useId } from "react";
+import { useId, useState } from "react";
 
 /**
  * Form fields — docs/DESIGN.md §20, §21.
@@ -73,25 +76,131 @@ export function controlBorder(invalid?: boolean): string {
   return invalid ? "border-error" : "border-border-strong hover:border-ink-muted";
 }
 
+/** A decorative glyph inside a control's leading edge. The label names it. */
+function LeadingIcon({ children }: { children: ReactNode }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-y-0 left-0 flex w-(--control-height-desktop) items-center justify-center text-ink-muted [&_svg]:size-4"
+    >
+      {children}
+    </span>
+  );
+}
+
 export function TextField({
   label,
   error,
   hint,
   required,
+  icon,
   className = "",
   ...props
-}: { label: string; error?: string; hint?: string } & InputHTMLAttributes<HTMLInputElement>) {
+}: {
+  label: string;
+  error?: string;
+  hint?: string;
+  /** A 16px glyph inside the leading edge. Decorative. */
+  icon?: ReactNode;
+} & InputHTMLAttributes<HTMLInputElement>) {
   return (
     <FieldShell label={label} error={error} hint={hint} required={required}>
+      {(id, describedBy) => {
+        const input = (
+          <input
+            {...props}
+            id={id}
+            required={required}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={describedBy}
+            className={`${CONTROL_BASE} ${icon ? "pl-huge" : ""} ${controlBorder(Boolean(error))} ${className}`}
+          />
+        );
+
+        return icon ? (
+          <div className="relative">
+            {input}
+            <LeadingIcon>{icon}</LeadingIcon>
+          </div>
+        ) : (
+          input
+        );
+      }}
+    </FieldShell>
+  );
+}
+
+/**
+ * A password, with a control that shows what was typed.
+ *
+ * The toggle names its next action and carries no `aria-pressed`: a changing
+ * name and a pressed state together announce "Hide password, pressed", which
+ * says the opposite of what is true. It is `type="button"` so it can never
+ * submit the form it sits in.
+ *
+ * Caps Lock is reported while typing, because a masked field is the one place
+ * nobody can see it. An error outranks it: one message sits under a field.
+ */
+export function PasswordField({
+  label,
+  error,
+  hint,
+  required,
+  icon,
+  onKeyUp,
+  onBlur,
+  className = "",
+  ...props
+}: { label: string; error?: string; hint?: string; icon?: ReactNode } & Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  "type"
+>) {
+  const [visible, setVisible] = useState(false);
+  const [capsLock, setCapsLock] = useState(false);
+  const Icon = visible ? EyeOff : Eye;
+  const action = visible ? "Hide password" : "Show password";
+
+  return (
+    <FieldShell
+      label={label}
+      error={error}
+      hint={capsLock ? "Caps Lock is on." : hint}
+      required={required}
+    >
       {(id, describedBy) => (
-        <input
-          {...props}
-          id={id}
-          required={required}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={describedBy}
-          className={`${CONTROL_BASE} ${controlBorder(Boolean(error))} ${className}`}
-        />
+        <div className="relative">
+          <input
+            {...props}
+            id={id}
+            onKeyUp={(event) => {
+              setCapsLock(event.getModifierState("CapsLock"));
+              onKeyUp?.(event);
+            }}
+            onBlur={(event) => {
+              setCapsLock(false);
+              onBlur?.(event);
+            }}
+            type={visible ? "text" : "password"}
+            // Revealed, this is a text input: keep a phone from "correcting" it.
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            required={required}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={describedBy}
+            className={`${CONTROL_BASE} pr-section ${icon ? "pl-huge" : ""} ${controlBorder(Boolean(error))} ${className}`}
+          />
+          {icon ? <LeadingIcon>{icon}</LeadingIcon> : null}
+          <button
+            type="button"
+            aria-label={action}
+            title={action}
+            onClick={() => setVisible((shown) => !shown)}
+            className="absolute inset-y-0 right-0 flex w-(--control-min-touch-target) items-center justify-center rounded-md text-ink-muted transition-colors duration-fast hover:text-ink"
+          >
+            <Icon aria-hidden="true" className="size-4" />
+          </button>
+        </div>
       )}
     </FieldShell>
   );
