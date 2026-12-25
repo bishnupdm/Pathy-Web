@@ -151,7 +151,7 @@ function Shell({
           collapsed={collapsed}
           onToggleCollapsed={toggleCollapsed}
           badges={badges}
-          footer={<ConnectionIndicator collapsed={collapsed} />}
+          footer={<ConnectionIndicator rail collapsed={collapsed} />}
         />
 
         <MobileNav

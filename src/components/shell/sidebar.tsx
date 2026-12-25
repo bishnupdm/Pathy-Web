@@ -9,6 +9,7 @@ import { BrandLockup } from "./brand-lockup";
 import { isActive, isVisible, NAV_GROUPS } from "./nav-items";
 import { QuickBillButton } from "./quick-bill";
 import type { NavItem } from "./nav-items";
+import { NAV_HEADING, navIconTone, navRowTone } from "./nav-row";
 import { tenantIdentity } from "./tenant-identity";
 
 /**
@@ -166,8 +167,11 @@ export function Sidebar({
     >
       <div
         className={
-          "flex shrink-0 items-center border-b border-sidebar-border py-lg " +
-          (collapsed ? "justify-center px-sm" : "px-lg")
+          // 56px is the header's own height, so the two rules meet as one line
+          // across the application. `px-md` because the mark sits ~4px inside
+          // its box: the artwork, not the box, lands on the 16px column.
+          "flex h-[56px] shrink-0 items-center border-b border-sidebar-border " +
+          (collapsed ? "justify-center px-sm" : "px-md")
         }
       >
         {collapsed ? (
@@ -194,19 +198,29 @@ export function Sidebar({
       <nav
         aria-label="Main navigation"
         onScroll={() => setTooltip(null)}
-        className="sidebar-scroll flex min-h-0 flex-1 flex-col gap-md overflow-y-auto p-sm"
+        className="sidebar-scroll flex min-h-0 flex-1 flex-col overflow-y-auto px-sm pt-sm pb-lg"
       >
-        {groups.map((group) => {
+        {groups.map((group, index) => {
           const closed = group.collapsible && closedGroups.includes(group.id);
           // A closed group hides its entries, the current page among them,
           // and the rail then shows nothing at all marked `aria-current`.
           const holdsCurrent = closed && group.items.some((i) => isActive(pathname, i.href));
 
           return (
-            // No gap between rows: the group's own label and the `gap-md`
-            // between groups carry the grouping, and 4px × 23 entries is
-            // most of a screenful of scrolling in a rail this long.
-            <div key={group.id} className="flex flex-col">
+            // Rows sit 2px apart and groups 16px, so a heading belongs to what
+            // follows it. Collapsed there are no headings to say where a group
+            // begins, so a short rule says it instead.
+            <div
+              key={group.id}
+              className={
+                "flex shrink-0 flex-col gap-[2px] " +
+                (index === 0
+                  ? ""
+                  : collapsed
+                    ? "mt-sm border-t border-sidebar-border pt-sm"
+                    : "mt-lg")
+              }
+            >
               {collapsed ? (
                 <p className="sr-only-label">{group.label}</p>
               ) : group.collapsible ? (
@@ -215,16 +229,14 @@ export function Sidebar({
                   onClick={() => toggleGroup(group.id)}
                   aria-expanded={!closed}
                   className={
-                    "flex items-center justify-between gap-sm rounded-md px-sm pb-xs text-caption font-medium text-sidebar-ink transition-colors duration-fast"
+                    "flex h-7 items-center justify-between gap-sm rounded-md px-sm transition-colors duration-fast hover:text-sidebar-ink " +
+                    NAV_HEADING
                   }
                 >
                   <span className="flex items-center gap-xs">
                     {group.label}
-                    {/* The mark is the whole signal, not half of it. The
-                        heading used to brighten from `sidebar-ink-muted` to
-                        `sidebar-ink` as well; every rail label is now white,
-                        so the dot and the phrase carry it alone — which is
-                        what WCAG 1.4.1 asks for anyway. */}
+                    {/* The dot and the phrase carry it, not a change of
+                        colour — WCAG 1.4.1. */}
                     {holdsCurrent ? (
                       <>
                         <span aria-hidden="true" className="size-1.5 rounded-pill bg-sidebar-ink" />
@@ -240,9 +252,7 @@ export function Sidebar({
                   />
                 </button>
               ) : (
-                <p className="px-sm pb-xs text-caption font-medium text-sidebar-ink">
-                  {group.label}
-                </p>
+                <p className={"flex h-7 items-center px-sm " + NAV_HEADING}>{group.label}</p>
               )}
 
               {closed
@@ -282,12 +292,12 @@ export function Sidebar({
           row. Moved down from the header, which shared a row with the brand
           tile — a 36px chip with no room beside it to spare at 72px
           collapsed, so the toggle was what got clipped. Down here it is the
-          rail's own last row, same left edge as every entry above it, and
-          icon-only so the two sit comfortably side by side even at 72px. */}
+          rail's own last row, on the same left edge as every entry above it.
+          Collapsed the two stack, which keeps both on the icon column. */}
       <div
         className={
-          "flex shrink-0 items-center border-t border-sidebar-border py-md " +
-          (collapsed ? "justify-center gap-sm px-sm" : "justify-between gap-sm px-lg")
+          "flex shrink-0 items-center border-t border-sidebar-border py-sm " +
+          (collapsed ? "flex-col gap-xs px-sm" : "justify-between gap-sm pr-sm pl-lg")
         }
       >
         {footer}
@@ -298,12 +308,12 @@ export function Sidebar({
           aria-pressed={collapsed}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          className="shrink-0 rounded-md p-xs text-sidebar-ink transition-colors duration-fast hover:bg-sidebar-ink/6"
+          className="flex size-9 shrink-0 items-center justify-center rounded-md text-sidebar-ink-muted transition-colors duration-fast hover:bg-sidebar-ink/6 hover:text-sidebar-ink"
         >
           {collapsed ? (
-            <PanelLeftOpen aria-hidden="true" className="size-4" />
+            <PanelLeftOpen aria-hidden="true" className="size-[18px]" />
           ) : (
-            <PanelLeftClose aria-hidden="true" className="size-4" />
+            <PanelLeftClose aria-hidden="true" className="size-[18px]" />
           )}
           <span className="sr-only-label">{collapsed ? "Expand sidebar" : "Collapse sidebar"}</span>
         </button>
@@ -353,25 +363,16 @@ function SidebarLink({
       onFocus={show}
       onBlur={hide}
       className={
-        // `px-sm` rather than `px-md`: it puts the icon column on 16px, the
-        // same left edge as the brand tile, the group labels and the foot.
-        "flex items-center gap-sm rounded-md py-sm text-body transition-colors duration-fast " +
-        (collapsed ? "justify-center px-sm" : "px-sm") +
-        " " +
-        (active
-          ? // Active state is the fill plus `aria-current` (DESIGN.md §14) —
-            // no left rule.
-            "bg-sidebar-active-bg font-medium text-sidebar-ink"
-          : // Hover is deliberately weaker than the active fill. Both wore
-            // `sidebar-active-bg` before, so passing the pointer down the
-            // rail made every row impersonate the current page. An alpha
-            // modifier on `sidebar-ink` rather than a sixth rail token —
-            // the active badge below already takes one.
-            "text-sidebar-ink hover:bg-sidebar-ink/6")
+        // Expanded, `px-sm` puts the icon column on 16px — the same left edge
+        // as the brand mark, the headings and the foot. Collapsed, the row is
+        // a 40px square, so the fill reads as a button around the icon.
+        "flex shrink-0 items-center " +
+        (collapsed ? "size-10 justify-center self-center " : "h-9 gap-md px-sm ") +
+        navRowTone(active)
       }
     >
       <span className="relative shrink-0">
-        <Icon aria-hidden="true" className="size-4" />
+        <Icon aria-hidden="true" className={navIconTone(active)} />
         {/* Collapsing takes the count pill away with the label, and the
             count is the one thing on the row that is time-sensitive — a
             collapsed rail said nothing at all about work waiting. The dot

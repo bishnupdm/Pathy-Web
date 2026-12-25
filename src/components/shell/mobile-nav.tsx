@@ -9,6 +9,7 @@ import { useDialog } from "@/components/ui/use-dialog";
 import { BrandLockup } from "./brand-lockup";
 import { QuickBillButton } from "./quick-bill";
 import { isActive, isVisible, NAV_GROUPS } from "./nav-items";
+import { NAV_HEADING, navIconTone, navRowTone } from "./nav-row";
 import { tenantIdentity } from "./tenant-identity";
 import { ConnectionIndicator } from "./connection-indicator";
 
@@ -70,7 +71,7 @@ export function MobileNav({
         tabIndex={-1}
         className="relative flex h-full w-[280px] max-w-[85vw] flex-col bg-sidebar-gradient shadow-dialog outline-none"
       >
-        <div className="flex shrink-0 items-center justify-between gap-sm border-b border-sidebar-border px-lg py-lg">
+        <div className="flex shrink-0 items-center justify-between gap-sm border-b border-sidebar-border px-md py-md">
           <div className="min-w-0">
             <BrandLockup wordmark />
             {/* The same identity the rail shows, through the same function —
@@ -78,7 +79,7 @@ export function MobileNav({
                 used to disagree: it named the laboratory and the rail did
                 not. Omitted when empty, as there. */}
             {identity === "" ? null : (
-              <p className="mt-sm truncate text-caption text-sidebar-ink">{identity}</p>
+              <p className="mt-sm truncate px-xs text-caption text-sidebar-ink">{identity}</p>
             )}
           </div>
           <IconButton
@@ -93,13 +94,11 @@ export function MobileNav({
 
         <nav
           aria-label="Main navigation"
-          className="sidebar-scroll flex min-h-0 flex-1 flex-col gap-xs overflow-y-auto p-sm"
+          className="sidebar-scroll flex min-h-0 flex-1 flex-col gap-lg overflow-y-auto px-sm pt-sm pb-lg"
         >
           {groups.map((group) => (
-            <div key={group.id} className="flex flex-col gap-xs">
-              <p className="px-md pt-md pb-xs text-caption font-semibold text-sidebar-ink">
-                {group.label}
-              </p>
+            <div key={group.id} className="flex shrink-0 flex-col gap-[2px]">
+              <p className={"flex h-7 items-center px-sm " + NAV_HEADING}>{group.label}</p>
               {group.items.map((item) => {
                 const Icon = item.icon;
                 const active = isActive(pathname, item.href);
@@ -114,13 +113,10 @@ export function MobileNav({
                     onClick={onClose}
                     aria-current={active ? "page" : undefined}
                     className={
-                      "flex min-h-[44px] items-center gap-sm rounded-md px-md py-sm text-body transition-colors duration-fast " +
-                      (active
-                        ? "bg-sidebar-active-bg font-medium text-sidebar-ink"
-                        : "text-sidebar-ink hover:bg-sidebar-ink/6")
+                      "flex min-h-[44px] items-center gap-md px-sm py-sm " + navRowTone(active)
                     }
                   >
-                    <Icon aria-hidden="true" className="size-4 shrink-0" />
+                    <Icon aria-hidden="true" className={"shrink-0 " + navIconTone(active)} />
                     {item.label}
                   </Link>
                 );
@@ -130,7 +126,7 @@ export function MobileNav({
         </nav>
 
         <div className="shrink-0 border-t border-sidebar-border px-lg py-md">
-          <ConnectionIndicator />
+          <ConnectionIndicator rail />
         </div>
       </div>
     </div>

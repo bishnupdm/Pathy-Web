@@ -55,18 +55,34 @@ export function useOnline(): boolean {
   return online;
 }
 
-/** The rail's foot. Compact, and hidden entirely when the rail is collapsed. */
-export function ConnectionIndicator({ collapsed }: { collapsed?: boolean }) {
+/**
+ * The header's badge, and the rail's foot — a dot alone when collapsed.
+ *
+ * `rail` is for the dark surface, where online is a dot and a quiet word:
+ * it is the ordinary state, and its ink is only legible there. Offline
+ * keeps the filled badge: the loud treatment is spent on the state that
+ * needs somebody to notice it.
+ */
+export function ConnectionIndicator({ collapsed, rail }: { collapsed?: boolean; rail?: boolean }) {
   const online = useOnline();
 
   if (collapsed) {
     return (
-      <p className="flex justify-center" title={online ? "Online" : "Offline"}>
+      <p className="flex h-6 items-center justify-center" title={online ? "Online" : "Offline"}>
         <span
           aria-hidden="true"
-          className={"size-2 rounded-pill " + (online ? "bg-success" : "bg-warning-fill")}
+          className={"size-2 rounded-pill " + (online ? "bg-sidebar-online" : "bg-warning-fill")}
         />
         <span className="sr-only-label">{online ? "Online" : "Offline"}</span>
+      </p>
+    );
+  }
+
+  if (rail && online) {
+    return (
+      <p className="flex items-center gap-sm text-caption text-sidebar-ink-muted">
+        <span aria-hidden="true" className="size-2 rounded-pill bg-sidebar-online" />
+        Online
       </p>
     );
   }

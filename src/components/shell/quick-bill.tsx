@@ -31,11 +31,11 @@ export const QUICK_BILL_HREF = "/quickbill";
  * White on the rail is the strongest contrast the palette has (11.61:1 at
  * the head of the gradient, 16.81:1 at its foot), which is why this is the
  * one element here that inverts the rail instead of sitting on it. The
- * sheen, the glow and the hover shine are all `.quick-action` in
+ * surface and the hover shine are `.quick-action` in
  * `globals.css`, with every other literal; the geometry below is tokens
  * only.
  *
- * Collapsed, it keeps the circle and drops the label to `sr-only`, taking
+ * Collapsed, it is a 40px square like the entries under it and drops the label to `sr-only`, taking
  * the rail's shared tooltip the same way a nav entry does — a 72px rail
  * must still be able to say what the button is.
  *
@@ -44,7 +44,7 @@ export const QUICK_BILL_HREF = "/quickbill";
  * label stretched to fill what is left — that stretch is what pushed the
  * label's own text to the left again, so the pair read as left-aligned
  * despite the padding being even on both sides. Centred, the group reads
- * as a single pill-shaped action instead of a left-docked icon with a
+ * as a single action instead of a left-docked icon with a
  * trailing label.
  */
 export function QuickBillButton({
@@ -56,9 +56,8 @@ export function QuickBillButton({
   /** The 72px rail. Icon only, label to `sr-only`, tooltip on hover. */
   collapsed?: boolean;
   /**
-   * The off-canvas drawer, whose rows are `px-md` on a 44px touch target
-   * rather than the rail's `px-sm`. Matching it is what keeps this pill's
-   * icon on the same column as the entries under it.
+   * The off-canvas drawer, whose rows are 44px touch targets. This matches
+   * them.
    */
   touch?: boolean;
   /** The rail's shared tooltip. Reports label and rect, null on leave. */
@@ -76,7 +75,7 @@ export function QuickBillButton({
   return (
     // `px-sm` matches both lists' own padding, so the pill's edge lines up
     // with an entry's hover fill.
-    <div className={"shrink-0 px-sm pt-sm " + (collapsed ? "" : "pb-xs")}>
+    <div className="flex shrink-0 justify-center px-sm pt-md pb-xs">
       <button
         type="button"
         onMouseEnter={(event) => {
@@ -93,9 +92,9 @@ export function QuickBillButton({
           router.push(QUICK_BILL_HREF);
         }}
         className={
-          "quick-action flex w-full items-center justify-center rounded-pill text-body font-medium text-primary " +
+          "quick-action flex items-center justify-center rounded-md text-body font-semibold text-primary " +
           "transition-shadow duration-fast " +
-          (collapsed ? "p-sm" : touch ? "min-h-[44px] gap-sm px-md py-sm" : "gap-sm px-sm py-sm")
+          (collapsed ? "size-10" : touch ? "h-11 w-full gap-sm px-sm" : "h-10 w-full gap-sm px-sm")
         }
       >
         <Plus aria-hidden="true" className="size-4 shrink-0" />

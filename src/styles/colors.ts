@@ -86,6 +86,8 @@ export const sidebarColor = {
   inkMuted: "var(--color-sidebar-ink-muted)",
   activeBackground: "var(--color-sidebar-active-bg)",
   border: "var(--color-sidebar-border)",
+  /** The connection dot at the foot. */
+  online: "var(--color-sidebar-online)",
   /** The `.sidebar-scroll` thumb, at rest and on hover. */
   scrollbar: "var(--color-sidebar-scrollbar)",
   scrollbarHover: "var(--color-sidebar-scrollbar-hover)",
