@@ -11,6 +11,7 @@ import {
 } from "@/features/document-templates/chrome-bands";
 import type { ChromeEdit } from "@/features/document-templates/editable";
 import type { DocumentChrome } from "@/features/document-templates/types";
+import { documentDate } from "@/lib/document-time";
 import { code128bBars, code128bModuleCount } from "@/lib/barcode";
 import { formatMoney } from "@/lib/money";
 import type { BillDocument, BillLine, BillPaymentLine } from "./bill-document";
@@ -147,7 +148,7 @@ export function BillPreview({
           <dl className="bill-stamp">
             <div>
               <dt>Date</dt>
-              <dd data-numeric>{formatSheetDate(bill.raisedAt)}</dd>
+              <dd data-numeric>{documentDate(bill.raisedAt)}</dd>
             </div>
             <div>
               <dt>Order</dt>
@@ -299,7 +300,7 @@ function LineRow({ line }: { line: BillLine }) {
 function PaymentRow({ payment }: { payment: BillPaymentLine }) {
   return (
     <tr>
-      <td data-numeric>{formatSheetDate(payment.paidAt)}</td>
+      <td data-numeric>{documentDate(payment.paidAt)}</td>
       <td>{payment.number}</td>
       <td>
         {payment.method}
@@ -376,23 +377,6 @@ function Barcode({ value }: { value: string }) {
       ))}
     </svg>
   );
-}
-
-/**
- * `19/12/2026` — a fixed format, never locale-dependent on a financial
- * record.
- *
- * Deliberately not `lib/format.ts`'s `formatDate`: this is the bill's own
- * convention and has to match what `BillHtmlService` prints on the PDF, so
- * it is stated here beside the layout that uses it.
- */
-function formatSheetDate(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-
-  const day = String(date.getDate()).padStart(2, "0");
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  return `${day}/${month}/${String(date.getFullYear())}`;
 }
 
 /**

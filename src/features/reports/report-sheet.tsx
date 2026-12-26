@@ -11,6 +11,7 @@ import {
 } from "@/features/document-templates/chrome-bands";
 import type { ChromeEdit } from "@/features/document-templates/editable";
 import type { ChromeBody, DocumentChrome } from "@/features/document-templates/types";
+import { documentStamp } from "@/lib/document-time";
 import { code128bBars, code128bModuleCount } from "@/lib/barcode";
 import type {
   CultureBlock,
@@ -139,9 +140,9 @@ export function ReportSheet({
 
         {/* Who, what, and when — the three blocks a clinician's eye goes to
           before reading a single value. The barcode is for the scanner and
-          the number under it for the person holding the paper; both,
-          always, because a code with no readable number is unusable the
-          moment a scanner is out of reach. */}
+          the Order row below it for the person holding the paper. It is two
+          rows tall, so Order and Report sit level with the last two rows
+          beside them. */}
         <section className="report-identity">
           {/* Field for field, in the order `ReportHtmlService.patientBlock`
             prints them — the separator, the sentence case of the sex and
@@ -158,37 +159,36 @@ export function ReportSheet({
             )}
           </dl>
 
-          <dl className="report-facts">
-            <Fact label="Order" value={order.number} />
-            {order.priority === "ROUTINE" ? null : (
-              <Fact label="Priority" value={titleCase(order.priority)} />
-            )}
-            {/* The report number and its version are one fact and read as
-              one line. Null only where nothing has been generated — an
-              order that already carries a report names it. */}
-            {document.report === null ? null : (
-              <div className="report-issue">
-                <Fact label="Report" value={document.report.number} />
-                <Fact label="Version" value={String(document.report.version)} />
-              </div>
-            )}
-          </dl>
-
           <div className="report-stamps">
-            {body?.showBarcode === false ? null : (
-              <>
-                <Barcode value={order.number} />
-                <p className="report-barcode-text">{order.number}</p>
-              </>
-            )}
             {body?.showTimeline === false ? null : (
               <dl className="report-facts">
-                <Fact label="Registered" value={formatStamp(timeline.registeredAt)} numeric />
-                <Fact label="Collected" value={formatStamp(timeline.collectedAt)} numeric />
-                <Fact label="Received" value={formatStamp(timeline.receivedAt)} numeric />
-                <Fact label="Reported" value={formatStamp(timeline.reportedAt)} numeric />
+                <Fact label="Registered" value={documentStamp(timeline.registeredAt)} numeric />
+                <Fact label="Collected" value={documentStamp(timeline.collectedAt)} numeric />
+                <Fact label="Received" value={documentStamp(timeline.receivedAt)} numeric />
+                <Fact label="Reported" value={documentStamp(timeline.reportedAt)} numeric />
               </dl>
             )}
+          </div>
+          <div className="report-ordered">
+            {body?.showBarcode === false ? null : <Barcode value={order.number} />}
+            <dl className="report-facts">
+              <Fact label="Order" value={order.number} />
+              {order.priority === "ROUTINE" ? null : (
+                <Fact label="Priority" value={titleCase(order.priority)} />
+              )}
+              {/* The version prints only on a corrected report: both copies
+              carry one number, and this is what tells them apart. Null only
+              where nothing has been generated — an order that already
+              carries a report names it. */}
+              {document.report === null ? null : (
+                <div className="report-issue">
+                  <Fact label="Report" value={document.report.number} />
+                  {document.report.version > 1 ? (
+                    <Fact label="Version" value={String(document.report.version)} />
+                  ) : null}
+                </div>
+              )}
+            </dl>
           </div>
         </section>
 
@@ -271,7 +271,7 @@ function Section({ section, body }: { section: ReportDocumentSection; body?: Chr
           Specimen {section.specimen.barcode ?? "—"}
           {section.specimen.collectedAt === null
             ? null
-            : ` · collected ${formatStamp(section.specimen.collectedAt)}`}
+            : ` · collected ${documentStamp(section.specimen.collectedAt)}`}
         </p>
       )}
 
@@ -287,7 +287,7 @@ function Section({ section, body }: { section: ReportDocumentSection; body?: Chr
         <p className="report-attribution">
           Verified by {section.verifiedBy.name}
           {credentials(section.verifiedBy) === "" ? null : ` (${credentials(section.verifiedBy)})`}
-          {section.verifiedAt === null ? null : ` on ${formatStamp(section.verifiedAt)}`}
+          {section.verifiedAt === null ? null : ` on ${documentStamp(section.verifiedAt)}`}
         </p>
       )}
     </section>
@@ -577,27 +577,6 @@ function credentials(attribution: {
   registrationNumber: string | null;
 }): string {
   return [attribution.designation, attribution.registrationNumber].filter(Boolean).join(", ");
-}
-
-/**
- * A stamp as the document prints it, or an em dash.
- *
- * String work on an ISO instant, never arithmetic: this is a date being
- * displayed, not computed, and an unparseable one is shown as absent
- * rather than as `Invalid Date`.
- */
-function formatStamp(value: string | null): string {
-  if (value === null) return "—";
-
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-
-  const day = String(date.getDate()).padStart(2, "0");
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const hours = String(date.getHours()).padStart(2, "0");
-  const minutes = String(date.getMinutes()).padStart(2, "0");
-
-  return `${day}/${month}/${String(date.getFullYear())} ${hours}:${minutes}`;
 }
 
 /**

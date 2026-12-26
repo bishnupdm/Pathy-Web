@@ -166,10 +166,18 @@ describe("the report sheet", () => {
   it("carries the order number as a barcode and as readable digits", () => {
     render(<ReportSheet document={documentWith([urea])} />);
 
-    // Both, always: a code with no number under it is unusable the moment
-    // a scanner is out of reach.
+    // Both, always: a code with no number beside it is unusable the moment
+    // a scanner is out of reach. Once each: the Order row is the number.
     expect(screen.getByRole("img", { name: "Order number ORD-2026-000008" })).toBeTruthy();
-    expect(screen.getAllByText("ORD-2026-000008").length).toBeGreaterThan(1);
+    expect(screen.getAllByText("ORD-2026-000008")).toHaveLength(1);
+  });
+
+  it("prints its times in India time, as the PDF does", () => {
+    const document = documentWith([urea]);
+    const timeline = { ...document.timeline, registeredAt: "2026-12-19T20:00:00.000Z" };
+    render(<ReportSheet document={{ ...document, timeline }} />);
+    // 01:30 the next morning: the hour and the date both move.
+    expect(screen.getByText("20/12/2026 01:30")).toBeTruthy();
   });
 
   it("shows an em dash for a stamp that has not happened", () => {
@@ -190,6 +198,19 @@ describe("the report sheet", () => {
     const notice = document.querySelector(".report-interim");
     expect(notice?.textContent).toContain("Interim report");
     expect(notice?.textContent).toContain("Lipid Profile, TSH");
+  });
+
+  it("prints a version on a corrected report only", () => {
+    const numbered = (version: number) => ({
+      ...documentWith([urea]),
+      report: { number: "R2600456", version, releasedAt: null },
+    });
+    const { rerender } = render(<ReportSheet document={numbered(1)} />);
+    expect(screen.getByText("R2600456")).toBeTruthy();
+    expect(screen.queryByText("Version")).toBeNull();
+
+    rerender(<ReportSheet document={numbered(2)} />);
+    expect(screen.getByText("Version")).toBeTruthy();
   });
 
   it("says so plainly when nothing has been reported at all", () => {
