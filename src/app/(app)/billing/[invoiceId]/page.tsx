@@ -160,8 +160,8 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
         if (controller.signal.aborted) return;
         setError(
           caught instanceof ApiError && caught.status === 404
-            ? "That invoice does not exist in this laboratory."
-            : "Could not load this invoice.",
+            ? "That bill does not exist in this laboratory."
+            : "Could not load this bill.",
         );
         setLoading(false);
       });
@@ -241,13 +241,13 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
     return () => controller.abort();
   }, [orderId, canSeeOrder]);
 
-  if (loading) return <DetailSkeleton label="Loading the invoice" />;
+  if (loading) return <DetailSkeleton label="Loading the bill" />;
 
   if (error || !invoice) {
     return (
       <div className="flex flex-col gap-md">
         <p role="alert" className="text-body text-ink">
-          {error ?? "Could not load this invoice."}
+          {error ?? "Could not load this bill."}
         </p>
         <Link href="/billing" className="text-body text-primary hover:underline">
           ← Back to billing
@@ -347,7 +347,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
             <Breadcrumbs
               crumbs={[{ label: "Billing", href: "/billing" }, { label: invoice.invoiceNumber }]}
             />
-            <h1 className="sr-only-label">Invoice {invoice.invoiceNumber}</h1>
+            <h1 className="sr-only-label">Bill {invoice.invoiceNumber}</h1>
             {/* Kept, where the rest went: it is the one fact about this
               record that is a claim rather than an identifier, and the
               document states a balance rather than a status. */}
@@ -415,7 +415,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
             invoice.paidAmount === "0.00" &&
             can("billing:create") ? (
               <Button type="button" variant="destructive" onClick={() => setCancelling(true)}>
-                Cancel invoice
+                Cancel bill
               </Button>
             ) : null}
           </div>
@@ -501,7 +501,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
               and `paid_amount` is a SQL sum. `MoneySummary` has nowhere to
               put arithmetic even if somebody wanted to add some. */}
             <MoneySummary
-              caption={`Totals for invoice ${invoice.invoiceNumber}`}
+              caption={`Totals for bill ${invoice.invoiceNumber}`}
               rows={[
                 { label: "Subtotal", value: formatMoney(invoice.subtotal) },
                 { label: "Discount", value: formatMoney(invoice.discount), negative: true },
@@ -567,7 +567,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
                 <p className="text-body text-ink">
                   <span data-numeric>{formatMoney(voiding.amount)}</span>
                   {" taken on "}
-                  {formatDateTime(voiding.paidAt)} will stop counting towards this invoice.
+                  {formatDateTime(voiding.paidAt)} will stop counting towards this bill.
                 </p>
                 <p className="text-small text-ink-secondary">
                   The payment is not deleted — it stays in the history marked{" "}
@@ -590,7 +590,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
         >
           {voiding === null ? null : (
             <MoneySummary
-              caption="What this invoice will owe"
+              caption="What this bill will owe"
               rows={[
                 { label: "Balance now", value: formatMoney(invoice.balanceAmount) },
                 {
@@ -609,14 +609,14 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
 
         <ConfirmDialog
           open={cancelling}
-          title="Cancel this invoice?"
+          title="Cancel this bill?"
           consequence={
             <>
-              The invoice is withdrawn and the case it bills becomes editable again. Nothing has
-              been received against it, so no money is affected.
+              The bill is withdrawn and its case becomes editable again. Nothing has been received
+              against it, so no money is affected.
             </>
           }
-          confirmLabel="Cancel invoice"
+          confirmLabel="Cancel bill"
           cancelLabel="Keep it"
           tone="destructive"
           busy={busy}
@@ -626,7 +626,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
             setCancelling(false);
             setError(null);
           }}
-          onConfirm={() => void act(`/api/v1/invoices/${invoice.id}/cancel`, "Invoice cancelled")}
+          onConfirm={() => void act(`/api/v1/invoices/${invoice.id}/cancel`, "Bill cancelled")}
         >
           <p className="text-small text-ink-secondary">
             <span className="font-mono">{invoice.invoiceNumber}</span>
@@ -688,7 +688,7 @@ function TransactionHistory({
     return (
       <SurfacePanel title="Transaction history" bodyClassName="px-xl py-lg">
         <p className="text-body text-ink-secondary">
-          Nothing has been received against this invoice yet.
+          Nothing has been received against this bill yet.
         </p>
       </SurfacePanel>
     );
@@ -697,9 +697,7 @@ function TransactionHistory({
   return (
     <SurfacePanel title="Transaction history" bodyClassName="overflow-x-auto">
       <table className="w-full border-collapse text-small">
-        <caption className="sr-only-label">
-          Payments against invoice {invoice.invoiceNumber}
-        </caption>
+        <caption className="sr-only-label">Payments against bill {invoice.invoiceNumber}</caption>
         <thead>
           <tr className="border-b border-border bg-surface-subtle text-left">
             <th scope="col" className="px-lg py-sm text-caption font-semibold text-ink-secondary">

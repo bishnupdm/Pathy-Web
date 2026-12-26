@@ -221,7 +221,7 @@ describe("voiding a payment", () => {
     await openInvoice();
     await userEvent.click(voidButton());
 
-    const consequence = dialog().getByText(/will stop counting towards this invoice/);
+    const consequence = dialog().getByText(/will stop counting towards this bill/);
     expect(consequence.textContent).toContain("₹500.00");
     expect(dialog().getByText(/stays in the history marked/).textContent).toContain("Voided");
     expect(dialog().getByText(/cannot be undone/)).toBeTruthy();
@@ -231,7 +231,7 @@ describe("voiding a payment", () => {
     await openInvoice();
     await userEvent.click(voidButton());
 
-    const rows = within(dialog().getByLabelText("What this invoice will owe"))
+    const rows = within(dialog().getByLabelText("What this bill will owe"))
       .getAllByRole("definition")
       .map((row) => row.textContent);
 

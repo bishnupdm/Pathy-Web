@@ -36,7 +36,7 @@ import type { BillPageSize } from "./print-preference";
  * in a module variable rather than a cookie, so injected script cannot read
  * it (docs/API.md §9). A browser following an `<a href>` would send
  * neither. The bytes are fetched like any other call and handed to a new
- * tab as an object URL — the same arrangement `ReportPreviewButton` uses.
+ * tab as an object URL — the same arrangement `useReportPreview` uses.
  *
  * ## It sits under the sheet
  *

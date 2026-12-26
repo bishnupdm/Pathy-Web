@@ -289,6 +289,11 @@ describe("landingPath", () => {
     }
   });
 
+  it("starts on patients though Cases sits above it in the rail", () => {
+    expect(landingPath(can(["order:read", "patient:read"]))).toBe("/patients");
+    expect(landingPath(can(["order:read"]))).toBe("/orders");
+  });
+
   it("never sends somebody without dashboard:read to the dashboard", () => {
     // The loop guarantee: `/dashboard` is what redirects these callers on.
     for (const permissions of [

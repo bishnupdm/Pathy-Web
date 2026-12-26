@@ -257,12 +257,12 @@ describe("a pending search when the reader presses Back", () => {
     await waitFor(() => expect(asked("invoices")).toContain("status=PAID"));
 
     const push = vi.spyOn(window.history, "pushState");
-    type("Search invoices", "inv");
+    type("Search bills", "inv");
     await back();
 
     expect(window.location.pathname + window.location.search).toBe("/billing");
     expect(push).not.toHaveBeenCalled();
-    expect((screen.getByLabelText("Search invoices") as HTMLInputElement).value).toBe("");
+    expect((screen.getByLabelText("Search bills") as HTMLInputElement).value).toBe("");
     // The screen's own default is back, and it is asking for it.
     await waitFor(() => expect(asked("invoices")).toContain("status=OUTSTANDING"));
     expect(asked("invoices")).not.toContain("search=inv");

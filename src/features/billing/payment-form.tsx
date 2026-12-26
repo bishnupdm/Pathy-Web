@@ -220,7 +220,7 @@ export function PaymentForm({
       setError(
         caught instanceof ApiError
           ? caught.message
-          : "Could not record the payment. Reload the invoice and try again.",
+          : "Could not record the payment. Reload the bill and try again.",
       );
     } finally {
       settling.current = false;
@@ -278,7 +278,7 @@ export function PaymentForm({
         ) : null}
 
         <div>
-          <p className="text-caption text-ink-muted">Invoice</p>
+          <p className="text-caption text-ink-muted">Bill</p>
           <p className="font-mono text-body text-ink">{invoice.invoiceNumber}</p>
         </div>
 
@@ -286,9 +286,9 @@ export function PaymentForm({
             the figure on the drawer and the figure behind it cannot be
             formatted two different ways. Both are server decimal strings. */}
         <MoneySummary
-          caption="Invoice balance"
+          caption="Bill balance"
           rows={[
-            { label: "Invoice total", value: formatMoney(invoice.total) },
+            { label: "Bill total", value: formatMoney(invoice.total) },
             { label: "Already paid", value: formatMoney(invoice.paidAmount) },
             { label: "Outstanding", value: formatMoney(invoice.balanceAmount), emphasis: true },
           ]}
@@ -322,7 +322,7 @@ export function PaymentForm({
               {formatMoney(invoice.balanceAmount)}
             </p>
             <p className="mt-xs text-caption text-ink-muted">
-              The whole outstanding balance. This settles the invoice.
+              The whole outstanding balance. This settles the bill.
             </p>
           </div>
         ) : (
@@ -340,7 +340,7 @@ export function PaymentForm({
                   : remaining === null
                     ? `Anything up to the ${formatMoney(invoice.balanceAmount)} owed.`
                     : settlesInFull
-                      ? "That is the whole balance — this settles the invoice."
+                      ? "That is the whole balance — this settles the bill."
                       : undefined
               }
               onChange={(event) => setAmount(event.target.value)}

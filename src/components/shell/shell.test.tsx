@@ -344,7 +344,7 @@ describe("isVisible", () => {
 });
 
 describe("navigation for the default roles", () => {
-  // `Visits`, `Orders`, `Queues`, `Specimen reception` and `Billing` are
+  // `Visits`, `Queues`, `Specimen reception` and `Billing` are
   // pulled from the rail for now, regardless of permission — see
   // HIDDEN_PAGES.md at the repo root. `operationsFor` reflects that; it is
   // `tabsFor` (reading `visibleTabs` directly, untouched by the hide) that
@@ -359,21 +359,26 @@ describe("navigation for the default roles", () => {
   // both lists, or in `operationsFor` alone where the four queues are not
   // theirs — a doctor is the clearest case.
   it("shows a receptionist the front-desk entries and no laboratory queue", () => {
-    expect(operationsFor(DEFAULT_ROLES.receptionist)).toEqual(["Patients", "Bills", "Reports"]);
+    expect(operationsFor(DEFAULT_ROLES.receptionist)).toEqual([
+      "Cases",
+      "Patients",
+      "Bills",
+      "Reports",
+    ]);
     // No `sample:read` and no `result:read`: two of the four queues are not
     // theirs, and they are absent from the tab row rather than disabled.
     expect(tabsFor(DEFAULT_ROLES.receptionist)).toEqual(["Reports", "Deliveries"]);
   });
 
   it("shows a sample collector only collection and its context", () => {
-    expect(operationsFor(DEFAULT_ROLES.sampleCollector)).toEqual(["Patients"]);
+    expect(operationsFor(DEFAULT_ROLES.sampleCollector)).toEqual(["Cases", "Patients"]);
     // One tab, which is the merge's one real cost: they reach `/operations`
     // and find only the queue they work.
     expect(tabsFor(DEFAULT_ROLES.sampleCollector)).toEqual(["Collection"]);
   });
 
   it("shows a technician the reception desk and the laboratory queue", () => {
-    expect(operationsFor(DEFAULT_ROLES.technician)).toEqual(["Patients"]);
+    expect(operationsFor(DEFAULT_ROLES.technician)).toEqual(["Cases", "Patients"]);
     // `sample:receive` — held by the Technician role and not by the
     // Verifier, Collector or Branch Manager roles — still decides the tab
     // row even though `Specimen reception`'s own rail entry is hidden.
@@ -392,7 +397,7 @@ describe("navigation for the default roles", () => {
   });
 
   it("shows a verifier the queue and both report surfaces", () => {
-    expect(operationsFor(DEFAULT_ROLES.verifier)).toEqual(["Patients", "Reports"]);
+    expect(operationsFor(DEFAULT_ROLES.verifier)).toEqual(["Cases", "Patients", "Reports"]);
     expect(tabsFor(DEFAULT_ROLES.verifier)).toEqual([
       "Collection",
       "Laboratory",
@@ -412,7 +417,12 @@ describe("navigation for the default roles", () => {
     // Excluded by the base `result:read`, not by `anyOf`. Holding none of the
     // four tabs, they are offered no `Operations` entry either (which is now
     // true of every role, `Queues` being hidden outright).
-    expect(operationsFor(DEFAULT_ROLES.accountant)).toEqual(["Dashboard", "Patients", "Bills"]);
+    expect(operationsFor(DEFAULT_ROLES.accountant)).toEqual([
+      "Dashboard",
+      "Cases",
+      "Patients",
+      "Bills",
+    ]);
     expect(tabsFor(DEFAULT_ROLES.accountant)).toEqual([]);
   });
 
@@ -420,7 +430,7 @@ describe("navigation for the default roles", () => {
     // The register is `report:read`, which a referring doctor holds — the
     // same code that gives them the `Reports` tab below. It lists only the
     // branches their membership authorises, as every list here does.
-    expect(operationsFor(DEFAULT_ROLES.doctor)).toEqual(["Patients", "Reports"]);
+    expect(operationsFor(DEFAULT_ROLES.doctor)).toEqual(["Cases", "Patients", "Reports"]);
     // `tabsFor` is where this still shows: the two queues it used to hide
     // from them must not arrive with it even once `Queues` itself is back —
     // `result:read` alone describes a doctor (§S.3 S-6) and `report:deliver`

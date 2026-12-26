@@ -38,6 +38,7 @@ export function Menu({
   trigger,
   label,
   align = "end",
+  bordered = false,
   children,
 }: {
   /** The button's content. The component supplies the button itself. */
@@ -45,6 +46,8 @@ export function Menu({
   /** The trigger's accessible name. */
   label: string;
   align?: "start" | "end";
+  /** Beside other buttons, where a bare icon would not read as one. */
+  bordered?: boolean;
   /** `MenuItem`s, `MenuSeparator`s and `MenuLabel`s. */
   children: ReactNode;
 }) {
@@ -143,7 +146,12 @@ export function Menu({
             setOpen(true);
           }
         }}
-        className="inline-flex items-center gap-sm rounded-md px-sm py-xs text-small text-ink-secondary transition-colors duration-fast hover:bg-surface-subtle hover:text-ink"
+        className={
+          "inline-flex items-center gap-sm rounded-md text-small text-ink-secondary transition-colors duration-fast hover:bg-surface-subtle hover:text-ink " +
+          (bordered
+            ? "h-(--control-height-desktop) border border-border-strong bg-surface px-md"
+            : "px-sm py-xs")
+        }
       >
         {trigger}
       </button>
@@ -183,7 +191,7 @@ export function MenuSeparator() {
  * One action.
  *
  * `data-menu-item` is what the arrow-key handler walks, so anything added to
- * a menu that should be reachable must carry it.
+ * a menu that should be reachable must carry it. Choosing one closes the menu.
  */
 export function MenuItem({
   onSelect,
@@ -196,13 +204,18 @@ export function MenuItem({
   tone?: "default" | "danger";
   children: ReactNode;
 }) {
+  const close = useContext(MenuCloseContext);
+
   return (
     <button
       type="button"
       role="menuitem"
       data-menu-item
       disabled={disabled}
-      onClick={onSelect}
+      onClick={() => {
+        close();
+        onSelect();
+      }}
       className={
         "flex w-full items-center gap-sm px-md py-sm text-left text-small transition-colors duration-fast " +
         "disabled:cursor-not-allowed disabled:text-ink-disabled " +

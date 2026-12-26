@@ -1,9 +1,8 @@
 "use client";
 
 import { use, useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CalendarPlus, ChevronLeft, FilePlus2 } from "lucide-react";
+import { CalendarPlus, FilePlus2 } from "lucide-react";
 
 import { ApiError, apiData, apiRequest } from "@/lib/api-client";
 import type { ApiMeta } from "@/lib/api-client";
@@ -12,6 +11,7 @@ import { useBranch } from "@/lib/branch-context";
 import { useToast } from "@/lib/use-toast";
 import { useUrlFilter } from "@/lib/use-url-filter";
 import { Alert } from "@/components/ui/alert";
+import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/data-table";
 import { Pagination } from "@/components/ui/pagination";
@@ -122,15 +122,7 @@ export default function PatientDetailPage({ params }: { params: Promise<{ patien
       </Alert>
     );
 
-  const back = (
-    <Link
-      href="/patients"
-      className="inline-flex w-fit items-center gap-xs text-small text-ink-secondary hover:text-ink hover:underline"
-    >
-      <ChevronLeft aria-hidden="true" className="size-4" />
-      Patients
-    </Link>
-  );
+  const back = <BackLink href="/patients">Patients</BackLink>;
 
   if (patient === null || history === null) {
     return failure === null ? (

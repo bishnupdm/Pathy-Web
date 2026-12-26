@@ -273,7 +273,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
         <div className="flex items-center gap-md border-b border-border px-lg">
           <Search aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />
           <label htmlFor="command-palette-input" className="sr-only-label">
-            Search patients, cases, samples, visits, reports and invoices
+            Search patients, cases, samples, visits, reports and bills
           </label>
           <input
             ref={inputRef}
@@ -391,7 +391,7 @@ function Row({
 }
 
 function groupHits(hits: readonly Hit[]): [string, Hit[]][] {
-  const order = ["Patients", "Cases", "Samples", "Visits", "Reports", "Invoices"];
+  const order = ["Patients", "Cases", "Samples", "Visits", "Reports", "Bills"];
   const map = new Map<string, Hit[]>();
   for (const hit of hits) {
     const bucket = map.get(hit.group);
@@ -520,11 +520,11 @@ async function runSearch(
     if (!row.id) continue;
     hits.push({
       id: `invoice-${row.id}`,
-      group: "Invoices",
+      group: "Bills",
       identifier: row.invoiceNumber ?? "",
       // A decimal string straight from the server. Never parsed, never
       // added to (AGENTS.md, Money).
-      title: row.balanceAmount ? `Balance ${row.balanceAmount}` : "Invoice",
+      title: row.balanceAmount ? `Balance ${row.balanceAmount}` : "Bill",
       meta: row.status ?? undefined,
       href: `/billing/${row.id}`,
     });

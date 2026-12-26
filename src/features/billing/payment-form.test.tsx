@@ -104,9 +104,7 @@ describe("the payment drawer", () => {
     expect(drawer.getByRole("radio", { name: /Full payment/ })).toHaveProperty("checked", true);
     // No input to mis-key in full mode.
     expect(drawer.queryByLabelText(/Amount/)).toBeNull();
-    expect(
-      drawer.getByText("The whole outstanding balance. This settles the invoice."),
-    ).toBeTruthy();
+    expect(drawer.getByText("The whole outstanding balance. This settles the bill.")).toBeTruthy();
 
     await record(drawer);
 
@@ -158,7 +156,7 @@ describe("the payment drawer", () => {
     await userEvent.click(drawer.getByRole("radio", { name: /Part payment/ }));
     await userEvent.click(drawer.getByRole("button", { name: "Pay full balance — ₹600.00" }));
 
-    expect(drawer.getByText("That is the whole balance — this settles the invoice.")).toBeTruthy();
+    expect(drawer.getByText("That is the whole balance — this settles the bill.")).toBeTruthy();
     expect(projection(drawer)).toEqual(["₹600.00", "−₹600.00", "₹0.00"]);
   });
 

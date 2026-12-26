@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
 import { Pencil } from "lucide-react";
 
 import { IconAction } from "@/components/ui/icon-link";
@@ -8,10 +9,15 @@ import { formatMoney, toMinorUnits } from "@/lib/money";
 import { ageSex, knownBirthDate, patientName } from "./types";
 import type { Patient } from "./types";
 
+export interface PatientFact {
+  label: string;
+  value: ReactNode;
+}
+
 /**
  * Who this is, once.
  *
- * The page's only heading: the name used to be in the breadcrumb, the title
+ * The patient page's only heading: the name used to be in the breadcrumb, the title
  * and here. A detail nobody recorded is left out rather than shown as a dash.
  */
 export function PatientIdentityCard({
@@ -19,6 +25,8 @@ export function PatientIdentityCard({
   dueAmount,
   onEdit,
   actions,
+  href,
+  about,
 }: {
   patient: Patient;
   /** Absent for a caller who may not read bills. */
@@ -27,9 +35,16 @@ export function PatientIdentityCard({
   onEdit?: () => void;
   /** What starts work for this patient; the main one last. */
   actions?: ReactNode;
+  /**
+   * The patient's own page, on a page about something else. The name is then
+   * a link and no longer the heading of the page.
+   */
+  href?: string;
+  /** What that page has to say beside the name, in place of the record. */
+  about?: readonly PatientFact[];
 }) {
   const born = knownBirthDate(patient);
-  const facts: { label: string; value: ReactNode }[] = [
+  const facts: readonly PatientFact[] = about ?? [
     ...(born === null
       ? []
       : [
@@ -68,9 +83,17 @@ export function PatientIdentityCard({
           </span>
           <div className="min-w-0">
             <div className="flex items-center gap-sm">
-              <h1 className="min-w-0 text-section-title font-semibold break-words text-ink">
-                {patientName(patient)}
-              </h1>
+              {href === undefined ? (
+                <h1 className="min-w-0 text-section-title font-semibold break-words text-ink">
+                  {patientName(patient)}
+                </h1>
+              ) : (
+                <h2 className="min-w-0 text-section-title font-semibold break-words text-ink">
+                  <Link href={href} className="hover:text-primary hover:underline">
+                    {patientName(patient)}
+                  </Link>
+                </h2>
+              )}
               {onEdit ? (
                 <IconAction
                   label="Edit patient"

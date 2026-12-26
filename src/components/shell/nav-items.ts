@@ -104,12 +104,12 @@ export const OPERATIONS: readonly NavItem[] = [
     permission: "dashboard:read",
     icon: LayoutDashboard,
   },
+  { href: "/orders", label: "Cases", permission: "order:read", icon: ClipboardList },
   { href: "/patients", label: "Patients", permission: "patient:read", icon: Users },
   // The all-bills ledger (distinct from the hidden `/billing` entry above —
   // see HIDDEN_PAGES.md). Same data, same permission; a different screen.
   { href: "/bills", label: "Bills", permission: "billing:read", icon: Receipt },
   { href: "/visits", label: "Visits", permission: "visit:read", icon: CalendarCheck },
-  { href: "/orders", label: "Cases", permission: "order:read", icon: ClipboardList },
   // **Operations — the four queues on one screen.**
   //
   // `Collection`, `Laboratory`, `Reports` and `Deliveries` were four entries
@@ -299,13 +299,12 @@ export const NAV_GROUPS: readonly NavGroup[] = [
  */
 const HIDDEN_HREFS: ReadonlySet<string> = new Set([
   "/visits",
-  "/orders",
   "/operations",
   "/reception",
   "/billing",
   // **Roles**, pulled by explicit instruction while access moves to being
   // configured per member rather than per role. Hidden the same way as the
-  // five above and for the same reason it is a navigation-only change: the
+  // four above and for the same reason it is a navigation-only change: the
   // role screen, `GET/PUT /roles`, the `role:*` codes and every grant they
   // back are untouched, and `/settings/members` still shows and assigns the
   // roles a membership holds. Nothing may be gated on a role's *name*

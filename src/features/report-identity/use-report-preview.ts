@@ -3,8 +3,6 @@
 import { useState } from "react";
 
 import { apiBlob } from "@/lib/api-client";
-import { Alert } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { renderFailure } from "@/features/reports/types";
 import type { RenderFailure } from "@/features/reports/types";
 
@@ -22,8 +20,8 @@ import type { RenderFailure } from "@/features/reports/types";
  * ## Why it says "preview"
  *
  * Phase 12.1 stores nothing releasable — no report number, no version, no
- * release — and the document itself is watermarked to say so. Calling the
- * button anything else would promise a document this slice cannot produce;
+ * release — and the document itself is watermarked to say so. Calling it
+ * anything else would promise a document this slice cannot produce;
  * Phase 12.2 is what turns it into one.
  *
  * A **503** from here means there is no Chromium to render with, which is a
@@ -32,7 +30,7 @@ import type { RenderFailure } from "@/features/reports/types";
  * the screen where somebody is checking a letterhead, and "something went
  * wrong" would send them looking at the letterhead.
  */
-export function ReportPreviewButton({ orderId }: { orderId: string }) {
+export function useReportPreview(orderId: string) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<RenderFailure | null>(null);
 
@@ -57,17 +55,5 @@ export function ReportPreviewButton({ orderId }: { orderId: string }) {
     }
   }
 
-  return (
-    <span className="flex flex-col items-end gap-xs">
-      <Button type="button" loading={busy} loadingLabel="Rendering…" onClick={() => void open()}>
-        Report preview
-      </Button>
-
-      {failure ? (
-        <Alert tone={failure.tone} title={failure.title} className="max-w-100 text-left">
-          {failure.message}
-        </Alert>
-      ) : null}
-    </span>
-  );
+  return { open, busy, failure };
 }

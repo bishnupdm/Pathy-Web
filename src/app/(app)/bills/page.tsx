@@ -173,7 +173,7 @@ export default function BillsPage() {
     setCancelError(null);
     try {
       await apiData(`/api/v1/invoices/${invoice.id}/cancel`, { method: "POST" });
-      toast.success("Invoice cancelled", invoice.invoiceNumber);
+      toast.success("Bill cancelled", invoice.invoiceNumber);
       setCancelling(null);
       refresh();
     } catch (caught) {
@@ -206,7 +206,7 @@ export default function BillsPage() {
       <div className="no-print flex flex-col gap-xl">
         <PageHeader
           title="All bills"
-          description="Every invoice raised at the branches you work in."
+          description="Every bill made at the branches you work in."
           action={
             <div className="flex flex-wrap items-center gap-sm">
               <ExportPlaceholder />
@@ -319,7 +319,7 @@ export default function BillsPage() {
                 ) : (
                   <EmptyState
                     title="No bills in the last 7 days."
-                    description="An invoice is raised from a case."
+                    description="A bill is made from a case."
                     action={
                       <Button
                         type="button"
@@ -362,14 +362,14 @@ export default function BillsPage() {
 
         <ConfirmDialog
           open={cancelling !== null}
-          title="Cancel this invoice?"
+          title="Cancel this bill?"
           consequence={
             <>
-              The invoice is withdrawn and the case it bills becomes editable again. Nothing has
-              been received against it, so no money is affected.
+              The bill is withdrawn and its case becomes editable again. Nothing has been received
+              against it, so no money is affected.
             </>
           }
-          confirmLabel="Cancel invoice"
+          confirmLabel="Cancel bill"
           cancelLabel="Keep it"
           tone="destructive"
           busy={cancelBusy}
@@ -617,7 +617,7 @@ function BillsTable({
                           label={`More actions for ${row.invoiceNumber}`}
                         >
                           <MenuItem tone="danger" onSelect={() => onCancel(row)}>
-                            Cancel invoice…
+                            Cancel bill…
                           </MenuItem>
                         </Menu>
                       ) : null}

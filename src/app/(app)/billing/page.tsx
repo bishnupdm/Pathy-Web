@@ -111,7 +111,7 @@ export default function BillingPage() {
   const columns: Column<Invoice>[] = [
     {
       key: "invoiceNumber",
-      header: "Invoice",
+      header: "Bill",
       width: "170px",
       render: (row) => (
         <Link
@@ -210,7 +210,7 @@ export default function BillingPage() {
     <div className="flex flex-col gap-xl">
       <PageHeader
         title="Billing"
-        description="Invoices and outstanding balances at the branches you work in."
+        description="Bills and outstanding balances at the branches you work in."
         action={
           can("order:read") ? (
             <Link href="/orders">
@@ -229,8 +229,8 @@ export default function BillingPage() {
       <FilterBar
         search={
           <SearchInput
-            label="Search invoices"
-            placeholder="Invoice or reg. no., patient name or ID…"
+            label="Search bills"
+            placeholder="Bill or reg. no., patient name or ID…"
             value={list.search}
             onChange={(event) => list.setSearch(event.target.value)}
             onClear={() => list.setSearch("")}
@@ -290,20 +290,18 @@ export default function BillingPage() {
         rows={list.rows}
         rowKey={(row) => row.id}
         rowHref={(row) => `/billing/${row.id}`}
-        caption="Invoices at the branches you work in"
+        caption="Bills at the branches you work in"
         loading={list.loading}
-        loadingLabel="Loading invoices"
+        loadingLabel="Loading bills"
         emptyState={
           <EmptyState
             title={
-              status === "OUTSTANDING"
-                ? "Nothing is outstanding."
-                : "No invoices match these filters."
+              status === "OUTSTANDING" ? "Nothing is outstanding." : "No bills match these filters."
             }
             description={
               status === "OUTSTANDING"
-                ? "Every invoice at these branches is settled."
-                : "An invoice is raised from a case."
+                ? "Every bill at these branches is settled."
+                : "A bill is made from a case."
             }
           />
         }

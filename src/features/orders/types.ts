@@ -160,6 +160,16 @@ export const PRIORITY_LABEL: Record<OrderPriority, string> = {
   STAT: "Stat",
 };
 
+export const ORDER_ITEM_TONE: Record<
+  OrderItemStatus,
+  "pending" | "processing" | "completed" | "cancelled"
+> = {
+  PENDING: "pending",
+  IN_PROGRESS: "processing",
+  COMPLETED: "completed",
+  CANCELLED: "cancelled",
+};
+
 /**
  * An ordered test's own status, as a person reads it.
  *

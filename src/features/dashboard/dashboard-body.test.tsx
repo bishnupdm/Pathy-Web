@@ -54,7 +54,7 @@ describe("the dashboard body", () => {
     render(<DashboardPage />);
 
     expect(await screen.findByText("No urgent cases are open.")).toBeTruthy();
-    expect(screen.queryByText("Every invoice is settled.")).toBeNull();
+    expect(screen.queryByText("Every bill is settled.")).toBeNull();
     expect(screen.queryByText("Work waiting at each step")).toBeNull();
   });
 
@@ -81,7 +81,7 @@ describe("the dashboard body", () => {
     render(<DashboardPage />);
 
     expect(
-      await screen.findByRole("link", { name: /View all 7.*Invoices with a balance/ }),
+      await screen.findByRole("link", { name: /View all 7.*Bills with a balance/ }),
     ).toBeTruthy();
     expect(screen.getByText("INV-1 · P-1")).toBeTruthy();
   });

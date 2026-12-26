@@ -156,6 +156,7 @@ vi.mock("@/lib/api-client", () => ({
     // No report generated yet — the header's button renders its offer rather
     // than a link to one.
     if (path.endsWith("/report")) return Promise.resolve(null);
+    if (path.startsWith("/api/v1/invoices")) return Promise.resolve([]);
     return Promise.resolve(order);
   },
   apiRequest: () => Promise.resolve({ data: [] }),
@@ -206,7 +207,7 @@ function statusOf(testName: string): string {
   const cell = screen.getByText(testName).closest("td");
   const row = cell?.closest("tr");
   if (!row) throw new Error(`no row found for ${testName}`);
-  // Second cell is Status — the table is Item · Status · Price · Discount · Net.
+  // Second cell is Status — the table is Test · Status · Price · Results.
   const cells = within(row).getAllByRole("cell");
   return cells[1]?.textContent?.trim() ?? "";
 }
@@ -224,10 +225,9 @@ describe("the order screen's status column", () => {
   it("reads each line's status in words", async () => {
     await openOrder();
 
-    expect(statusOf("Lipid Profile")).toBe("In progress");
-    expect(statusOf("Complete Blood Count")).toBe("Pending");
-    expect(statusOf("Liver Function")).toBe("Completed");
-    // A cancelled line keeps its badge, so its glyph rides along with the word.
+    expect(statusOf("Lipid Profile")).toContain("In progress");
+    expect(statusOf("Complete Blood Count")).toContain("Pending");
+    expect(statusOf("Liver Function")).toContain("Completed");
     expect(statusOf("Erythrocyte Sedimentation Rate")).toContain("Cancelled");
   });
 

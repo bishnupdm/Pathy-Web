@@ -106,12 +106,13 @@ const ITEM_BY_HREF = new Map(ALL_ITEMS.map((item) => [item.href, item]));
 /**
  * The first screen this caller can actually open, or `null` for nobody.
  *
- * Four steps, each a fallback for the one before:
+ * Five steps, each a fallback for the one before:
  *
  * 1. `/dashboard`, when they may read it.
  * 2. The persona's preferred workspace.
- * 3. The declared navigation order — operations first, administration last.
- * 4. `null`, meaning this session has no screen at all. A caller gets this
+ * 3. `/patients`, when they may read it.
+ * 4. The declared navigation order — operations first, administration last.
+ * 5. `null`, meaning this session has no screen at all. A caller gets this
  *    by holding none of the read permissions in the rail, which is possible
  *    (a membership with an empty role) and must not be answered with a
  *    redirect to somewhere that redirects back.
@@ -123,6 +124,9 @@ export function landingPath(can: (permission: string) => boolean): string | null
   const candidates = [
     "/dashboard",
     ...preferred(derivePersona(can), can),
+    // Named, because `Cases` sits above it in the rail: where an entry is
+    // placed there should not move anybody's first screen.
+    "/patients",
     ...ALL_ITEMS.map((item) => item.href),
   ];
 

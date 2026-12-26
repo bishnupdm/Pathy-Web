@@ -200,7 +200,7 @@ export default function DashboardPage() {
             // (AGENTS.md, Money).
             label: "Outstanding",
             value: formatMoney(billing.outstanding),
-            support: `${String(billing.unpaidCount)} unpaid invoice${
+            support: `${String(billing.unpaidCount)} unpaid bill${
               billing.unpaidCount === 1 ? "" : "s"
             }`,
             href: "/billing",
@@ -369,8 +369,8 @@ export default function DashboardPage() {
       ? [
           {
             key: "invoices" as const,
-            title: "Invoices with a balance",
-            empty: "Every invoice is settled.",
+            title: "Bills with a balance",
+            empty: "Every bill is settled.",
             total: billing.unpaidCount,
             trailingLabel: "Balance",
             viewAllHref: "/billing",

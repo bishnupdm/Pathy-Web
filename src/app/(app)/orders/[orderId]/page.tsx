@@ -1,584 +1,434 @@
 "use client";
 
-import { use, useCallback, useEffect, useState } from "react";
+import { use, useCallback, useEffect, useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
+import { ClipboardList, Ellipsis, FilePlus2, FileText } from "lucide-react";
 
-import { ApiError, apiData, apiRequest } from "@/lib/api-client";
+import { ApiError, apiData } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
-import { resultHref } from "@/features/results/types";
-import { ReportPreviewButton } from "@/features/report-identity/report-preview-button";
-import { OrderReportButton } from "@/features/reports/order-report-button";
 import { formatDateTime } from "@/lib/format";
-import { formatMoney } from "@/lib/money";
-import { Alert } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { DescriptionList, Fact } from "@/components/ui/description-list";
-import { MoneySummary } from "@/components/ui/money-summary";
-import { PageHeader } from "@/components/ui/page-header";
-import { DetailSkeleton } from "@/components/ui/skeleton";
-import { Surface } from "@/components/ui/surface";
+import { usePart } from "@/lib/use-part";
+import type { Part } from "@/lib/use-part";
+import { useToast } from "@/lib/use-toast";
 import { StatusBadge } from "@/components/status-badge";
-import { patientName } from "@/features/patients/types";
-import {
-  ORDER_LABEL,
-  ORDER_TONE,
-  PRIORITY_LABEL,
-  isPackageCharge,
-  itemLabel,
-  orderItemStatusLabel,
-} from "@/features/orders/types";
-import type { Order, OrderItem } from "@/features/orders/types";
-import { INVOICE_LABEL, INVOICE_TONE } from "@/features/billing/types";
+import { Alert } from "@/components/ui/alert";
+import { BackLink } from "@/components/ui/back-link";
+import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Menu, MenuItem } from "@/components/ui/menu";
+import { DetailSkeleton } from "@/components/ui/skeleton";
+import { raiseInvoice } from "@/features/billing/raise-invoice";
 import type { Invoice } from "@/features/billing/types";
-import { SAMPLE_LABEL, SAMPLE_TONE } from "@/features/samples/types";
+import { BillCard, ReportCard, SamplesCard } from "@/features/orders/case-rail";
+import { CaseTests } from "@/features/orders/case-tests";
+import { ORDER_LABEL, ORDER_TONE, PRIORITY_LABEL } from "@/features/orders/types";
+import type { Order, OrderItem } from "@/features/orders/types";
+import { PatientIdentityCard } from "@/features/patients/patient-identity-card";
+import { patientName } from "@/features/patients/types";
+import { useReportPreview } from "@/features/report-identity/use-report-preview";
+import { renderFailure, reportCoverage } from "@/features/reports/types";
+import type { RenderFailure, ReportDetail } from "@/features/reports/types";
+import { resultHref } from "@/features/results/types";
 import { specimenSituation } from "@/features/samples/lineage";
-import { SpecimenNote } from "@/features/samples/specimen-note";
-import type { SpecimenSituation } from "@/features/samples/lineage";
 import type { Sample } from "@/features/samples/types";
 
+/** The one thing to do next. It is the page's only filled button. */
+interface NextStep {
+  label: string;
+  busyLabel?: string;
+  icon: ReactNode;
+  act: () => void;
+}
+
+const refusedAs =
+  (title: string) =>
+  (caught: unknown): RenderFailure => ({
+    tone: "error",
+    title,
+    message: caught instanceof ApiError ? caught.message : "Check the connection and try again.",
+  });
+
 /**
- * One order, with what was charged for it.
+ * One case: who it is for, its tests, its bill and its report
+ * (docs/UI_IMPLEMENTATION_PLAN.md §AU).
  *
- * The lines are shown as the order was placed: each package as a block, with
- * its charge at the head and the tests it paid for beneath at zero. That
- * shape is the price snapshot made visible — the tests listed are the ones
- * the package contained *on the day*, and they stay that way however the
- * package is edited afterwards (docs/PHASES.md §14).
+ * The case is the order. Its bill, report and samples each have their own
+ * grant, so each loads on its own and says so when it did not: a bill that
+ * could not be read once looked like a case that had none.
  *
- * Money is only ever displayed here, never recomputed: the figures come from
- * the server, which totals them in NUMERIC (docs/DATABASE.md §2).
- *
- * Billing is the next step from here, so the header carries whichever of the
- * two states the order is in: a link to the invoice it has, or the action
- * that raises one. Once raised, the order is frozen — its money is the
- * invoice's subtotal, and the server refuses changes to it until that
- * invoice is cancelled (docs/PHASES.md §15).
+ * Money is shown as the server totalled it. Once billed the case is frozen,
+ * and the server refuses to change or cancel it until the bill is cancelled
+ * (docs/PHASES.md §15).
  */
-export default function OrderDetailPage({ params }: { params: Promise<{ orderId: string }> }) {
+export default function CasePage({ params }: { params: Promise<{ orderId: string }> }) {
   const { orderId } = use(params);
   const { can } = useAuth();
-
   const router = useRouter();
+  const toast = useToast();
+
   const [order, setOrder] = useState<Order | null>(null);
-  /** The order's live invoice, if it has one. */
-  const [invoice, setInvoice] = useState<Invoice | null>(null);
-  /** The specimens this order needs, planned when it was placed. */
-  const [samples, setSamples] = useState<Sample[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
-  /** Bumped to refetch after a mutation. */
+  const [loadError, setLoadError] = useState<{ message: string; missing: boolean } | null>(null);
   const [refreshToken, setRefreshToken] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<RenderFailure | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
 
-  const reload = useCallback(() => setRefreshToken((token) => token + 1), []);
+  const base = `/api/v1/orders/${orderId}`;
+  const [invoices, reloadBill] = usePart<Invoice[]>(
+    can("billing:read") ? `/api/v1/invoices?orderId=${orderId}&status=ALL&pageSize=5` : null,
+  );
+  const [report, reloadReport] = usePart<ReportDetail | null>(
+    can("report:read") ? `${base}/report` : null,
+  );
+  const [samples, reloadSamples] = usePart<Sample[]>(can("sample:read") ? `${base}/samples` : null);
+  const preview = useReportPreview(orderId);
 
-  const canBill = can("billing:read");
-  const canSeeSamples = can("sample:read");
-
-  /**
-   * The order's specimens.
-   *
-   * Fetched separately from the order because the permission is the
-   * sample's, not the order's, and `@RequirePermissions` is AND-ed — asking
-   * for both on one route would hide an order from anyone who may read
-   * orders but not samples. A failure here is swallowed for the same
-   * reason: it must not put an error banner over the order itself.
-   */
-  useEffect(() => {
-    if (!canSeeSamples) return;
-
-    const controller = new AbortController();
-
-    apiData<Sample[]>(`/api/v1/orders/${orderId}/samples`, { signal: controller.signal })
-      .then((loaded) => {
-        if (!controller.signal.aborted) setSamples(loaded);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setSamples([]);
-      });
-
-    return () => controller.abort();
-  }, [orderId, refreshToken, canSeeSamples]);
+  // A cancelled bill does not hold the case: another may be raised.
+  const bill = useMemo<Part<Invoice | null>>(
+    () =>
+      invoices.state === "ready"
+        ? {
+            state: "ready",
+            data: invoices.data.find((row) => row.status !== "CANCELLED") ?? null,
+          }
+        : invoices,
+    [invoices],
+  );
 
   useEffect(() => {
     const controller = new AbortController();
-
-    apiData<Order>(`/api/v1/orders/${orderId}`, { signal: controller.signal })
-      .then((loaded) => {
+    apiData<Order>(base, { signal: controller.signal }).then(
+      (loaded) => {
         if (controller.signal.aborted) return;
         setOrder(loaded);
-        setError(null);
-        setLoading(false);
-      })
-      .catch((caught: unknown) => {
+        setLoadError(null);
+      },
+      (caught: unknown) => {
         if (controller.signal.aborted) return;
-        setError(
-          caught instanceof ApiError && caught.status === 404
+        const missing = caught instanceof ApiError && caught.status === 404;
+        setLoadError({
+          missing,
+          message: missing
             ? "That case does not exist in this laboratory."
-            : "Could not load this case.",
-        );
-        setLoading(false);
-      });
-
+            : "Check the connection and try again.",
+        });
+      },
+    );
     return () => controller.abort();
-  }, [orderId, refreshToken]);
+  }, [base, refreshToken]);
 
-  /**
-   * Whether this order has already been billed.
-   *
-   * `status: "ALL"` minus the cancelled ones: a withdrawn invoice does not
-   * hold the order, and the server will happily issue another — so showing
-   * one here would offer a dead link instead of the action that is actually
-   * available.
-   *
-   * Failure is silent. Billing is a separate grant and a separate concern;
-   * an error banner over an order because its invoice could not be looked up
-   * would be noise.
-   */
-  useEffect(() => {
-    if (!canBill) return;
-    const controller = new AbortController();
+  const reload = useCallback(() => {
+    setRefreshToken((token) => token + 1);
+    reloadBill();
+    reloadReport();
+    reloadSamples();
+  }, [reloadBill, reloadReport, reloadSamples]);
 
-    apiRequest<Invoice[]>("/api/v1/invoices", {
-      query: { orderId, status: "ALL", pageSize: 5 },
-      signal: controller.signal,
-    })
-      .then((result) => {
-        if (controller.signal.aborted) return;
-        setInvoice(result.data.find((row) => row.status !== "CANCELLED") ?? null);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setInvoice(null);
-      });
+  const back = <BackLink href="/orders">Cases</BackLink>;
 
-    return () => controller.abort();
-  }, [orderId, canBill, refreshToken]);
-
-  if (loading) return <DetailSkeleton label="Loading the case" />;
-
-  if (error || !order) {
-    return (
+  if (order === null) {
+    return loadError === null ? (
+      <DetailSkeleton label="Loading the case" />
+    ) : (
       <div className="flex flex-col gap-lg">
-        <Alert tone="error" title="Case not available">
-          {error ?? "Could not load this case."}
+        {back}
+        <Alert
+          tone="error"
+          title={loadError.missing ? "Case not found" : "Could not load this case"}
+          action={
+            loadError.missing ? undefined : (
+              <Button type="button" size="sm" onClick={reload}>
+                Try again
+              </Button>
+            )
+          }
+        >
+          {loadError.message}
         </Alert>
-        <Link href="/orders" className="text-body text-primary hover:underline">
-          Back to cases
-        </Link>
       </div>
     );
   }
 
+  const live = order.status !== "CANCELLED";
   const open = order.status === "CONFIRMED" || order.status === "IN_PROGRESS";
+  const coverage = reportCoverage(order.items);
 
-  async function act(path: string, body?: unknown, method = "POST") {
+  /** Every write reads the case back, so a refusal shows what is really so. */
+  async function run<T>(
+    work: () => Promise<T>,
+    done: (result: T) => void,
+    refused: (caught: unknown) => RenderFailure,
+  ) {
     setBusy(true);
-    setError(null);
+    setFailure(null);
     try {
-      await apiData(path, { method, body });
+      done(await work());
     } catch (caught) {
-      setError(caught instanceof ApiError ? caught.message : "That did not work. Try again.");
+      setFailure(refused(caught));
     } finally {
       setBusy(false);
-      // Refetch either way: on failure this shows the state the server
-      // actually holds rather than leaving an optimistic row on screen.
       reload();
     }
   }
 
-  /**
-   * Raise the invoice, then go to it.
-   *
-   * No amount is sent: the invoice takes its subtotal and the order's line
-   * discounts from the order itself, in SQL (docs/PHASES.md §15). A counter
-   * discount or tax is entered on the invoice screen, not here.
-   */
-  async function bill() {
+  async function cancelCase() {
     setBusy(true);
-    setError(null);
+    setCancelError(null);
     try {
-      const raised = await apiData<Invoice>("/api/v1/invoices", {
-        method: "POST",
-        body: { orderId: order?.id },
-      });
-      router.push(`/billing/${raised.id}`);
+      await apiData(`${base}/cancel`, { method: "POST" });
+      setCancelling(false);
+      toast.success("Case cancelled", order?.orderNumber);
     } catch (caught) {
-      setError(
-        caught instanceof ApiError ? caught.message : "Could not raise an invoice. Try again.",
+      setCancelError(
+        caught instanceof ApiError ? caught.message : "Could not cancel the case. Try again.",
       );
+    } finally {
       setBusy(false);
       reload();
     }
   }
 
-  /**
-   * Package charges first, then the tests each one paid for, then standalone
-   * tests — the grouping the API already orders rows into.
-   */
-  /**
-   * Whether a line's specimen is what is standing between it and a result —
-   * §R.2 A-4.
-   *
-   * Derived from the specimens already fetched above, not a second request:
-   * `GET /orders/:id/samples` carries each tube's `sample_items`, which is
-   * the explicit link from a specimen to the ordered test riding on it.
-   *
-   * Says nothing at all without `sample:read`, because then `samples` is an
-   * empty array rather than a known-empty one — and a line that claimed
-   * nothing was wrong because the reader may not see tubes would be the
-   * dishonest version of this.
-   */
-  const situationFor = (item: OrderItem): SpecimenSituation =>
-    canSeeSamples ? specimenSituation(samples, item.id) : null;
+  /** Bill it, then fill it in, then report it. */
+  function nextStep(current: Order): NextStep | null {
+    if (!live) return null;
 
-  const charges = order.items.filter(isPackageCharge);
-  const standalone = order.items.filter((item) => item.testId !== null && item.packageId === null);
-  const containedBy = (packageId: string) =>
-    order.items.filter((item) => item.packageId === packageId && item.testId !== null);
+    if (bill.state === "ready" && bill.data === null && can("billing:create")) {
+      return {
+        label: "Create bill",
+        busyLabel: "Creating the bill…",
+        icon: <FilePlus2 aria-hidden="true" className="size-4" />,
+        // No amount is sent: the server takes it from the case.
+        act: () =>
+          void run(
+            () => raiseInvoice(current.id),
+            (raised) => router.push(`/billing/${raised.id}`),
+            refusedAs("Could not create the bill"),
+          ),
+      };
+    }
+
+    const waiting = current.items.find(
+      (item) => item.test !== null && item.status !== "CANCELLED" && item.status !== "COMPLETED",
+    );
+    if (waiting) {
+      return can("result:enter")
+        ? {
+            label: "Enter results",
+            icon: <ClipboardList aria-hidden="true" className="size-4" />,
+            act: () => router.push(resultHref(waiting.id, waiting.test?.resultType)),
+          }
+        : null;
+    }
+
+    if (report.state !== "ready" || coverage.total === 0) return null;
+    if (report.data === null) {
+      return can("report:generate")
+        ? {
+            label: "Generate report",
+            busyLabel: "Generating…",
+            icon: <FileText aria-hidden="true" className="size-4" />,
+            act: () =>
+              void run(
+                () => apiData<ReportDetail>(`${base}/report`, { method: "POST" }),
+                (made) =>
+                  toast.success(
+                    "Report generated — it still has to be released",
+                    made.report.reportNumber,
+                  ),
+                (caught) => renderFailure(caught, "Could not generate a report for this case."),
+              ),
+          }
+        : null;
+    }
+    const made = report.data.report;
+    return made.status !== "RELEASED" && can("report:release")
+      ? {
+          label: "Release report",
+          icon: <FileText aria-hidden="true" className="size-4" />,
+          act: () => router.push(`/reports/${made.id}`),
+        }
+      : null;
+  }
+
+  const next = nextStep(order);
+
+  // Offered only once it is known that nothing is billed. A caller who may
+  // not read bills cannot know, and the server answers for them.
+  const cancellable =
+    open &&
+    can("order:cancel") &&
+    (bill.state === "off" || (bill.state === "ready" && bill.data === null));
+  const startable = order.status === "CONFIRMED" && can("order:update");
+  const previewable = live && can("report:read");
+
+  // Without `sample:read` the tubes are unknown, not absent, so nothing is said.
+  const situationFor = (item: OrderItem) =>
+    samples.data === null ? null : specimenSituation(samples.data, item.id);
+
+  const problem = failure ?? preview.failure;
 
   return (
-    <div className="flex flex-col gap-xl">
-      <PageHeader
-        crumbs={[{ label: "Cases", href: "/orders" }, { label: order.orderNumber }]}
-        title={order.orderNumber}
-        status={
-          <span className="flex flex-wrap items-center gap-sm">
+    <div className="flex flex-col gap-lg">
+      {back}
+
+      <header className="flex flex-wrap items-center justify-between gap-lg">
+        <div className="flex flex-col gap-sm">
+          <div className="flex flex-wrap items-center gap-sm">
+            <h1 className="text-page-title text-ink">Case {order.orderNumber}</h1>
             <StatusBadge tone={ORDER_TONE[order.status]}>{ORDER_LABEL[order.status]}</StatusBadge>
             {order.priority === "ROUTINE" ? null : (
               <StatusBadge tone="verification">{PRIORITY_LABEL[order.priority]}</StatusBadge>
             )}
-          </span>
-        }
-        meta={
-          <>
-            {order.patient ? (
-              <Link href={`/patients/${order.patient.id}`} className="text-primary hover:underline">
-                {patientName(order.patient)}
-              </Link>
-            ) : null}
-            {order.patient?.patientCode ? (
-              <span className="font-mono">{order.patient.patientCode}</span>
-            ) : null}
-            {order.branch?.name ? <span>{order.branch.name}</span> : null}
-            <span data-numeric>{formatDateTime(order.createdAt)}</span>
-          </>
-        }
-        action={
-          <div className="flex flex-wrap items-center gap-sm">
-            {open && can("order:update") && order.status === "CONFIRMED" ? (
-              <Button
-                type="button"
-                loading={busy}
-                onClick={() =>
-                  void act(`/api/v1/orders/${order.id}/status`, { status: "IN_PROGRESS" }, "PUT")
-                }
-              >
-                Start work
-              </Button>
-            ) : null}
-            {open && can("order:cancel") ? (
-              <Button
-                type="button"
-                variant="destructive"
-                disabled={busy}
-                onClick={() => void act(`/api/v1/orders/${order.id}/cancel`)}
-              >
-                Cancel case
-              </Button>
-            ) : null}
-            {/* The preview is Phase 12.1's — what a report *would* say, stored
-                nowhere. The report itself is 12.2's, and they are separate
-                affordances because one is a working look and the other is a
-                numbered document. */}
-            {can("report:read") ? <ReportPreviewButton orderId={order.id} /> : null}
-            <OrderReportButton orderId={order.id} />
-            {invoice ? (
-              <Link href={`/billing/${invoice.id}`}>
-                <Button type="button">Invoice {invoice.invoiceNumber}</Button>
-              </Link>
-            ) : order.status !== "CANCELLED" && can("billing:create") ? (
-              <Button
-                type="button"
-                variant="primary"
-                loading={busy}
-                loadingLabel="Raising invoice…"
-                onClick={() => void bill()}
-              >
-                Create invoice
-              </Button>
-            ) : null}
           </div>
-        }
-      />
+          {live && coverage.total > 0 ? (
+            <p className="flex items-center gap-sm text-small text-ink-secondary">
+              <span
+                aria-hidden="true"
+                className="h-1.5 w-32 overflow-hidden rounded-pill bg-border"
+              >
+                <span
+                  className="block h-full rounded-pill bg-status-completed-fg"
+                  style={{ width: `${String((coverage.reported / coverage.total) * 100)}%` }}
+                />
+              </span>
+              <span data-numeric>
+                {coverage.reported} of {coverage.total} {coverage.total === 1 ? "test" : "tests"}{" "}
+                reported
+              </span>
+            </p>
+          ) : null}
+        </div>
 
-      {error ? <Alert tone="error">{error}</Alert> : null}
+        <div className="flex items-center gap-sm max-tablet:w-full">
+          {next ? (
+            <Button
+              type="button"
+              variant="primary"
+              icon={next.icon}
+              loading={busy && !cancelling}
+              loadingLabel={next.busyLabel}
+              onClick={next.act}
+              className="max-tablet:flex-1"
+            >
+              {next.label}
+            </Button>
+          ) : null}
+          {startable || previewable || cancellable ? (
+            <Menu
+              label="More actions"
+              bordered
+              trigger={<Ellipsis aria-hidden="true" className="size-4" />}
+            >
+              {previewable ? (
+                <MenuItem disabled={preview.busy} onSelect={() => void preview.open()}>
+                  {preview.busy ? "Opening the preview…" : "Preview report"}
+                </MenuItem>
+              ) : null}
+              {startable ? (
+                <MenuItem
+                  disabled={busy}
+                  onSelect={() =>
+                    void run(
+                      () =>
+                        apiData(`${base}/status`, {
+                          method: "PUT",
+                          body: { status: "IN_PROGRESS" },
+                        }),
+                      () => toast.success("Work started", order.orderNumber),
+                      refusedAs("Could not start work on this case"),
+                    )
+                  }
+                >
+                  Mark as in progress
+                </MenuItem>
+              ) : null}
+              {cancellable ? (
+                <MenuItem tone="danger" onSelect={() => setCancelling(true)}>
+                  Cancel case…
+                </MenuItem>
+              ) : null}
+            </Menu>
+          ) : null}
+        </div>
+      </header>
 
-      {invoice ? (
-        // Says why, rather than leaving the missing actions unexplained
-        // (docs/DESIGN.md §47).
-        <Alert tone="info" title="This case is billed and frozen">
-          Billed on{" "}
-          <Link href={`/billing/${invoice.id}`} className="text-primary hover:underline">
-            {invoice.invoiceNumber}
-          </Link>{" "}
-          <StatusBadge tone={INVOICE_TONE[invoice.status]} size="sm">
-            {INVOICE_LABEL[invoice.status]}
-          </StatusBadge>
-          . Its money can no longer be changed — cancel the invoice first if it needs amending.
+      {problem ? (
+        <Alert tone={problem.tone} title={problem.title}>
+          {problem.message}
+        </Alert>
+      ) : null}
+      {loadError ? (
+        <Alert
+          tone="error"
+          action={
+            <Button type="button" size="sm" onClick={reload}>
+              Try again
+            </Button>
+          }
+        >
+          Could not refresh this case. What is shown may be out of date.
         </Alert>
       ) : null}
 
-      {/* The money sits in a rail beside the lines on a wide screen and
-          above them on a narrow one, so the total is never below the fold
-          (docs/UI_IMPLEMENTATION_PLAN.md §H). */}
-      <div className="grid gap-xl wide:grid-cols-[minmax(0,1fr)_320px] wide:items-start">
-        <section aria-labelledby="lines-heading" className="flex flex-col gap-md">
-          <h2 id="lines-heading" className="text-section-title text-ink">
-            What was ordered
-          </h2>
+      <div className="grid grid-cols-1 items-start gap-lg min-[1280px]:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="flex min-w-0 flex-col gap-lg">
+          {order.patient ? (
+            <PatientIdentityCard
+              patient={order.patient}
+              href={`/patients/${order.patient.id}`}
+              about={[
+                { label: "Referred by", value: order.visit?.doctor?.name ?? "Self" },
+                ...(order.branch ? [{ label: "Branch", value: order.branch.name }] : []),
+                { label: "Registered", value: formatDateTime(order.createdAt) },
+              ]}
+            />
+          ) : null}
 
-          <div className="overflow-x-auto rounded-xl border border-border bg-surface">
-            <table className="w-full border-collapse text-body">
-              <caption className="sr-only-label">Lines on case {order.orderNumber}</caption>
-              <thead>
-                <tr className="border-b border-border bg-surface-subtle text-left">
-                  <th
-                    scope="col"
-                    className="px-lg py-md text-caption font-semibold text-ink-secondary"
-                  >
-                    Item
-                  </th>
-                  <th
-                    scope="col"
-                    className="px-lg py-md text-caption font-semibold text-ink-secondary"
-                  >
-                    Status
-                  </th>
-                  <th
-                    scope="col"
-                    className="px-lg py-md text-right text-caption font-semibold text-ink-secondary"
-                  >
-                    Price
-                  </th>
-                  <th
-                    scope="col"
-                    className="px-lg py-md text-right text-caption font-semibold text-ink-secondary"
-                  >
-                    Discount
-                  </th>
-                  <th
-                    scope="col"
-                    className="px-lg py-md text-right text-caption font-semibold text-ink-secondary"
-                  >
-                    Net
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {charges.map((charge) => (
-                  <PackageBlock
-                    key={charge.id}
-                    charge={charge}
-                    contained={containedBy(charge.packageId ?? "")}
-                    situationFor={situationFor}
-                  />
-                ))}
-                {standalone.map((item) => (
-                  <LineRow key={item.id} item={item} situation={situationFor(item)} />
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
+          <section aria-labelledby="tests-heading" className="flex flex-col gap-md">
+            <h2 id="tests-heading" className="text-section-title text-ink">
+              Tests
+            </h2>
+            <CaseTests order={order} situationFor={situationFor} />
+          </section>
+        </div>
 
-        {/* Every figure is a decimal string the server derived in NUMERIC.
-            Nothing here adds, subtracts or parses one (AGENTS.md, Money). */}
-        <div className="wide:sticky wide:top-0">
-          <MoneySummary
-            caption={`Totals for case ${order.orderNumber}`}
-            rows={[
-              { label: "Subtotal", value: formatMoney(order.totalAmount) },
-              { label: "Discount", value: formatMoney(order.discountAmount), negative: true },
-              { label: "Total", value: formatMoney(order.netAmount), emphasis: true },
-            ]}
-          />
+        <div className="grid grid-cols-1 items-start gap-lg tablet:max-[1279px]:grid-cols-2 tablet:max-[1279px]:grid-rows-[auto_1fr] tablet:max-[1279px]:[&>:first-child]:row-span-2">
+          <BillCard order={order} bill={bill} onRetry={reloadBill} />
+          {report.state === "off" ? null : (
+            <ReportCard
+              report={report}
+              reported={coverage.reported}
+              total={coverage.total}
+              onRetry={reloadReport}
+            />
+          )}
+          <SamplesCard orderId={order.id} samples={samples} onRetry={reloadSamples} />
         </div>
       </div>
 
-      {canSeeSamples && samples.length > 0 ? (
-        <section aria-labelledby="samples-heading" className="flex flex-col gap-md">
-          <div className="flex flex-wrap items-center justify-between gap-md">
-            <h2 id="samples-heading" className="text-section-title text-ink">
-              Samples
-            </h2>
-            {/* The common case: an order has just been placed and its tubes
-                need labelling before the patient sits down. */}
-            <Link href={`/samples/labels?orderId=${order.id}`}>
-              <Button type="button">Print labels</Button>
-            </Link>
-          </div>
-          {/* Planned when the order was placed, one per specimen type the
-              tests need (docs/PHASES.md §16). The barcode is the link:
-              it is what is written on the tube. */}
-          <ul className="flex flex-col divide-y divide-border rounded-lg border border-border bg-surface">
-            {samples.map((sample) => (
-              <li
-                key={sample.id}
-                className="flex flex-wrap items-center justify-between gap-md px-xxl py-lg"
-              >
-                <span className="flex flex-col gap-xs">
-                  <Link
-                    href={`/samples/${sample.id}`}
-                    className="font-mono text-body text-primary hover:underline"
-                  >
-                    {sample.barcode}
-                  </Link>
-                  <span className="text-caption text-ink-muted">
-                    {sample.sampleType?.name ?? "Specimen"}
-                    {sample.container ? ` · ${sample.container.name}` : ""}
-                    {sample.replacesSampleId ? " · recollection" : ""}
-                  </span>
-                </span>
-                <StatusBadge tone={SAMPLE_TONE[sample.status]}>
-                  {SAMPLE_LABEL[sample.status]}
-                </StatusBadge>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      <section aria-labelledby="context-heading" className="flex flex-col gap-md">
-        <h2 id="context-heading" className="text-section-title text-ink">
-          Where this came from
-        </h2>
-        <Surface level="outline" padding="lg">
-          <DescriptionList columns={4}>
-            <Fact label="Patient">
-              {order.patient ? (
-                <Link
-                  href={`/patients/${order.patient.id}`}
-                  className="text-primary hover:underline"
-                >
-                  {patientName(order.patient)}
-                </Link>
-              ) : null}
-            </Fact>
-            <Fact label="Visit" mono>
-              {order.visit?.visitNumber}
-            </Fact>
-            <Fact label="Branch">{order.branch?.name}</Fact>
-            <Fact label="Invoice" mono>
-              {invoice ? (
-                <Link href={`/billing/${invoice.id}`} className="text-primary hover:underline">
-                  {invoice.invoiceNumber}
-                </Link>
-              ) : null}
-            </Fact>
-          </DescriptionList>
-        </Surface>
-      </section>
+      <ConfirmDialog
+        open={cancelling}
+        title="Cancel this case?"
+        consequence="Its tests are withdrawn: nothing more can be collected, reported or billed on it. This cannot be undone."
+        confirmLabel="Cancel case"
+        cancelLabel="Keep it"
+        tone="destructive"
+        busy={busy}
+        busyLabel="Cancelling…"
+        error={cancelError}
+        onClose={() => {
+          setCancelling(false);
+          setCancelError(null);
+        }}
+        onConfirm={() => void cancelCase()}
+      >
+        <p className="text-small text-ink-secondary">
+          {order.orderNumber}
+          {order.patient ? ` · ${patientName(order.patient)}` : ""}
+        </p>
+      </ConfirmDialog>
     </div>
   );
-}
-
-/** A package's charge, followed by the tests it paid for. */
-function PackageBlock({
-  charge,
-  contained,
-  situationFor,
-}: {
-  charge: OrderItem;
-  contained: OrderItem[];
-  situationFor: (item: OrderItem) => SpecimenSituation;
-}) {
-  return (
-    <>
-      <LineRow item={charge} situation={situationFor(charge)} />
-      {contained.map((item) => (
-        <tr key={item.id} className="border-b border-border last:border-b-0">
-          <td className="py-sm pr-lg pl-xxl align-middle">
-            <span className="text-small text-ink-secondary">{itemLabel(item)}</span>
-            <ResultsLink item={item} />
-            <SpecimenNote situation={situationFor(item)} />
-          </td>
-          <td className="px-lg py-sm align-middle">
-            <ItemStatus item={item} />
-          </td>
-          <td colSpan={3} className="px-lg py-sm text-right align-middle">
-            <span className="text-caption text-ink-muted">included</span>
-          </td>
-        </tr>
-      ))}
-    </>
-  );
-}
-
-function LineRow({ item, situation }: { item: OrderItem; situation: SpecimenSituation }) {
-  return (
-    <tr className="border-b border-border last:border-b-0">
-      <td className="px-lg py-md align-middle">
-        <span className="text-ink">{itemLabel(item)}</span>
-        {isPackageCharge(item) ? (
-          <span className="ml-sm text-caption text-ink-muted">package</span>
-        ) : null}
-        <ResultsLink item={item} />
-        <SpecimenNote situation={situation} />
-      </td>
-      <td className="px-lg py-md align-middle">
-        <ItemStatus item={item} />
-      </td>
-      <td className="px-lg py-md text-right align-middle" data-numeric>
-        {formatMoney(item.price)}
-      </td>
-      <td className="px-lg py-md text-right align-middle" data-numeric>
-        {formatMoney(item.discount)}
-      </td>
-      <td className="px-lg py-md text-right align-middle text-ink" data-numeric>
-        {formatMoney(item.netAmount)}
-      </td>
-    </tr>
-  );
-}
-
-/**
- * The way in to result entry for one ordered test (Phase 11.2).
- *
- * On the line rather than in a column of its own: the five columns here are
- * the money, and a sixth would push them sideways on the screen a
- * receptionist uses to check a bill. A package's charge row has no results
- * — the tests it paid for carry them, and they have their own rows.
- */
-function ResultsLink({ item }: { item: OrderItem }) {
-  const { can } = useAuth();
-
-  if (item.testId === null || item.status === "CANCELLED" || !can("result:read")) return null;
-
-  return (
-    <Link
-      href={resultHref(item.id, item.test?.resultType)}
-      className="ml-md text-caption text-primary hover:underline"
-    >
-      Results
-    </Link>
-  );
-}
-
-/**
- * Where one ordered test stands.
- *
- * The treatment is unchanged — a cancelled line keeps its badge and the rest
- * stay quiet, because a column of badges beside the money would compete with
- * the order's own status in the header. What changed is the words: this
- * rendered `item.status.toLowerCase()`, so a line in progress read
- * `in_progress` (PRA-016).
- */
-function ItemStatus({ item }: { item: OrderItem }) {
-  const label = orderItemStatusLabel(item.status);
-
-  if (item.status === "CANCELLED") {
-    return <StatusBadge tone="cancelled">{label}</StatusBadge>;
-  }
-  return <span className="text-caption text-ink-muted">{label}</span>;
 }

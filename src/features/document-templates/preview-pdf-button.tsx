@@ -20,7 +20,7 @@ import type { DocumentType } from "./types";
  * read it (docs/API.md §9). A browser following an `<a href>` would send
  * neither and get a 401. So the bytes are fetched like any other call and
  * handed to a new tab as an object URL — exactly what
- * `ReportPreviewButton` does, and for exactly the same reason.
+ * `useReportPreview` does, and for exactly the same reason.
  *
  * ## Why a 503 is said differently
  *

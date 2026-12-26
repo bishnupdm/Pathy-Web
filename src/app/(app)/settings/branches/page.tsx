@@ -344,7 +344,7 @@ export default function BranchesPage() {
               <li>Everyone granted this branch loses it on their next action.</li>
               <li>It disappears from branch pickers on every screen.</li>
               <li>
-                Existing visits, cases, invoices, samples and reports keep pointing at it and are
+                Existing visits, cases, bills, samples and reports keep pointing at it and are
                 unchanged.
               </li>
               <li>It can be reinstated at any time.</li>
