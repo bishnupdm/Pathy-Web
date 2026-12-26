@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import Link from "next/link";
 
 import { ApiError, apiData } from "@/lib/api-client";
@@ -13,19 +13,11 @@ import {
   SIGN_IN_LINK,
   SignInFrame,
 } from "@/features/sign-in/sign-in-frame";
-
-function watchHash(notify: () => void): () => void {
-  window.addEventListener("hashchange", notify);
-  return () => window.removeEventListener("hashchange", notify);
-}
+import { useLinkToken } from "@/features/sign-in/use-link-token";
 
 /** Where the emailed link lands. Its token is after the `#`, so it is never sent in a URL. */
 export default function ResetPasswordPage() {
-  const token = useSyncExternalStore(
-    watchHash,
-    () => window.location.hash.slice(1),
-    () => null,
-  );
+  const token = useLinkToken();
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
   const [attempted, setAttempted] = useState(false);

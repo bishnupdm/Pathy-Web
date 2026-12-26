@@ -15,6 +15,7 @@ import {
 import { Header } from "@/components/shell/header";
 import { KeepPages } from "@/components/shell/keep-pages";
 import { MobileNav } from "@/components/shell/mobile-nav";
+import { NoLaboratory } from "@/components/shell/no-laboratory";
 import { NeedsInternet } from "@/components/shell/needs-internet";
 import { Sidebar, useSidebarCollapsed } from "@/components/shell/sidebar";
 import { RightPanelOutlet, RightPanelProvider } from "@/components/shell/right-panel";
@@ -76,18 +77,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   // Authenticated but no laboratory selected. Phase 4 allows this state for
   // a user who belongs to several; choosing is an explicit act.
-  if (!user.activeTenant) {
-    return (
-      <main className="flex min-h-dvh items-center justify-center px-lg text-center">
-        <div className="max-w-120">
-          <h1 className="text-section-title text-ink">No laboratory selected</h1>
-          <p className="mt-sm text-body text-ink-secondary">
-            This session has no active laboratory. Ask an administrator to add you to one.
-          </p>
-        </div>
-      </main>
-    );
-  }
+  if (!user.activeTenant) return <NoLaboratory user={user} />;
 
   // Both providers sit inside the signed-in branch: `BranchProvider` reads
   // the membership's grant, which does not exist until there is one.

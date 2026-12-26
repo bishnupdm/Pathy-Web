@@ -78,6 +78,8 @@ export interface CurrentUser {
   name: string;
   phone: string | null;
   activeTenant: ActiveTenant | null;
+  /** With no active laboratory: theirs that nobody can work in just now. */
+  closedLaboratories?: { name: string; status: string }[];
 }
 
 interface AuthState {

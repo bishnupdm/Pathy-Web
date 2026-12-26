@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
@@ -32,6 +32,10 @@ vi.mock("@/lib/api-client", () => ({
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 
+// The sign-in page asks whether signing up is open.
+beforeEach(() => {
+  apiData.mockResolvedValue({ open: false });
+});
 afterEach(() => {
   cleanup();
   signIn.mockClear();
@@ -40,6 +44,17 @@ afterEach(() => {
 });
 
 describe("the sign-in screen", () => {
+  it("offers signing up only where it is open", async () => {
+    render(<LoginPage />);
+    await vi.waitFor(() => expect(apiData).toHaveBeenCalled());
+    expect(screen.queryByText(/Open your laboratory/)).toBeNull();
+    cleanup();
+
+    apiData.mockResolvedValue({ open: true });
+    render(<LoginPage />);
+    expect(await screen.findByText(/Open your laboratory/)).toBeTruthy();
+  });
+
   it("names blank fields and sends nothing", async () => {
     render(<LoginPage />);
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }));

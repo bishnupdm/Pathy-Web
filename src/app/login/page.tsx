@@ -5,7 +5,7 @@ import { Lock, Mail, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
-import { ApiError } from "@/lib/api-client";
+import { ApiError, apiData } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
 import { landingPath } from "@/components/shell/landing";
 import { Alert } from "@/components/ui/alert";
@@ -61,6 +61,20 @@ export default function LoginPage() {
   // Blank fields are named only once a sign-in has been tried.
   const [attempted, setAttempted] = useState(false);
   const form = useRef<HTMLFormElement>(null);
+  const [signupOpen, setSignupOpen] = useState(false);
+
+  // Offered only where it is open. Not knowing is not worth a message here.
+  useEffect(() => {
+    let current = true;
+    apiData<{ open: boolean }>("/api/v1/auth/signup")
+      .then((options) => {
+        if (current) setSignupOpen(options.open);
+      })
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, []);
 
   // Already signed in — either recovered from the refresh cookie, or just
   // now, by the submission below. `??` because a session with no screen at
@@ -212,6 +226,11 @@ export default function LoginPage() {
         <Link href="/forgot-password" className={SIGN_IN_LINK}>
           Forgot your password?
         </Link>
+        {signupOpen ? (
+          <Link href="/signup" className={SIGN_IN_LINK}>
+            New here? Open your laboratory
+          </Link>
+        ) : null}
       </form>
     </SignInFrame>
   );
