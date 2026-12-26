@@ -17,6 +17,9 @@ import LabAccountPage from "@/app/(app)/settings/account/page";
 
 const requests: { path: string; method?: string; body?: unknown }[] = [];
 
+const server = { down: false };
+vi.mock("@/lib/use-toast", () => ({ useToast: () => ({ success: vi.fn() }) }));
+
 const BRANDING = {
   name: "Sunrise Diagnostics",
   tagline: "Since 1998",
@@ -39,6 +42,7 @@ vi.mock("@/lib/api-client", () => ({
   apiData: (path: string, options: { method?: string; body?: unknown } = {}) => {
     requests.push({ path, method: options.method, body: options.body });
     if (path !== "/api/v1/branding") throw new Error(`unexpected request: ${path}`);
+    if (server.down) return Promise.reject(new Error("down"));
     // A write answers with the saved row, which is what the card adopts.
     return Promise.resolve(
       options.method === "PUT" ? { ...BRANDING, ...(options.body as object) } : BRANDING,
@@ -74,6 +78,7 @@ vi.mock("@/lib/auth-context", () => ({
 afterEach(() => {
   cleanup();
   requests.length = 0;
+  server.down = false;
   held.codes = ["tenant:read"];
 });
 
@@ -81,7 +86,7 @@ describe("LabAccountPage", () => {
   it("states the Lab ID first, as the identifier the server records", async () => {
     render(<LabAccountPage />);
 
-    expect(screen.getByText("Lab ID")).toBeTruthy();
+    expect(await screen.findByText("Lab ID")).toBeTruthy();
     expect(screen.getByText("SUNLABS01")).toBeTruthy();
     // The tenant UUID identifies the same laboratory and cannot be read down
     // a telephone, so it is deliberately nowhere on the screen.
@@ -102,7 +107,7 @@ describe("LabAccountPage", () => {
     render(<LabAccountPage />);
 
     // An icon, so its accessible name is the whole label (docs/DESIGN.md §45).
-    const copy = screen.getByRole("button", { name: "Copy Lab ID" });
+    const copy = await screen.findByRole("button", { name: "Copy Lab ID" });
     expect(screen.queryByRole("button", { name: "Copy" })).toBeNull();
 
     copy.click();
@@ -128,11 +133,28 @@ describe("LabAccountPage", () => {
     render(<LabAccountPage />);
 
     expect(requests).toEqual([]);
-    expect(screen.queryByText("Laboratory")).toBeNull();
+    expect(screen.queryByText("Laboratory details")).toBeNull();
+    expect(screen.getByText("No access to these details")).toBeTruthy();
     expect(screen.queryByText("Lab ID")).toBeNull();
   });
 
   // ------------------------------------------------------------- editing
+
+  it("offers no form over details that failed to load, and tries again", async () => {
+    held.codes = ["tenant:read", "tenant:manage"];
+    server.down = true;
+    render(<LabAccountPage />);
+
+    // `PUT /branding` takes all six values: a form opened here would start
+    // blank and save six blanks over the real ones.
+    const again = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+
+    server.down = false;
+    again.click();
+    expect(await screen.findByText("Sunrise Diagnostics")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Edit" })).toBeTruthy();
+  });
 
   it("offers no Edit to a caller who may not write, and says why", async () => {
     render(<LabAccountPage />);

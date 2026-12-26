@@ -3,11 +3,9 @@
 import { LogOut } from "lucide-react";
 
 import { useAuth } from "@/lib/auth-context";
-import { Alert } from "@/components/ui/alert";
-import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
-import { Surface } from "@/components/ui/surface";
+import { AccessCard } from "@/features/profile/access-card";
 import { AccountCard } from "@/features/profile/account-card";
 
 /**
@@ -24,8 +22,8 @@ import { AccountCard } from "@/features/profile/account-card";
  *
  * The **role is stated, never edited** — access is granted, not claimed —
  * and so are the branches and the password, which have no self-service route
- * at all. The closing alert says which is which, instead of the screen
- * offering a control that would 403.
+ * at all. `AccessCard` holds them and says who changes them, instead of the
+ * screen offering a control that would 403.
  *
  * ## Not in the navigation rail
  *
@@ -49,13 +47,12 @@ export default function ProfilePage() {
   // when no laboratory is selected, so neither is reachable here. Narrowed
   // rather than asserted: an unreachable branch is cheaper than a `!`.
   if (!user) return null;
-  const tenant = user.activeTenant;
 
   return (
     <div className="flex flex-col gap-xl">
       <PageHeader
         title="My account"
-        description="Your account in this laboratory."
+        description="Your own details, and what you can use in this laboratory."
         action={
           <Button
             variant="secondary"
@@ -67,47 +64,10 @@ export default function ProfilePage() {
         }
       />
 
-      <Surface padding="lg" className="flex items-center gap-lg">
-        <Avatar email={user.email} size="lg" />
-        <div className="min-w-0">
-          {/* The name is the heading now that there is one. The address sits
-              under it, because that is the credential rather than the
-              person. */}
-          <p className="truncate text-section-title text-ink">{user.name}</p>
-          {/* The address, then the laboratory — and the missing-laboratory
-              sentence on its own line rather than behind a separator with
-              nothing before it, which is the shape `tenantIdentity` exists
-              to prevent. */}
-          <p className="mt-xs text-small text-ink-muted">
-            {user.email}
-            {tenant ? (
-              <>
-                {" · "}
-                <span className="font-mono">{tenant.tenantCode}</span>
-              </>
-            ) : null}
-          </p>
-          {tenant === null ? (
-            <p className="mt-xs text-small text-ink-muted">
-              No laboratory selected for this session.
-            </p>
-          ) : null}
-        </div>
-      </Surface>
-
-      {/* Name, email and telephone number are editable here; the role is a
-          fact. `AccountCard` carries both modes and the reasoning for the
-          exception. */}
-      <AccountCard />
-
-      {/* What this screen still cannot do, now that it can do the rest. The
-          two are genuinely different: branches and roles are an
-          administrator's to grant, and there is no password route anywhere
-          in the API (docs/API.md §11.1). */}
-      <Alert tone="info" title="What an administrator still does">
-        Your role, your branches and your password are not changed here. Ask an administrator of
-        this laboratory to change what you may do or where you may work, or to reset your password.
-      </Alert>
+      <div className="grid items-stretch gap-xl desktop:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <AccountCard />
+        <AccessCard tenant={user.activeTenant} />
+      </div>
     </div>
   );
 }

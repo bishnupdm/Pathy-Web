@@ -1,16 +1,19 @@
 "use client";
 
 import { useState } from "react";
+import { Mail, Phone } from "lucide-react";
 
 import { ApiError, apiData } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
 import type { CurrentUser } from "@/lib/auth-context";
+import { useToast } from "@/lib/use-toast";
+import { Avatar } from "@/components/ui/avatar";
 import { DescriptionList, Fact } from "@/components/ui/description-list";
 import { EditablePanel } from "@/components/ui/editable-panel";
 import { TextField } from "@/components/ui/field";
 
 /**
- * Your own name, address and telephone number — and the role you hold.
+ * Your own name, address and telephone number.
  *
  * Asked for directly, 2026-12-25: *name, email, phone, role — editable
  * except role.* Before it, `/profile` could show none of the first three
@@ -21,14 +24,10 @@ import { TextField } from "@/components/ui/field";
  * (`MembersService.assertSoleTenant`). `PATCH /auth/me` is the answer to
  * that, and this card is its screen.
  *
- * ## The role is a fact, and that is not a limitation to be fixed
+ * ## The role is not here
  *
- * Access is granted, never claimed. A field here would offer the one change
- * that would make a permission system decorative, and the server has no
- * route for it: roles move through `PUT /roles/:id` and
- * `PATCH /members/:id/roles`, both of which require authority this caller
- * does not necessarily have over themselves. It reads as a fact beside the
- * editable three, and the alert under the card says who changes it.
+ * Access is granted, never claimed, so it is on `AccessCard` beside this one
+ * with the rest of what an administrator decides.
  *
  * ## The email is the sign-in address, and it is editable
  *
@@ -48,6 +47,7 @@ type Draft = { name: string; email: string; phone: string };
 
 export function AccountCard() {
   const { user, applyUser } = useAuth();
+  const toast = useToast();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -57,9 +57,6 @@ export function AccountCard() {
   if (!user) return null;
 
   const editing = draft !== null;
-  const roleNames = user.activeTenant?.roles.length
-    ? user.activeTenant.roles.map((role) => role.name).join(", ")
-    : undefined;
 
   function edit(): void {
     if (!user) return;
@@ -91,6 +88,7 @@ export function AccountCard() {
       });
       applyUser(updated);
       setDraft(null);
+      toast.success("Your details are saved");
     } catch (caught: unknown) {
       setError(caught instanceof ApiError ? caught.message : "Those changes could not be saved.");
     } finally {
@@ -100,7 +98,8 @@ export function AccountCard() {
 
   return (
     <EditablePanel
-      title="Account"
+      title="Your details"
+      className="h-full"
       // Everybody may edit their own account: the resource is the caller's
       // own identity, which is why `PATCH /auth/me` declares no permission
       // code either.
@@ -112,47 +111,62 @@ export function AccountCard() {
       saving={saving}
       error={error}
     >
-      <DescriptionList columns={3}>
-        {editing ? (
-          <>
+      {editing ? (
+        <div className="grid gap-lg tablet:grid-cols-2">
+          <div className="tablet:col-span-2">
             <TextField
               label="Name"
               value={draft.name}
               maxLength={200}
               required
+              autoComplete="name"
               onChange={(event) => change("name", event.target.value)}
             />
-            <TextField
-              label="Email"
-              type="email"
-              value={draft.email}
-              maxLength={255}
-              required
-              hint="You sign in with this address."
-              onChange={(event) => change("email", event.target.value)}
-            />
-            <TextField
+          </div>
+          <TextField
+            label="Email"
+            type="email"
+            value={draft.email}
+            maxLength={255}
+            required
+            autoComplete="email"
+            hint="You sign in with this address."
+            onChange={(event) => change("email", event.target.value)}
+          />
+          <TextField
+            label="Phone"
+            type="tel"
+            value={draft.phone}
+            maxLength={30}
+            autoComplete="tel"
+            onChange={(event) => change("phone", event.target.value)}
+          />
+        </div>
+      ) : (
+        <>
+          <div className="mb-xl flex items-center gap-lg">
+            <Avatar name={user.name} email={user.email} size="xl" />
+            <p className="min-w-0 text-section-title wrap-anywhere text-ink">
+              {user.name || user.email}
+            </p>
+          </div>
+          <DescriptionList columns={2}>
+            <Fact
+              label="Email, used to sign in"
+              icon={<Mail aria-hidden="true" className="size-3.5 shrink-0" />}
+            >
+              {user.email}
+            </Fact>
+            <Fact
               label="Phone"
-              type="tel"
-              value={draft.phone}
-              maxLength={30}
-              onChange={(event) => change("phone", event.target.value)}
-            />
-          </>
-        ) : (
-          <>
-            <Fact label="Name">{user.name}</Fact>
-            <Fact label="Email">{user.email}</Fact>
-            <Fact label="Phone">{user.phone ?? undefined}</Fact>
-          </>
-        )}
-
-        {/* **The role, in both modes and a field in neither.** Named access,
-            not authority: what it lets this person do is `permissions`, and
-            nothing in the application branches on this string — two
-            laboratories can call the same grant different things (§O.2). */}
-        <Fact label="Role">{roleNames}</Fact>
-      </DescriptionList>
+              empty="Not added yet"
+              icon={<Phone aria-hidden="true" className="size-3.5 shrink-0" />}
+            >
+              {user.phone ?? undefined}
+            </Fact>
+          </DescriptionList>
+        </>
+      )}
     </EditablePanel>
   );
 }

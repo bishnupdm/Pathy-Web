@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { ChevronDown } from "lucide-react";
 
 /**
  * A dropdown menu — docs/DESIGN.md §58.
@@ -147,7 +148,7 @@ export function Menu({
           }
         }}
         className={
-          "inline-flex items-center gap-sm rounded-md text-small text-ink-secondary transition-colors duration-fast hover:bg-surface-subtle hover:text-ink " +
+          "group inline-flex items-center gap-sm rounded-md text-small text-ink-secondary transition-colors duration-fast hover:bg-surface-subtle hover:text-ink aria-expanded:bg-surface-subtle aria-expanded:text-ink " +
           (bordered
             ? "h-(--control-height-desktop) border border-border-strong bg-surface px-md"
             : "px-sm py-xs")
@@ -175,6 +176,16 @@ export function Menu({
         </MenuCloseContext.Provider>
       ) : null}
     </div>
+  );
+}
+
+/** For a trigger that names its value: turns over while the menu is open. */
+export function MenuChevron() {
+  return (
+    <ChevronDown
+      aria-hidden="true"
+      className="size-3.5 shrink-0 text-ink-muted transition-transform duration-fast group-aria-expanded:rotate-180"
+    />
   );
 }
 

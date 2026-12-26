@@ -57,6 +57,9 @@ const SIGNED_IN = {
   },
 };
 
+const saved = vi.fn();
+vi.mock("@/lib/use-toast", () => ({ useToast: () => ({ success: saved }) }));
+
 const session = { user: SIGNED_IN as unknown };
 const signOut = vi.fn();
 const applyUser = vi.fn((next: unknown) => {
@@ -147,6 +150,7 @@ describe("ProfilePage", () => {
     });
     // The provider is handed the response rather than re-reading `/auth/me`.
     expect(applyUser).toHaveBeenCalledTimes(1);
+    expect(saved).toHaveBeenCalledWith("Your details are saved");
   });
 
   it("abandons an edit on Cancel without asking the server anything", async () => {
@@ -196,7 +200,9 @@ describe("ProfilePage", () => {
     render(<ProfilePage />);
 
     expect(
-      screen.getByText(/Your role, your branches and your password are not changed here/),
+      screen.getByText(
+        /Your role, your branches and your password are changed by an administrator/,
+      ),
     ).toBeTruthy();
   });
 
@@ -210,6 +216,43 @@ describe("ProfilePage", () => {
 
     const role = screen.getByText("Role").nextElementSibling;
     expect(role?.textContent).toBe("—");
+  });
+
+  it("names every branch", () => {
+    render(<ProfilePage />);
+
+    expect(screen.getByText("Main Laboratory")).toBeTruthy();
+    expect(screen.getByText("Northside Collection")).toBeTruthy();
+  });
+
+  it("says a missing telephone number can be added", () => {
+    session.user = { ...SIGNED_IN, phone: null };
+    render(<ProfilePage />);
+
+    expect(screen.getByText("Not added yet")).toBeTruthy();
+  });
+
+  it("does not send an account with no name", async () => {
+    render(<ProfilePage />);
+    screen.getByRole("button", { name: "Edit" }).click();
+    fireEvent.change(await screen.findByLabelText(/^Name/), { target: { value: "" } });
+    screen.getByRole("button", { name: "Save" }).click();
+
+    expect(api.writes).toEqual([]);
+  });
+
+  it("puts the cursor in the first field, and back on Edit afterwards", async () => {
+    render(<ProfilePage />);
+    screen.getByRole("button", { name: "Edit" }).click();
+
+    const name = await screen.findByLabelText(/^Name/);
+    await waitFor(() => {
+      expect(document.activeElement).toBe(name);
+    });
+    screen.getByRole("button", { name: "Cancel" }).click();
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Edit" }));
+    });
   });
 
   it("signs out through the shared session action", async () => {

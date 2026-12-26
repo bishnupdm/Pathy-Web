@@ -67,6 +67,7 @@ export function SurfacePanel({
   action,
   level = "outline",
   className = "",
+  headClassName = "",
   bodyClassName = "",
   children,
 }: {
@@ -76,12 +77,16 @@ export function SurfacePanel({
   action?: ReactNode;
   level?: Level;
   className?: string;
+  /** A fixed height, where a neighbour's head holds a button and this one may not. */
+  headClassName?: string;
   bodyClassName?: string;
   children: ReactNode;
 }) {
   return (
     <Surface level={level} className={`overflow-hidden ${className}`}>
-      <div className="flex items-center justify-between gap-md border-b border-border px-xl py-md">
+      <div
+        className={`flex items-center justify-between gap-md border-b border-border px-xl py-md ${headClassName}`}
+      >
         <h3 id={titleId} className="text-card-title text-ink">
           {title}
         </h3>

@@ -1,29 +1,16 @@
 "use client";
 
-import { Building2, ChevronDown, LogOut, UserRound } from "lucide-react";
+import { Building2, LogOut, UserRound } from "lucide-react";
 
 import { useAuth } from "@/lib/auth-context";
 import { Avatar } from "@/components/ui/avatar";
-import { Menu, MenuItem, MenuLabel, MenuLink, MenuSeparator } from "@/components/ui/menu";
+import { Menu, MenuChevron, MenuItem, MenuLink, MenuSeparator } from "@/components/ui/menu";
 
 /**
  * Who is signed in, and the way out — docs/DESIGN.md §15, §61.
  *
- * ## There is no display name
- *
- * `GET /auth/me` returns `userId`, `email` and the active tenant's
- * `tenantCode`, `membershipId`, branches, roles and permissions. No user
- * display name, no laboratory name. So this shows an email and the
- * laboratory's code, and the avatar initials come from the email's local
- * part. Role name is available (`/profile` shows it) but is left off this
- * compact menu on purpose — it is one more fact than a trigger this size
- * can carry without crowding the email, which is the one that matters more
- * here.
- *
- * The missing display name is a recorded product gap, not an oversight
- * (docs/UI_IMPLEMENTATION_PLAN.md §O.1). Adding one is a schema change,
- * deferred to when self-service profile editing is built; nothing here may
- * be written to depend on one existing.
+ * The trigger is a name, as a person thinks of themselves; the address they
+ * sign in with is inside. An account with no name recorded shows the address.
  *
  * ## The account section is this menu's, not the rail's
  *
@@ -56,52 +43,79 @@ export function UserMenu() {
   if (!user) return null;
 
   const tenant = user.activeTenant;
-  const branchCount = tenant?.branches.length ?? 0;
+  const name = user.name || user.email;
+  const role = tenant?.roles[0]?.name;
 
   return (
     <Menu
-      label={`Account: ${user.email}`}
+      label={`Account: ${name}`}
       trigger={
         <>
-          <Avatar email={user.email} />
-          <span className="hidden max-w-[180px] truncate tablet:inline">{user.email}</span>
-          <ChevronDown aria-hidden="true" className="size-3 shrink-0" />
+          <Avatar name={user.name} email={user.email} />
+          <span className="hidden max-w-[180px] flex-col items-start leading-tight tablet:flex">
+            <span className="max-w-full truncate font-medium text-ink">{name}</span>
+            {role ? (
+              <span className="max-w-full truncate text-caption text-ink-muted">{role}</span>
+            ) : null}
+          </span>
+          <MenuChevron />
         </>
       }
     >
-      <div className="px-md py-sm">
-        <p className="truncate text-body text-ink">{user.email}</p>
+      <div className="w-72 max-w-full">
+        <div className="flex items-center gap-md px-lg pt-md pb-lg">
+          <Avatar name={user.name} email={user.email} size="lg" />
+          <div className="min-w-0">
+            <p className="truncate text-body font-semibold text-ink">{name}</p>
+            {user.name ? (
+              <p className="truncate text-small text-ink-secondary">{user.email}</p>
+            ) : null}
+            {role ? <p className="truncate text-caption text-ink-muted">{role}</p> : null}
+          </div>
+        </div>
+
         {tenant ? (
-          <p className="mt-xs text-caption text-ink-muted">
-            <span className="font-mono">{tenant.tenantCode}</span>
-            {" · "}
-            {branchCount === 1 ? "1 branch" : `${String(branchCount)} branches`}
-          </p>
+          <dl className="mx-lg mb-md grid grid-cols-[auto_1fr] gap-x-lg gap-y-xs rounded-md bg-surface-subtle px-md py-sm text-caption">
+            <dt className="text-ink-muted">Lab ID</dt>
+            <dd className="truncate text-right font-mono text-ink">{tenant.tenantCode}</dd>
+            <dt className="text-ink-muted">
+              {tenant.branches.length === 1 ? "Branch" : "Branches"}
+            </dt>
+            <dd className="truncate text-right text-ink">{branchSummary(tenant.branches)}</dd>
+          </dl>
         ) : null}
-      </div>
 
-      <MenuSeparator />
-      <MenuLabel>Account</MenuLabel>
+        <MenuSeparator />
 
-      <MenuLink href="/profile">
-        <UserRound aria-hidden="true" className="size-4 shrink-0" />
-        My account
-      </MenuLink>
-
-      {can("tenant:read") ? (
-        <MenuLink href="/settings/account">
-          <Building2 aria-hidden="true" className="size-4 shrink-0" />
-          Lab account
+        <MenuLink href="/profile">
+          <UserRound aria-hidden="true" className={ICON} />
+          My account
         </MenuLink>
-      ) : null}
 
-      <MenuSeparator />
-      <MenuLabel>Session</MenuLabel>
+        {can("tenant:read") ? (
+          <MenuLink href="/settings/account">
+            <Building2 aria-hidden="true" className={ICON} />
+            Lab account
+          </MenuLink>
+        ) : null}
 
-      <MenuItem onSelect={() => void signOut()}>
-        <LogOut aria-hidden="true" className="size-4 shrink-0" />
-        Sign out
-      </MenuItem>
+        <MenuSeparator />
+
+        <MenuItem tone="danger" onSelect={() => void signOut()}>
+          <LogOut aria-hidden="true" className="size-4 shrink-0" />
+          Sign out
+        </MenuItem>
+      </div>
     </Menu>
   );
+}
+
+const ICON = "size-4 shrink-0 text-ink-muted";
+
+/** The names while they fit on the line, and a count when they would not. */
+function branchSummary(branches: readonly { name: string }[]): string {
+  if (branches.length === 0) return "None yet";
+  return branches.length <= 2
+    ? branches.map((branch) => branch.name).join(", ")
+    : String(branches.length);
 }

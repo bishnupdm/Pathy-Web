@@ -1,9 +1,9 @@
 "use client";
 
-import { Building, Check, ChevronDown } from "lucide-react";
+import { Building, Check } from "lucide-react";
 
 import { ALL_BRANCHES, useBranch } from "@/lib/branch-context";
-import { Menu, MenuItem, MenuLabel, MenuSeparator } from "@/components/ui/menu";
+import { Menu, MenuChevron, MenuItem, MenuLabel, MenuSeparator } from "@/components/ui/menu";
 
 /**
  * Which branch the operator is working in — docs/DESIGN.md §15, §63.
@@ -34,8 +34,13 @@ export function BranchSelector() {
       trigger={
         <>
           <Building aria-hidden="true" className="size-4 shrink-0" />
-          <span className="max-w-[160px] truncate">{label}</span>
-          <ChevronDown aria-hidden="true" className="size-3 shrink-0" />
+          {/* A phone has room for the code, and needs it only when the lists
+              are narrowed to one branch. */}
+          <span className="hidden max-w-[160px] truncate tablet:inline">{label}</span>
+          {selected ? (
+            <span className="font-mono text-caption tablet:hidden">{selected.code}</span>
+          ) : null}
+          <MenuChevron />
         </>
       }
     >

@@ -1,8 +1,14 @@
 "use client";
 
+import Link from "next/link";
+import { Stamp } from "lucide-react";
+
 import { useAuth } from "@/lib/auth-context";
 import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
+import { Skeleton, SkeletonRegion } from "@/components/ui/skeleton";
+import { Surface } from "@/components/ui/surface";
 import { LabIdentityCard } from "@/features/administration/lab-identity-card";
 import { useLabAccount } from "@/features/administration/use-lab-account";
 
@@ -55,45 +61,71 @@ export default function LabAccountPage() {
   // rather than asserted — the same unreachable branch `/profile` keeps.
   if (!user) return null;
   const tenant = user.activeTenant;
-  const branding = account.branding;
 
   return (
     <div className="flex flex-col gap-xl">
-      <PageHeader title="Lab account" />
+      <PageHeader
+        title="Lab account"
+        description="Who your laboratory is. Reports and bills are printed with these details."
+        action={
+          can("tenant:manage") && can("tenant:read") ? (
+            <Link
+              href="/settings/document-templates"
+              className="inline-flex h-(--control-height-desktop) items-center gap-sm rounded-md border border-border-strong bg-surface px-lg text-button text-ink transition-colors duration-fast hover:bg-surface-subtle"
+            >
+              <Stamp aria-hidden="true" className="size-4" />
+              Logo and colours
+            </Link>
+          ) : null
+        }
+      />
 
-      {account.error === null ? null : (
-        <Alert tone="error" title="Could not be loaded">
+      {!can("tenant:read") ? (
+        <Alert tone="info" title="No access to these details">
+          You do not have permission to see this. An administrator can grant it.
+        </Alert>
+      ) : account.error !== null ? (
+        <Alert
+          tone="error"
+          title="Could not load your laboratory's details"
+          action={
+            <Button type="button" size="sm" onClick={account.reload}>
+              Try again
+            </Button>
+          }
+        >
           {account.error}
         </Alert>
-      )}
-
-      {/* Branding, not branch identity. A branch's own legal name, address
-          and accreditation number override these wherever they are set
-          (`BrandingService`), which is why the card says so rather than
-          presenting them as the only answer.
-
-          The card owns its own editing — `Edit` in place, one `PUT
-          /branding` on Save, and the Lab ID a fact in both modes because it
-          is minted rather than chosen. */}
-      {can("tenant:read") ? (
+      ) : account.branding === null ? (
+        <LoadingCard />
+      ) : (
+        /* Branding, not branch identity. A branch's own legal name, address
+           and accreditation number override these wherever they are set
+           (`BrandingService`), which is why the card says so. */
         <LabIdentityCard
           labId={tenant?.tenantCode ?? null}
-          branding={branding}
+          branding={account.branding}
           canManage={can("tenant:manage")}
-          loading={account.loading}
           onSaved={account.apply}
         />
-      ) : null}
-
-      {/* Not a disabled form: a caller without `tenant:manage` is told who
-          can change this rather than shown an `Edit` that would 403. The
-          card hides the control; this says why it is not there. */}
-      {can("tenant:manage") ? null : (
-        <Alert tone="info" title="Changing any of this">
-          This laboratory&rsquo;s name, branding, branches and members are changed by an
-          administrator. Ask one to correct anything that is wrong here.
-        </Alert>
       )}
     </div>
+  );
+}
+
+/** The card's shape while its one read is in flight. */
+function LoadingCard() {
+  return (
+    <SkeletonRegion label="Loading your laboratory's details">
+      <Surface padding="md" className="flex flex-col gap-xl">
+        <Skeleton className="h-6 w-48" />
+        <Skeleton className="h-16 w-full" />
+        <div className="grid gap-xl tablet:grid-cols-2 desktop:grid-cols-3">
+          {Array.from({ length: 6 }, (_, index) => (
+            <Skeleton key={index} className="h-10 w-full" />
+          ))}
+        </div>
+      </Surface>
+    </SkeletonRegion>
   );
 }

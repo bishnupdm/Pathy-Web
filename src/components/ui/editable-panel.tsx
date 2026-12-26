@@ -1,6 +1,7 @@
 "use client";
 
 import { Pencil } from "lucide-react";
+import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 
 import { Alert } from "@/components/ui/alert";
@@ -27,6 +28,10 @@ import { SurfacePanel } from "@/components/ui/surface";
  * - **The failure is shown here**, above the fields rather than as a toast:
  *   a message that disappears is the wrong place for "your change was not
  *   saved" while the change is still on screen.
+ *
+ * It is a real form while editing, so Enter saves and the browser checks a
+ * required field or an address before anything is sent. Focus moves to the
+ * first field on `Edit` and back to `Edit` afterwards.
  */
 export function EditablePanel({
   title,
@@ -41,6 +46,7 @@ export function EditablePanel({
   errorTitle = "Not saved",
   editLabel = "Edit",
   footnote,
+  className,
   children,
 }: {
   title: string;
@@ -58,15 +64,33 @@ export function EditablePanel({
   editLabel?: string;
   /** Shown under the facts in read mode, where a panel has something to add. */
   footnote?: ReactNode;
+  /** On the panel itself — a grid cell's stretch, usually. */
+  className?: string;
   children: ReactNode;
 }) {
+  const form = useRef<HTMLFormElement>(null);
+  const editButton = useRef<HTMLButtonElement>(null);
+  const wasEditing = useRef(editing);
+
+  useEffect(() => {
+    if (wasEditing.current === editing) return;
+    wasEditing.current = editing;
+    if (editing) form.current?.querySelector<HTMLElement>("input, textarea")?.focus();
+    else editButton.current?.focus();
+  }, [editing]);
+
   return (
     <SurfacePanel
       title={title}
+      className={className}
+      // The head keeps its height when `Edit` leaves it.
+      headClassName="min-h-[57px]"
       bodyClassName="px-xl py-lg"
       action={
         canEdit && !editing ? (
           <Button
+            ref={editButton}
+            type="button"
             variant="secondary"
             size="sm"
             icon={<Pencil aria-hidden="true" className="size-4" />}
@@ -84,19 +108,31 @@ export function EditablePanel({
         </Alert>
       )}
 
-      {children}
-
       {editing ? (
-        <div className="mt-lg flex items-center justify-end gap-md">
-          <Button variant="ghost" onClick={onCancel} disabled={saving}>
-            Cancel
-          </Button>
-          <Button variant="primary" onClick={onSave} loading={saving} loadingLabel="Saving…">
-            Save
-          </Button>
-        </div>
-      ) : footnote === undefined ? null : (
-        <p className="mt-lg text-caption text-ink-muted">{footnote}</p>
+        <form
+          ref={form}
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!saving) onSave();
+          }}
+        >
+          {children}
+          <div className="mt-xl flex items-center justify-end gap-md">
+            <Button type="button" variant="ghost" onClick={onCancel} disabled={saving}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" loading={saving} loadingLabel="Saving…">
+              Save
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <>
+          {children}
+          {footnote === undefined ? null : (
+            <p className="mt-xl text-caption text-ink-muted">{footnote}</p>
+          )}
+        </>
       )}
     </SurfacePanel>
   );

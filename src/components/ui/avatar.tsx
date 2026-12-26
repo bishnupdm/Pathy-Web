@@ -1,26 +1,24 @@
 /**
  * The signed-in person, as a circle — docs/DESIGN.md §15, §61.
  *
- * ## The initials come from an email address
- *
- * `GET /auth/me` returns no display name, so there is nothing else to derive
- * them from. That is a recorded product gap rather than an oversight
- * (docs/UI_IMPLEMENTATION_PLAN.md §O.1), and nothing here may be written to
- * depend on a name existing.
+ * Initials come from their name, and from the address they sign in with when
+ * no name is recorded.
  *
  * It lives here rather than inside the user menu because the menu and the
  * profile screen both render it. Two copies would be two chances for the
  * same person to be initialled differently in the header and on their own
  * page.
  *
- * Always `aria-hidden`: every caller already renders the address beside it,
+ * Always `aria-hidden`: every caller already names the person beside it,
  * and two letters read aloud are noise.
  */
 const SIZES = {
   /** The header menu's trigger. */
-  sm: "size-7 text-caption",
-  /** The identity block at the head of the profile screen. */
+  sm: "size-8 text-caption",
+  /** The header menu's identity block. */
   lg: "size-12 text-section-title",
+  /** The person's own account page. */
+  xl: "size-16 text-page-title",
 } as const;
 
 /**
@@ -39,7 +37,24 @@ export function initialsFromEmail(email: string): string {
     : local.slice(0, 2) || "?";
 }
 
-export function Avatar({ email, size = "sm" }: { email: string; size?: keyof typeof SIZES }) {
+/** `Asha Rao` is AR and `Asha` is A. Null when there is no name to read. */
+export function initialsFromName(name: string | undefined): string | null {
+  const parts = (name ?? "").trim().split(/\s+/).filter(Boolean);
+  const first = parts[0];
+  if (first === undefined) return null;
+  const last = parts.length > 1 ? parts[parts.length - 1] : undefined;
+  return `${[...first][0] ?? ""}${last === undefined ? "" : ([...last][0] ?? "")}`;
+}
+
+export function Avatar({
+  name,
+  email,
+  size = "sm",
+}: {
+  name?: string;
+  email: string;
+  size?: keyof typeof SIZES;
+}) {
   return (
     <span
       aria-hidden="true"
@@ -48,7 +63,7 @@ export function Avatar({ email, size = "sm" }: { email: string; size?: keyof typ
         `font-semibold text-primary uppercase ${SIZES[size]}`
       }
     >
-      {initialsFromEmail(email)}
+      {initialsFromName(name) ?? initialsFromEmail(email)}
     </span>
   );
 }

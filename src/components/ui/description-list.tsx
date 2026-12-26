@@ -40,22 +40,35 @@ export function Fact({
   mono = false,
   /** Right-aligned tabular figures, for money and counts. */
   numeric = false,
+  /** A decorative glyph before the label. */
+  icon,
+  /** What an absent value says, where somebody could fill it in. */
+  empty,
 }: {
   label: string;
   children: ReactNode;
   mono?: boolean;
   numeric?: boolean;
+  icon?: ReactNode;
+  empty?: string;
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-xs">
-      <dt className="text-caption text-ink-muted">{label}</dt>
+      <dt
+        className={"text-caption text-ink-muted " + (icon ? "inline-flex items-center gap-xs" : "")}
+      >
+        {icon}
+        {label}
+      </dt>
       <dd
         data-numeric={numeric ? "" : undefined}
         className={
-          "text-body text-ink " + (mono ? "font-mono " : "") + (numeric ? "tabular-nums" : "")
+          "text-body wrap-anywhere text-ink " +
+          (mono ? "font-mono " : "") +
+          (numeric ? "tabular-nums" : "")
         }
       >
-        {children ?? "—"}
+        {children ?? (empty ? <span className="text-ink-muted">{empty}</span> : "—")}
       </dd>
     </div>
   );

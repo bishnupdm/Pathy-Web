@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { ApiError, apiData } from "@/lib/api-client";
 import type { Branding } from "@/features/document-templates/types";
@@ -35,6 +35,8 @@ export interface LabAccount {
    * shows one thing and the hook another.
    */
   apply: (branding: Branding) => void;
+  /** Ask again after a failure. */
+  reload: () => void;
 }
 
 export function useLabAccount(can: (permission: string) => boolean): LabAccount {
@@ -43,6 +45,7 @@ export function useLabAccount(can: (permission: string) => boolean): LabAccount 
   const [branding, setBranding] = useState<Branding | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(canReadTenant);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!canReadTenant) return;
@@ -72,7 +75,13 @@ export function useLabAccount(can: (permission: string) => boolean): LabAccount 
     return () => {
       controller.abort();
     };
-  }, [canReadTenant]);
+  }, [canReadTenant, attempt]);
 
-  return { branding, loading, error, apply: setBranding };
+  const reload = useCallback(() => {
+    setLoading(true);
+    setError(null);
+    setAttempt((count) => count + 1);
+  }, []);
+
+  return { branding, loading, error, apply: setBranding, reload };
 }
