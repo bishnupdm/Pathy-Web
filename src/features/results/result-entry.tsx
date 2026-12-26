@@ -30,6 +30,7 @@ import {
 } from "./types";
 import { BlockedNotice } from "./blocked-notice";
 import { SheetDocumentHead } from "./sheet-document-head";
+import { StaleSheet, isStale } from "./stale-sheet";
 import type { EntrySheet, RowState, SheetRow } from "./types";
 
 /**
@@ -135,6 +136,7 @@ export function ResultEntry({
   const [typed, setTyped] = useState<Record<string, string>>(() => seedValues(sheet));
   const [busy, setBusy] = useState<"save" | "submit" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [stale, setStale] = useState<string | null>(null);
 
   /** Whether this laboratory signs off separately — see `submitWording`. */
   const wording = submitWording(sheet);
@@ -163,13 +165,20 @@ export function ResultEntry({
   function payload() {
     return editable.map((row) => {
       const value = (typed[row.parameter.id] ?? "").trim();
-      return { testParameterId: row.parameter.id, value: value === "" ? null : value };
+      return {
+        testParameterId: row.parameter.id,
+        value: value === "" ? null : value,
+        // What this screen was showing, so the server can tell a correction
+        // from overwriting a value this person never saw.
+        was: row.result?.value ?? null,
+      };
     });
   }
 
   async function send(action: "save" | "submit") {
     setBusy(action);
     setError(null);
+    setStale(null);
 
     try {
       const saved = await apiData<EntrySheet>(
@@ -189,6 +198,10 @@ export function ResultEntry({
       );
       if (action === "submit") onSubmitted?.();
     } catch (caught) {
+      if (caught instanceof ApiError && isStale(caught)) {
+        setStale(caught.message);
+        return;
+      }
       setError(
         caught instanceof ApiError
           ? caught.message
@@ -206,6 +219,32 @@ export function ResultEntry({
   return (
     <section className="flex flex-col gap-lg">
       {error ? <Alert tone="error">{error}</Alert> : null}
+      {stale ? (
+        <StaleSheet<EntrySheet>
+          reason={stale}
+          path={`/api/v1/order-items/${sheet.orderItem.id}/results`}
+          onTheirs={(latest) => {
+            onSaved(latest);
+            setTyped(seedValues(latest));
+            setStale(null);
+          }}
+          onMine={(latest) => {
+            onSaved(latest);
+            // Only what this person typed: a box they left alone takes the
+            // value somebody else has put there since.
+            const [before, after] = [seedValues(sheet), seedValues(latest)];
+            setTyped((mine) =>
+              Object.fromEntries(
+                Object.entries(after).map(([id, value]) => [
+                  id,
+                  mine[id] === undefined || mine[id] === before[id] ? value : mine[id],
+                ]),
+              ),
+            );
+            setStale(null);
+          }}
+        />
+      ) : null}
 
       <BlockedNotice sheet={sheet} />
 

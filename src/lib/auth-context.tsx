@@ -4,7 +4,22 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
 
-import { apiData, refreshSession, setAccessToken, setUnauthenticatedHandler } from "./api-client";
+import {
+  UnreachableError,
+  apiData,
+  refreshSession,
+  setAccessToken,
+  setUnauthenticatedHandler,
+} from "./api-client";
+import { connection as currentConnection, useConnection } from "./connection";
+import {
+  clearSignOut,
+  forgetSession,
+  noteSignOut,
+  rememberSession,
+  savedSession,
+  signOutWaiting,
+} from "./saved-session";
 
 /** A branch this session may act in (docs/MULTI_TENANCY.md §11). */
 export interface AuthorizedBranch {
@@ -69,6 +84,15 @@ interface AuthState {
   user: CurrentUser | null;
   /** True until the initial session recovery finishes. */
   loading: boolean;
+  /**
+   * The session could not be checked, because the server did not answer.
+   *
+   * Not signed out: nobody has said so. It is checked again as soon as the
+   * server replies.
+   */
+  unreachable: boolean;
+  /** Offline for longer than this computer may work without the server. */
+  expired: boolean;
   /** `code` is the second step, for an account that uses one. */
   signIn: (email: string, password: string, code?: string) => Promise<void>;
   signOut: () => Promise<void>;
@@ -94,13 +118,49 @@ interface AuthState {
 
 const AuthContext = createContext<AuthState | null>(null);
 
+const MINUTE_MS = 60_000;
+/** How old the server's word may grow, on a screen nobody is using. */
+const CONFIRM_EVERY_MS = 60 * MINUTE_MS;
+
+/** A server that answered with an error is asked next time, not in a loop. */
+const stillWaiting = (told: boolean): boolean => !told && currentConnection() !== "online";
+
+let finishing: Promise<boolean> | null = null;
+
+/** Tells the server about a sign-out made offline. False while it cannot be. */
+function finishSignOut(): Promise<boolean> {
+  finishing ??= (async () => {
+    if (!(await signOutWaiting())) return true;
+    try {
+      await apiData("/api/v1/auth/logout", { method: "POST" });
+    } catch {
+      return false;
+    }
+    await clearSignOut();
+    return true;
+  })().finally(() => {
+    finishing = null;
+  });
+  return finishing;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [unreachable, setUnreachable] = useState(false);
+  const [expired, setExpired] = useState(false);
+  /** Signed out here, and the server has not heard. */
+  const [leaving, setLeaving] = useState(false);
+  const connection = useConnection();
+  /** Counts the checks, so the server coming back starts another. */
+  const [attempt, setAttempt] = useState(0);
   const router = useRouter();
 
   const loadUser = useCallback(async () => {
-    setUser(await apiData<CurrentUser>("/api/v1/auth/me"));
+    const next = await apiData<CurrentUser>("/api/v1/auth/me");
+    // The same person as before is the same object, so nothing redraws.
+    setUser((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next));
+    await rememberSession(next);
   }, []);
 
   // On first load the access token is gone — it only ever lived in memory —
@@ -109,28 +169,88 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
 
     void (async () => {
-      const recovered = await refreshSession();
+      const told = await finishSignOut();
+      if (cancelled) return;
+      setLeaving(stillWaiting(told));
+      if (!told) {
+        setLoading(false);
+        return;
+      }
+
+      let unanswered = false;
+      const renewal = await refreshSession();
       if (cancelled) return;
 
-      if (recovered) {
+      if (renewal === "renewed") {
         try {
           await loadUser();
-        } catch {
+        } catch (caught) {
+          unanswered = caught instanceof UnreachableError;
+          if (!unanswered) setUser(null);
+        }
+      } else {
+        unanswered = renewal === "unreachable";
+        if (!unanswered) {
           setUser(null);
+          await forgetSession();
         }
       }
-      if (!cancelled) setLoading(false);
+
+      // Nobody could say, so this computer goes by what it was last told.
+      const saved = unanswered ? await savedSession() : null;
+      if (cancelled) return;
+      if (saved === "expired") setUser(null);
+      else if (saved) setUser(saved.user);
+      setExpired(saved === "expired");
+      setUnreachable(unanswered);
+      setLoading(false);
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [loadUser]);
+  }, [loadUser, attempt]);
+
+  // Adjusted while rendering rather than in an effect, so the screen goes
+  // straight from "cannot reach" to "signing you in". Somebody already working
+  // is checked quietly, with their page left as it is.
+  if ((unreachable || leaving) && connection === "online") {
+    setUnreachable(false);
+    setLeaving(false);
+    if (unreachable && !user) setLoading(true);
+    setAttempt(attempt + 1);
+  }
+
+  // Once a minute: offline, whether the time has run out; online, whether the
+  // server's word is old enough to ask again, so a screen left open all night
+  // still has its full day when the internet drops in the morning.
+  const signedIn = user !== null;
+  useEffect(() => {
+    if (!signedIn) return;
+    const timer = setInterval(() => {
+      void (async () => {
+        const saved = await savedSession();
+        if (saved === null) return;
+        if (connection === "online") {
+          if (saved === "expired" || Date.now() - saved.confirmedAt > CONFIRM_EVERY_MS) {
+            await loadUser().catch(() => undefined);
+          }
+        } else if (saved === "expired") {
+          setAccessToken(null);
+          setUser(null);
+          setExpired(true);
+          setUnreachable(true);
+        }
+      })();
+    }, MINUTE_MS);
+    return () => clearInterval(timer);
+  }, [signedIn, connection, loadUser]);
 
   // A refresh that fails mid-session means the session is genuinely over.
   useEffect(() => {
     setUnauthenticatedHandler(() => {
       setUser(null);
+      void forgetSession();
       router.replace("/login");
     });
     return () => setUnauthenticatedHandler(null);
@@ -138,36 +258,47 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(
     async (email: string, password: string, code?: string) => {
+      // Before, never after: it would end the session about to be made.
+      await finishSignOut();
       const result = await apiData<{ accessToken: string }>("/api/v1/auth/login", {
         method: "POST",
         body: { email, password, ...(code === undefined ? {} : { code }) },
       });
       setAccessToken(result.accessToken);
+      setLeaving(false);
+      await clearSignOut();
       await loadUser();
     },
     [loadUser],
   );
 
   const signOut = useCallback(async () => {
-    try {
-      await apiData("/api/v1/auth/logout", { method: "POST" });
-    } finally {
-      setAccessToken(null);
-      setUser(null);
-      router.replace("/login");
-    }
+    // Noted first, so closing the browser before the answer still counts.
+    await noteSignOut();
+    const told = await finishSignOut();
+    await forgetSession();
+    setAccessToken(null);
+    setLeaving(stillWaiting(told));
+    setUnreachable(false);
+    setUser(null);
+    router.replace("/login");
   }, [router]);
 
   const value = useMemo<AuthState>(
     () => ({
       user,
       loading,
+      unreachable,
+      expired,
       signIn,
       signOut,
       can: (permission) => user?.activeTenant?.permissions.includes(permission) ?? false,
-      applyUser: setUser,
+      applyUser: (next) => {
+        setUser(next);
+        void rememberSession(next);
+      },
     }),
-    [user, loading, signIn, signOut],
+    [user, loading, unreachable, expired, signIn, signOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -19,9 +19,8 @@ import type { Sample, SampleStatus } from "./types";
  * reconnection appends it once rather than twice."
  *
  * A batch run mints one per specimen per attempt. If a response is lost and
- * the request is replayed, the unique constraint on the event refuses the
- * second append and the server answers 409 — so a double submission cannot
- * double-record. On a deliberate **retry** the key is fresh, because a
+ * the request is replayed, the server recognises the event and answers with
+ * the specimen as it stands — so a double submission cannot double-record. On a deliberate **retry** the key is fresh, because a
  * retry is a new attempt at something that did not land.
  *
  * ## Why a 409 is answered by re-reading rather than by reading its message

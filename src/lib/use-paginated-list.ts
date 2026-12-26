@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError, apiRequest } from "@/lib/api-client";
 import type { ApiMeta } from "@/lib/api-client";
+import { connection, useConnection } from "@/lib/connection";
 import { useUrlFilter } from "@/lib/use-url-filter";
 
 const PAGE_SIZE = 25;
@@ -218,6 +219,19 @@ export function usePaginatedList<T>(
 
   const reload = useCallback(() => setRefreshToken((token) => token + 1), []);
 
+  /**
+   * A list the server never answered loads itself once the server is back.
+   *
+   * Only that failure: a refusal would be refused again.
+   */
+  const [unanswered, setUnanswered] = useState(false);
+  const link = useConnection();
+  const [seenLink, setSeenLink] = useState(link);
+  if (seenLink !== link) {
+    setSeenLink(link);
+    if (link === "online" && unanswered) setRefreshToken((token) => token + 1);
+  }
+
   // One request per settled state. `committed` rather than `typed`, so a
   // burst of typing is one request rather than one per keystroke.
   useEffect(() => {
@@ -237,11 +251,13 @@ export function usePaginatedList<T>(
         setRows(result.data);
         setMeta(result.meta ?? {});
         setError(null);
+        setUnanswered(false);
         setLoading(false);
       })
       .catch((caught: unknown) => {
         if (controller.signal.aborted) return;
         setError(caught instanceof ApiError ? caught.message : "Could not load records.");
+        setUnanswered(connection() !== "online");
         setRows([]);
         setLoading(false);
       });

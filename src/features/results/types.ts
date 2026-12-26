@@ -634,6 +634,8 @@ export function submitWording(sheet: { requiresVerification: boolean }): {
 
 /** What `GET /api/v1/order-items/:id/micro-result` answers with. */
 export interface MicroSheet extends SheetHeader {
+  /** What the finding said when this was read; sent back with a save. */
+  revision: string;
   result: MicroResult | null;
   organisms: { id: string; name: string; code: string; gramStain: string }[];
   antibiotics: { id: string; name: string; code: string; antibioticClass: string | null }[];
@@ -672,6 +674,8 @@ export interface NarrativeVersion {
 
 /** What `GET /api/v1/order-items/:id/narrative-result` answers with. */
 export interface NarrativeSheet extends SheetHeader {
+  /** As on `MicroSheet`. */
+  revision: string;
   result: NarrativeResult | null;
   templates: {
     id: string;

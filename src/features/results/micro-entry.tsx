@@ -22,6 +22,7 @@ import {
 } from "./types";
 import { BlockedNotice } from "./blocked-notice";
 import { SheetDocumentHead } from "./sheet-document-head";
+import { StaleSheet, isStale } from "./stale-sheet";
 import type { CultureResult, MicroSheet, Susceptibility } from "./types";
 
 /** One isolate as the screen holds it while it is being typed. */
@@ -111,6 +112,7 @@ export function MicroEntry({
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState<"save" | "submit" | "amend" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [stale, setStale] = useState<string | null>(null);
 
   /** Whether this laboratory signs off separately — see `submitWording`. */
   const wording = submitWording(sheet);
@@ -148,6 +150,7 @@ export function MicroEntry({
   async function send(action: "save" | "submit" | "amend") {
     setBusy(action);
     setError(null);
+    setStale(null);
 
     const path = action === "save" ? "" : `/${action}`;
 
@@ -156,7 +159,11 @@ export function MicroEntry({
         `/api/v1/order-items/${sheet.orderItem.id}/micro-result${path}`,
         {
           method: "POST",
-          body: action === "amend" ? { ...payload(), reason: reason.trim() } : payload(),
+          body: {
+            ...payload(),
+            expectedRevision: sheet.revision,
+            ...(action === "amend" ? { reason: reason.trim() } : {}),
+          },
         },
       );
 
@@ -178,6 +185,10 @@ export function MicroEntry({
         sheet.orderItem.test?.name,
       );
     } catch (caught) {
+      if (caught instanceof ApiError && isStale(caught)) {
+        setStale(caught.message);
+        return;
+      }
       setError(
         caught instanceof ApiError
           ? caught.message
@@ -196,6 +207,24 @@ export function MicroEntry({
       <SheetDocumentHead sheet={sheet} status={sheet.result?.status ?? null} inset={false} />
 
       {error ? <Alert tone="error">{error}</Alert> : null}
+      {stale ? (
+        <StaleSheet<MicroSheet>
+          reason={stale}
+          path={`/api/v1/order-items/${sheet.orderItem.id}/micro-result`}
+          onTheirs={(latest) => {
+            onSaved(latest);
+            setCultureResult(latest.result?.cultureResult ?? "");
+            setColonyCount(latest.result?.colonyCount ?? "");
+            setNote(latest.result?.note ?? "");
+            setIsolates(seedIsolates(latest));
+            setStale(null);
+          }}
+          onMine={(latest) => {
+            onSaved(latest);
+            setStale(null);
+          }}
+        />
+      ) : null}
 
       <BlockedNotice sheet={sheet} />
 

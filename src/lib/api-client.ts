@@ -1,4 +1,5 @@
 import { env } from "@/config/env";
+import { serverAnswered, serverSilent, setHealthCheck } from "./connection";
 
 /** Error envelope from the API (docs/API.md §4). */
 export interface ApiErrorBody {
@@ -20,6 +21,47 @@ export class ApiError extends Error {
   /** Field-level validation failures, ready to show under a form. */
   get details(): string[] {
     return this.body.details ?? [];
+  }
+}
+
+/**
+ * No reply at all: the server never said yes or no.
+ *
+ * Kept apart from `ApiError` because the two mean different things to whoever
+ * is saving. A refusal is final; this might even have gone through.
+ */
+export class UnreachableError extends Error {
+  constructor() {
+    super("Could not reach the server. Check the internet connection and try again.");
+    this.name = "UnreachableError";
+  }
+}
+
+setHealthCheck(
+  async () =>
+    (
+      await fetch(`${env.apiBaseUrl}/health`, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(10_000),
+      })
+    ).ok,
+);
+
+const timedOut = (signal: AbortSignal): boolean =>
+  (signal.reason as { name?: string } | undefined)?.name === "TimeoutError";
+
+/** Every request goes through here, so the connection state is always known. */
+async function reach(url: URL | string, init: RequestInit): Promise<Response> {
+  try {
+    const response = await fetch(url, init);
+    serverAnswered();
+    return response;
+  } catch (caught) {
+    // Given up on by the screen, which says nothing about the server. Running
+    // out of time does.
+    if (init.signal?.aborted && !timedOut(init.signal)) throw caught;
+    serverSilent();
+    throw new UnreachableError();
   }
 }
 
@@ -55,29 +97,56 @@ export function setUnauthenticatedHandler(handler: (() => void) | null): void {
   onUnauthenticated = handler;
 }
 
+/**
+ * `refused` ends the session. `unreachable` says nothing about it: there was
+ * no answer, or the server was too broken to give one, and signing somebody
+ * out for that would lose their place over a dropped connection.
+ */
+export type Renewal = "renewed" | "refused" | "unreachable";
+
+const RENEWAL_WAIT_MS = 10_000;
+
 /** Deduplicates concurrent refreshes so a burst of 401s triggers one call. */
-let refreshInFlight: Promise<boolean> | null = null;
+let refreshInFlight: Promise<Renewal> | null = null;
 
-async function refreshSession(): Promise<boolean> {
-  refreshInFlight ??= (async () => {
-    try {
-      const response = await fetch(`${env.apiBaseUrl}/api/v1/auth/refresh`, {
-        method: "POST",
-        credentials: "include",
-      });
-      if (!response.ok) return false;
-
-      const body = (await response.json()) as ApiResult<{ accessToken: string }>;
-      accessToken = body.data.accessToken;
-      return true;
-    } catch {
-      return false;
-    } finally {
-      refreshInFlight = null;
-    }
-  })();
-
+async function refreshSession(): Promise<Renewal> {
+  refreshInFlight ??= oneTabAtATime(renew).finally(() => {
+    refreshInFlight = null;
+  });
   return refreshInFlight;
+}
+
+async function renew(): Promise<Renewal> {
+  try {
+    const response = await reach(`${env.apiBaseUrl}/api/v1/auth/refresh`, {
+      method: "POST",
+      credentials: "include",
+      // The application waits on this to open, and it can open without it.
+      signal: AbortSignal.timeout(RENEWAL_WAIT_MS),
+    });
+    if (response.status === 429 || response.status >= 500) {
+      // Asked again once the server says it is well, not straight away.
+      serverSilent();
+      return "unreachable";
+    }
+    if (!response.ok) return "refused";
+
+    const body = (await response.json()) as ApiResult<{ accessToken: string }>;
+    accessToken = body.data.accessToken;
+    return "renewed";
+  } catch {
+    return "unreachable";
+  }
+}
+
+/**
+ * Tabs share one refresh cookie and each renewal replaces it, so two tabs
+ * renewing together would present the same one twice.
+ */
+function oneTabAtATime(work: () => Promise<Renewal>): Promise<Renewal> {
+  // Missing on a page served without HTTPS, and in the test environment.
+  const locks = (navigator as { locks?: LockManager }).locks;
+  return locks ? locks.request("labman-session", work) : work();
 }
 
 interface RequestOptions {
@@ -122,7 +191,7 @@ export async function apiRequest<T>(
 
   const multipart = options.body instanceof FormData;
 
-  const response = await fetch(url, {
+  const response = await reach(url, {
     method: options.method ?? "GET",
     credentials: "include",
     signal: options.signal,
@@ -144,9 +213,9 @@ export async function apiRequest<T>(
   const signingIn = path === "/api/v1/auth/login";
 
   if (response.status === 401 && !options.retrying && !signingIn) {
-    if (await refreshSession()) {
-      return apiRequest<T>(path, { ...options, retrying: true });
-    }
+    const renewal = await refreshSession();
+    if (renewal === "renewed") return apiRequest<T>(path, { ...options, retrying: true });
+    if (renewal === "unreachable") throw new UnreachableError();
     accessToken = null;
     onUnauthenticated?.();
   }
@@ -179,7 +248,7 @@ export async function apiRequest<T>(
  * dance would be a second place for it to drift.
  */
 export async function apiBlob(path: string, options: { signal?: AbortSignal } = {}): Promise<Blob> {
-  const response = await fetch(`${env.apiBaseUrl}${path}`, {
+  const response = await reach(`${env.apiBaseUrl}${path}`, {
     credentials: "include",
     signal: options.signal,
     headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},

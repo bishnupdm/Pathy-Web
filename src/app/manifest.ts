@@ -3,10 +3,8 @@ import type { MetadataRoute } from "next";
 import { appConfig } from "@/config/app";
 
 /**
- * Web app manifest — the PWA foundation for Phase 0.
- *
- * Installability only. The service worker, offline app shell and IndexedDB
- * local database are Phase 13 (docs/PHASES.md §19) and must not be added here.
+ * Web app manifest: what makes the application installable. Opening with no
+ * internet is `public/sw.js`.
  */
 export default function manifest(): MetadataRoute.Manifest {
   return {

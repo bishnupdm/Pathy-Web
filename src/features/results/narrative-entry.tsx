@@ -12,6 +12,7 @@ import { Surface } from "@/components/ui/surface";
 import { Select } from "@/components/ui/select";
 import { BlockedNotice } from "./blocked-notice";
 import { SheetDocumentHead } from "./sheet-document-head";
+import { StaleSheet, isStale } from "./stale-sheet";
 import { NARRATIVE_SECTIONS, submitWording } from "./types";
 import type { NarrativeSection, NarrativeSheet } from "./types";
 
@@ -83,6 +84,7 @@ export function NarrativeEntry({
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState<"save" | "submit" | "template" | "amend" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [stale, setStale] = useState<string | null>(null);
 
   /** Whether this laboratory signs off separately — see `submitWording`. */
   const wording = submitWording(sheet);
@@ -107,6 +109,7 @@ export function NarrativeEntry({
   async function send(action: "save" | "submit" | "amend") {
     setBusy(action);
     setError(null);
+    setStale(null);
 
     const path = action === "save" ? "" : `/${action}`;
 
@@ -115,7 +118,11 @@ export function NarrativeEntry({
         `/api/v1/order-items/${sheet.orderItem.id}/narrative-result${path}`,
         {
           method: "POST",
-          body: action === "amend" ? { ...payload(), reason: reason.trim() } : payload(),
+          body: {
+            ...payload(),
+            expectedRevision: sheet.revision,
+            ...(action === "amend" ? { reason: reason.trim() } : {}),
+          },
         },
       );
 
@@ -136,6 +143,10 @@ export function NarrativeEntry({
         sheet.orderItem.test?.name,
       );
     } catch (caught) {
+      if (caught instanceof ApiError && isStale(caught)) {
+        setStale(caught.message);
+        return;
+      }
       setError(
         caught instanceof ApiError
           ? caught.message
@@ -177,6 +188,21 @@ export function NarrativeEntry({
       <SheetDocumentHead sheet={sheet} status={sheet.result?.status ?? null} inset={false} />
 
       {error ? <Alert tone="error">{error}</Alert> : null}
+      {stale ? (
+        <StaleSheet<NarrativeSheet>
+          reason={stale}
+          path={`/api/v1/order-items/${sheet.orderItem.id}/narrative-result`}
+          onTheirs={(latest) => {
+            onSaved(latest);
+            setSections(seedSections(latest));
+            setStale(null);
+          }}
+          onMine={(latest) => {
+            onSaved(latest);
+            setStale(null);
+          }}
+        />
+      ) : null}
 
       <BlockedNotice sheet={sheet} />
 

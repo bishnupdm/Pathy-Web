@@ -38,7 +38,13 @@ describe("the activity log in words", () => {
   it("reads the values out of a result sheet", () => {
     expect(
       detailsOf({
-        changes: { fields: [], sent: { values: [{ testParameterId: ID, value: "7.2" }] } },
+        changes: {
+          fields: [],
+          sent: {
+            values: [{ testParameterId: ID, value: "7.2", was: "7.1" }],
+            expectedRevision: "ab",
+          },
+        },
       }),
     ).toEqual([{ label: "Values", from: null, to: "7.2" }]);
   });

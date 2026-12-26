@@ -9,7 +9,9 @@ import { ToastProvider } from "@/components/ui/toast";
 import { CommandPalette } from "@/components/shell/command-palette";
 import { ConnectionIndicator, OfflineBanner } from "@/components/shell/connection-indicator";
 import { Header } from "@/components/shell/header";
+import { KeepPages } from "@/components/shell/keep-pages";
 import { MobileNav } from "@/components/shell/mobile-nav";
+import { NeedsInternet } from "@/components/shell/needs-internet";
 import { Sidebar, useSidebarCollapsed } from "@/components/shell/sidebar";
 import { RightPanelOutlet, RightPanelProvider } from "@/components/shell/right-panel";
 import type { NavBadges } from "@/components/shell/sidebar";
@@ -31,12 +33,12 @@ import type { NavBadges } from "@/components/shell/sidebar";
  * editing the wrong one (§63).
  */
 export default function AppLayout({ children }: { children: React.ReactNode }) {
-  const { user, loading, can } = useAuth();
+  const { user, loading, unreachable, expired, can } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
-    if (!loading && !user) router.replace("/login");
-  }, [loading, user, router]);
+    if (!loading && !unreachable && !user) router.replace("/login");
+  }, [loading, unreachable, user, router]);
 
   if (loading) {
     return (
@@ -47,6 +49,22 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       >
         Signing you in…
       </div>
+    );
+  }
+
+  // Not the sign-in page: they may well be signed in, and nobody can say yet.
+  if (!user && unreachable) {
+    return (
+      <main className="flex min-h-dvh items-center justify-center px-lg text-center">
+        <div role="status" className="max-w-120">
+          <h1 className="text-section-title text-ink">Cannot reach the server</h1>
+          <p className="mt-sm text-body text-ink-secondary">
+            {expired
+              ? "This computer has been without the internet for more than 24 hours, so it is locked. Connect it, and this page opens by itself."
+              : "Check the internet connection. This page opens by itself when the server answers."}
+          </p>
+        </div>
+      </main>
     );
   }
 
@@ -183,13 +201,16 @@ function Shell({
             >
               {/* Capped and centred: a 27-inch monitor should not stretch a
                 dense table to an unreadable line length (DESIGN.md §13). */}
-              <div className="mx-auto w-full max-w-[1600px]">{children}</div>
+              <div className="mx-auto w-full max-w-[1600px]">
+                <NeedsInternet pathname={pathname}>{children}</NeedsInternet>
+              </div>
             </main>
 
             <RightPanelOutlet />
           </div>
         </div>
 
+        <KeepPages />
         <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
       </div>
     </RightPanelProvider>

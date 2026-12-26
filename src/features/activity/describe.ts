@@ -146,7 +146,12 @@ function textOf(value: unknown): string | null {
     if (UUID.test(value)) return null;
     return INSTANT.test(value) ? formatDateTime(value) : value;
   }
-  const inner = (Array.isArray(value) ? value : Object.values(value))
+  // `was` is what the screen showed before, not something anybody typed.
+  const inner = (
+    Array.isArray(value)
+      ? value
+      : Object.entries(value).flatMap(([key, item]) => (key === "was" ? [] : [item as unknown]))
+  )
     .map((item: unknown) => (item === null || item === "" ? null : textOf(item)))
     .filter((text) => text !== null);
   if (inner.length > 0) return inner.join(", ");
@@ -180,7 +185,10 @@ export function detailsOf({ changes }: Pick<ActivityEntry, "changes">): Detail[]
   const typed = Object.entries(sent).flatMap(([field, value]) => {
     const label = labelOf(field);
     const text = textOf(value);
-    return field === "expectedVersion" || shown.has(label) || text === null || text === "empty"
+    return /^expected(Version|Revision)$/.test(field) ||
+      shown.has(label) ||
+      text === null ||
+      text === "empty"
       ? []
       : [{ label, from: null, to: text }];
   });

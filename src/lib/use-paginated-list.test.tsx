@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 
+import { serverAnswered, serverSilent } from "./connection";
 import { usePaginatedList } from "./use-paginated-list";
 
 /**
@@ -39,6 +40,7 @@ vi.mock("next/navigation", () => ({
 
 /** Every request the hook made, as `path?query`. */
 const requests: string[] = [];
+let failing = false;
 
 vi.mock("@/lib/api-client", () => ({
   ApiError: class extends Error {},
@@ -48,6 +50,7 @@ vi.mock("@/lib/api-client", () => ({
       .map(([key, value]) => `${key}=${String(value)}`)
       .join("&");
     requests.push(query === "" ? path : `${path}?${query}`);
+    if (failing) return Promise.reject(new Error("no"));
     return Promise.resolve({ data: [], meta: { page: 1, pageSize: 25, total: 0 } });
   },
 }));
@@ -92,6 +95,7 @@ const screenList = (filters: Record<string, string | undefined> = {}) =>
 beforeEach(() => {
   startAt();
   requests.length = 0;
+  failing = false;
 });
 
 afterEach(() => {
@@ -471,5 +475,44 @@ describe("a list that is not a screen", () => {
     // …without writing any of it to the page's URL.
     expect(push).not.toHaveBeenCalled();
     expect(url()).toBe(PATH);
+  });
+});
+
+describe("a server that stops answering and comes back", () => {
+  const goQuiet = () => act(() => serverSilent());
+
+  const comeBack = () =>
+    act(async () => {
+      failing = false;
+      serverAnswered();
+      await Promise.resolve();
+    });
+
+  it("loads the list by itself", async () => {
+    failing = true;
+    goQuiet();
+    const { result } = screenList();
+    await waitFor(() => {
+      expect(result.current.error).not.toBeNull();
+    });
+
+    await comeBack();
+    await waitFor(() => {
+      expect(result.current.error).toBeNull();
+    });
+    expect(requests).toHaveLength(2);
+  });
+
+  it("does not ask again for a list the server refused", async () => {
+    failing = true;
+    const { result } = screenList();
+    await waitFor(() => {
+      expect(result.current.error).not.toBeNull();
+    });
+
+    goQuiet();
+    await comeBack();
+    expect(result.current.error).not.toBeNull();
+    expect(requests).toHaveLength(1);
   });
 });
