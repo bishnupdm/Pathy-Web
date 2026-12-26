@@ -1,5 +1,7 @@
 /** The dashboard payload — mirrors `DashboardService` on the server. */
 
+import type { PaymentMethod, PaymentStatus } from "@/features/billing/types";
+
 export interface UrgentOrder {
   id: string;
   orderNumber: string;
@@ -56,6 +58,19 @@ export interface UnpaidInvoice {
   patientCode: string | null;
 }
 
+export interface RecentPayment {
+  id: string;
+  paymentNumber: string;
+  amount: string;
+  method: PaymentMethod;
+  status: PaymentStatus;
+  paidAt: string;
+  invoiceId: string;
+  invoiceNumber: string;
+  patientName: string | null;
+  patientCode: string | null;
+}
+
 /**
  * Each section is **absent**, not empty, when the caller lacks the
  * permission for the screen it links to. A section that is present but
@@ -102,5 +117,7 @@ export interface DashboardSummary {
     outstanding: string;
     unpaidCount: number;
     unpaid: UnpaidInvoice[];
+    /** Newest first. Absent for a caller who may not read payments. */
+    recentPayments?: RecentPayment[];
   };
 }

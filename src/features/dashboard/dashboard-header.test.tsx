@@ -36,7 +36,10 @@ vi.mock("@/lib/api-client", () => ({
 }));
 
 vi.mock("@/lib/auth-context", () => ({
-  useAuth: () => ({ can: () => true, user: { email: "a@lab.test" } }),
+  useAuth: () => ({
+    can: (code: string) => code === "dashboard:read",
+    user: { email: "a@lab.test" },
+  }),
 }));
 
 vi.mock("@/lib/branch-context", () => ({

@@ -21,10 +21,27 @@ export interface Total {
 export const moneyOf = (amount: string | undefined): string | undefined =>
   amount === undefined ? undefined : formatMoney(amount);
 
-/** What a list adds up to: a few figures side by side in one white card. */
-export function TotalsStrip({ label, totals }: { label: string; totals: readonly Total[] }) {
+/**
+ * What a list adds up to: a few figures side by side in one white card, or as
+ * the top band of a card that is already there (`inset`).
+ */
+export function TotalsStrip({
+  label,
+  totals,
+  inset = false,
+}: {
+  label: string;
+  totals: readonly Total[];
+  inset?: boolean;
+}) {
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-surface">
+    <div
+      className={
+        inset
+          ? "border-b border-border"
+          : "overflow-hidden rounded-xl border border-border bg-surface"
+      }
+    >
       <dl
         aria-label={label}
         aria-busy={totals.some((total) => total.value === undefined)}

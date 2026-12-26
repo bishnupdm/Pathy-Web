@@ -30,9 +30,11 @@
 export type Persona =
   "reception" | "collection" | "technician" | "pathologist" | "billing" | "manager" | "general";
 
-/** The six figures §25 names, keyed so a persona can prioritise them. */
+/** The figures a persona can prioritise. */
 export type MetricKey =
   | "ordersToday"
+  | "billedToday"
+  | "receivedToday"
   | "awaitingCollection"
   | "awaitingReception"
   | "awaitingResults"
