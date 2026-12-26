@@ -4,7 +4,15 @@ import { Fragment, useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ChevronRight, Eye, FileSpreadsheet, MoreHorizontal, Printer, Search } from "lucide-react";
+import {
+  ChevronRight,
+  Eye,
+  FileSpreadsheet,
+  IndianRupee,
+  MoreHorizontal,
+  Printer,
+  Search,
+} from "lucide-react";
 
 import { ApiError, apiData } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
@@ -691,15 +699,12 @@ function BillsTable({
                         onClick={() => onPrint(row.id)}
                       />
                       {can("payment:create") && isOutstanding(row) ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          className="h-[28px]!"
-                          aria-label={`Collect payment for ${row.invoiceNumber}`}
+                        <IconAction
+                          tone="primary"
+                          label="Collect payment"
+                          icon={<IndianRupee aria-hidden="true" className="size-4" />}
                           onClick={() => onCollect(row)}
-                        >
-                          Collect
-                        </Button>
+                        />
                       ) : null}
                       {cancellable ? (
                         <Menu

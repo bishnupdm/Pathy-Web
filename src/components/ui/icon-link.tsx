@@ -14,8 +14,13 @@ import type { ReactNode } from "react";
  */
 const SQUARE =
   "group relative inline-flex size-[28px] shrink-0 items-center justify-center rounded-sm " +
-  "border border-border text-ink-muted transition-colors duration-fast " +
-  "hover:border-border-strong hover:text-primary disabled:cursor-wait disabled:opacity-50";
+  "border transition-colors duration-fast disabled:cursor-wait disabled:opacity-50 ";
+
+const TONES = {
+  plain: "border-border text-ink-muted hover:border-border-strong hover:text-primary",
+  /** The one action in a row worth noticing. It fills when pointed at. */
+  primary: "border-transparent bg-primary-soft text-primary hover:bg-primary hover:text-surface",
+};
 
 function Tip({ label }: { label: string }) {
   return (
@@ -34,7 +39,7 @@ function Tip({ label }: { label: string }) {
 
 export function IconLink({ label, icon, href }: { label: string; icon: ReactNode; href: string }) {
   return (
-    <Link href={href} aria-label={label} className={SQUARE}>
+    <Link href={href} aria-label={label} className={SQUARE + TONES.plain}>
       {icon}
       <Tip label={label} />
     </Link>
@@ -46,11 +51,13 @@ export function IconAction({
   icon,
   onClick,
   disabled = false,
+  tone = "plain",
 }: {
   label: string;
   icon: ReactNode;
   onClick: () => void;
   disabled?: boolean;
+  tone?: keyof typeof TONES;
 }) {
   return (
     <button
@@ -58,7 +65,7 @@ export function IconAction({
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className={SQUARE}
+      className={SQUARE + TONES[tone]}
     >
       {icon}
       <Tip label={label} />
