@@ -135,7 +135,15 @@ export interface CaseRow extends OrderSummary {
   /** Tests still standing, and how many of them are reported. */
   lines: { total: number; reported: number };
   /** The standing bill. Null is "not billed"; absent is "you may not see". */
-  bill?: { id: string; status: InvoiceStatus; balanceAmount: string } | null;
+  bill?: {
+    id: string;
+    invoiceNumber: string;
+    status: InvoiceStatus;
+    discount: string;
+    total: string;
+    paidAmount: string;
+    balanceAmount: string;
+  } | null;
 }
 
 /** `GET /api/v1/orders/summary`: how many cases are at each status. */

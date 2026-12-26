@@ -2,6 +2,10 @@
 
 import { useSyncExternalStore } from "react";
 
+/** Beside the rail, a small laptop has room for fewer columns. Phones have
+ * cards instead, which show them all. */
+export const NARROW = "(min-width: 768px) and (max-width: 1279px)";
+
 /** Whether a media query matches, kept current as the window changes. */
 export function useMediaQuery(query: string): boolean {
   return useSyncExternalStore(

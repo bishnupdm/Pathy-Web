@@ -35,6 +35,7 @@ import { Menu, MenuItem } from "@/components/ui/menu";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
 import { TableSkeleton } from "@/components/ui/skeleton";
+import { TotalsStrip, moneyOf } from "@/components/ui/totals-strip";
 import { StatusBadge } from "@/components/status-badge";
 import { useCatalogueOptions } from "@/features/master-data/use-catalogue-options";
 import { PatientLink } from "@/features/patients/patient-link";
@@ -417,43 +418,27 @@ function ExportPlaceholder() {
 
 /**
  * Billed, received and due over every bill the filters match, not just the
- * page on screen. A dash while the figures are being added up.
+ * page on screen.
  */
 function BillTotals({ summary }: { summary: BillSummary | undefined }) {
-  const figures = [
-    {
-      label: "Billed",
-      value: summary?.billed,
-      note: summary ? `${String(summary.count)} ${summary.count === 1 ? "bill" : "bills"}` : "",
-      tone: "text-ink",
-    },
-    {
-      label: "Received",
-      value: summary?.received,
-      note: "against these bills",
-      tone: "text-success",
-    },
-    { label: "Due", value: summary?.due, note: "still to collect", tone: "text-amount-due" },
-  ];
-
   return (
-    <dl
-      aria-label="Totals for these bills"
-      aria-busy={summary === undefined}
-      className="grid grid-cols-1 divide-y divide-border rounded-xl border border-border bg-surface tablet:grid-cols-3 tablet:divide-x tablet:divide-y-0"
-    >
-      {figures.map((figure) => (
-        <div key={figure.label} className="flex flex-col gap-xs px-lg py-md">
-          <dt className="text-caption text-ink-muted">{figure.label}</dt>
-          <dd className="flex flex-wrap items-baseline gap-x-sm">
-            <span className={`text-card-title ${figure.tone}`} data-numeric>
-              {figure.value === undefined ? "—" : formatMoney(figure.value)}
-            </span>
-            <span className="text-caption text-ink-muted">{figure.note}</span>
-          </dd>
-        </div>
-      ))}
-    </dl>
+    <TotalsStrip
+      label="Totals for these bills"
+      totals={[
+        {
+          label: "Billed",
+          value: moneyOf(summary?.billed),
+          note: summary && `${String(summary.count)} ${summary.count === 1 ? "bill" : "bills"}`,
+        },
+        {
+          label: "Received",
+          value: moneyOf(summary?.received),
+          note: "against these bills",
+          tone: "received",
+        },
+        { label: "Due", value: moneyOf(summary?.due), note: "still to collect", tone: "due" },
+      ]}
+    />
   );
 }
 

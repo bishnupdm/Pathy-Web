@@ -138,7 +138,12 @@ export function FilterSelect({
   const id = useId();
 
   return (
-    <FilterBox id={id} label={label} active={active} className="min-w-[166px] flex-1">
+    <FilterBox
+      id={id}
+      label={label}
+      active={active}
+      className="min-w-[166px] flex-1 tablet:max-w-[360px]"
+    >
       <span
         aria-hidden="true"
         className="pointer-events-none absolute top-1/2 left-sm flex size-[26px] -translate-y-1/2 items-center justify-center rounded-pill bg-primary-soft text-primary"

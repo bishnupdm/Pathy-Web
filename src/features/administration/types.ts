@@ -98,6 +98,7 @@ export const PERMISSION_GROUPS: readonly { label: string; prefixes: readonly str
   { label: "Patients and visits", prefixes: ["patient", "visit"] },
   { label: "Cases", prefixes: ["order"] },
   { label: "Billing and payments", prefixes: ["billing", "payment"] },
+  { label: "Business and expenses", prefixes: ["business", "expense"] },
   { label: "Samples", prefixes: ["sample"] },
   { label: "Results", prefixes: ["result"] },
   { label: "Reports", prefixes: ["report"] },

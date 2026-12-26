@@ -97,6 +97,11 @@
      fill behind it; this is as yellow as text goes at 5.2:1 on white. */
   --color-amount-due: #946200;
 
+  /* Chart series, in this order. A validated pair: told apart by colour-blind
+     readers (dE 8.1) and at least 3:1 on white. Bars only, never text. */
+  --color-chart-1: #0f8a62;
+  --color-chart-2: #cf7a12;
+
   /* --- Navigation rail (DESIGN.md §5, §14) -------------------------------
    * The sidebar is dark, in the brand green. Its on-dark colours are
    * explicit tokens rather than derived ones, so no component has to work

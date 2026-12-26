@@ -5,22 +5,28 @@ import {
   Building2,
   Bug,
   CalendarCheck,
+  CalendarDays,
+  ChartColumn,
   ClipboardList,
   FileCheck2,
   FileText,
   FlaskConical,
+  Handshake,
+  Hourglass,
   LayoutDashboard,
   Package,
   PackageCheck,
   PackageOpen,
   Pill,
   Receipt,
+  ScrollText,
   ShieldCheck,
   Stamp,
   Stethoscope,
   TestTube,
   Users,
   UsersRound,
+  Wallet,
   Workflow,
   type LucideIcon,
 } from "lucide-react";
@@ -188,6 +194,42 @@ export const OPERATIONS: readonly NavItem[] = [
   { href: "/billing", label: "Billing", permission: "billing:read", icon: Receipt },
 ];
 
+/**
+ * Business — what came in, what went out and who owes
+ * (docs/UI_IMPLEMENTATION_PLAN.md §AZ).
+ *
+ * The case-wise report needs all three codes: every row is a case with its
+ * bill, and it is a business figure rather than counter work.
+ */
+export const BUSINESS: readonly NavItem[] = [
+  {
+    href: "/business/daily",
+    label: "Daily business",
+    permission: "business:read",
+    icon: CalendarDays,
+  },
+  { href: "/business/expenses", label: "Expenses", permission: "expense:read", icon: Wallet },
+  { href: "/business/dues", label: "Due report", permission: "billing:read", icon: Hourglass },
+  {
+    href: "/business/referrals",
+    label: "Referral business",
+    permission: "business:read",
+    icon: Handshake,
+  },
+  {
+    href: "/business/analysis",
+    label: "Business analysis",
+    permission: "business:read",
+    icon: ChartColumn,
+  },
+  {
+    href: "/business/cases",
+    label: "Case-wise report",
+    visibleWhen: (can) => can("business:read") && can("order:read") && can("billing:read"),
+    icon: ScrollText,
+  },
+];
+
 export const MASTER_DATA: readonly NavItem[] = [
   { href: "/master-data/tests", label: "Tests", permission: "masterdata:read", icon: FlaskConical },
   {
@@ -269,7 +311,7 @@ export const ADMINISTRATION: readonly NavItem[] = [
 ];
 
 export interface NavGroup {
-  id: "operations" | "master-data" | "administration";
+  id: "operations" | "business" | "master-data" | "administration";
   label: string;
   items: readonly NavItem[];
   /**
@@ -281,6 +323,7 @@ export interface NavGroup {
 
 export const NAV_GROUPS: readonly NavGroup[] = [
   { id: "operations", label: "Operations", items: OPERATIONS, collapsible: false },
+  { id: "business", label: "Business", items: BUSINESS, collapsible: true },
   // "Laboratory settings", not "Master data": the people who open this group
   // are laboratory managers, and "master data" is a word from the schema
   // (§S.4.1). The group **id** is deliberately unchanged — it is the
