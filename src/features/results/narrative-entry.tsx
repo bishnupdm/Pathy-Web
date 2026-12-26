@@ -183,7 +183,7 @@ export function NarrativeEntry({
           rest alone, so the warning is about overwriting rather than losing
           everything. */}
       {editable && sheet.templates.length > 0 && can("result:enter") ? (
-        <Surface level="band" className="flex flex-wrap items-end gap-md px-lg py-md">
+        <Surface className="flex flex-wrap items-end gap-md px-lg py-md">
           <label className="flex min-w-65 flex-1 flex-col gap-xs">
             <span className="text-label text-ink">Start from a template</span>
             <select

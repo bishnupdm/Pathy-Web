@@ -117,7 +117,7 @@ export function ClearQueues({ queues }: { queues: readonly ClearQueue[] }) {
   if (queues.length === 0) return null;
 
   return (
-    <Surface level="band">
+    <Surface>
       <ul className="flex flex-wrap gap-x-xxl gap-y-sm px-xl py-md">
         {queues.map((queue) => (
           <li key={queue.key}>

@@ -46,7 +46,7 @@ export function MoneySummary({
   return (
     <dl
       aria-label={caption}
-      className={`flex flex-col gap-sm rounded-xl bg-surface-subtle px-xl py-lg ${className}`}
+      className={`flex flex-col gap-sm rounded-xl border border-border bg-surface px-xl py-lg ${className}`}
     >
       {rows.map((row) => (
         <div

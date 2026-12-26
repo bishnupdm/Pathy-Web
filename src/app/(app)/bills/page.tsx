@@ -5,13 +5,16 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
+  CalendarDays,
   ChevronRight,
   Eye,
   FileSpreadsheet,
   IndianRupee,
+  ListChecks,
   MoreHorizontal,
   Printer,
   Search,
+  Stethoscope,
 } from "lucide-react";
 
 import { ApiError, apiData } from "@/lib/api-client";
@@ -20,20 +23,17 @@ import { branchFilter, useBranch } from "@/lib/branch-context";
 import { usePaginatedList } from "@/lib/use-paginated-list";
 import { useUrlFilters } from "@/lib/use-url-filter";
 import { useToast } from "@/lib/use-toast";
-import { formatDate, formatDateTime, formatShortDateTime } from "@/lib/format";
+import { formatDateTime, formatShortDateTime } from "@/lib/format";
 import { formatMoney } from "@/lib/money";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/data-table";
-import { DateRange } from "@/components/ui/date-range";
-import { FILTER_CONTROL, FilterBar, FilterChip } from "@/components/ui/filter-bar";
+import { FilterCard, FilterDate, FilterSearch, FilterSelect } from "@/components/ui/filter-card";
 import { IconAction, IconLink } from "@/components/ui/icon-link";
 import { Menu, MenuItem } from "@/components/ui/menu";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
-import { SearchInput } from "@/components/ui/search-input";
-import { SegmentedControl } from "@/components/ui/segmented-control";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/status-badge";
 import { useCatalogueOptions } from "@/features/master-data/use-catalogue-options";
@@ -69,16 +69,18 @@ function daysAgo(days: number): string {
 const DEFAULT_FROM = (): string => daysAgo(6);
 const DEFAULT_TO = (): string => today();
 
-type DurationPreset = "today" | "7d" | "30d" | "custom";
+type DurationPreset = "today" | "7d" | "30d" | "any" | "custom";
 
 function presetRange(preset: Exclude<DurationPreset, "custom">): { from: string; to: string } {
   const to = today();
+  if (preset === "any") return { from: "", to: "" };
   if (preset === "today") return { from: to, to };
   return { from: daysAgo(preset === "7d" ? 6 : 29), to };
 }
 
 /** Which preset, if any, the current bounds happen to match. */
 function presetFor(from: string, to: string): DurationPreset {
+  if (from === "" && to === "") return "any";
   if (to !== today()) return "custom";
   if (from === today()) return "today";
   if (from === daysAgo(6)) return "7d";
@@ -86,28 +88,21 @@ function presetFor(from: string, to: string): DurationPreset {
   return "custom";
 }
 
-const DURATION_SEGMENTS: readonly { value: DurationPreset; label: string }[] = [
+const DURATIONS: readonly { value: DurationPreset; label: string }[] = [
   { value: "today", label: "Today" },
-  { value: "7d", label: "7 days" },
-  { value: "30d", label: "30 days" },
+  { value: "7d", label: "Past 7 days" },
+  { value: "30d", label: "Past 30 days" },
+  { value: "any", label: "All time" },
   { value: "custom", label: "Custom" },
 ];
-
-/** A window as the chip says it, including one left open at either end. */
-function windowLabel(from: string, to: string): string {
-  if (from === "" && to === "") return "Any date";
-  if (from === "") return `Up to ${formatDate(to)}`;
-  if (to === "") return `From ${formatDate(from)}`;
-  return from === to ? formatDate(from) : `${formatDate(from)} – ${formatDate(to)}`;
-}
 
 const textParam = (raw: string | null): string => raw ?? "";
 const flagParam = (raw: string | null): "1" | "" => (raw === "1" ? "1" : "");
 
 type BillStatus = "ALL" | "OUTSTANDING" | "CANCELLED";
 
-const STATUS_SEGMENTS: readonly { value: BillStatus; label: string }[] = [
-  { value: "ALL", label: "All" },
+const STATUSES: readonly { value: BillStatus; label: string }[] = [
+  { value: "ALL", label: "All statuses" },
   { value: "OUTSTANDING", label: "Has due" },
   { value: "CANCELLED", label: "Cancelled" },
 ];
@@ -276,102 +271,92 @@ export default function BillsPage() {
           }
         />
 
-        <FilterBar
-          search={
-            <SearchInput
-              label="Search bills"
-              placeholder="Reg. no., name or phone…"
-              value={list.search}
-              onChange={(event) => list.setSearch(event.target.value)}
-              onClear={() => list.setSearch("")}
-            />
-          }
-          chips={
-            narrowed ? (
-              <>
-                {dated ? (
-                  <FilterChip
-                    label="Billed"
-                    value={windowLabel(from, to)}
-                    onRemove={() => {
-                      setCustomOpen(false);
-                      setFilters({ from: DEFAULT_FROM(), to: DEFAULT_TO() });
-                    }}
-                  />
-                ) : null}
-                {status === "ALL" ? null : (
-                  <FilterChip
-                    label="Status"
-                    value={status === "CANCELLED" ? "Cancelled" : "Has due"}
-                    onRemove={() => setFilters({ hasDue: "", cancelled: "" })}
-                  />
-                )}
-                {doctorId === "" ? null : (
-                  <FilterChip
-                    label="Referred by"
-                    value={doctors.find((doctor) => doctor.value === doctorId)?.label ?? "…"}
-                    onRemove={() => setFilters({ doctorId: "" })}
-                  />
-                )}
-                <Button type="button" size="sm" variant="ghost" onClick={clearFilters}>
-                  Clear all
-                </Button>
-              </>
-            ) : undefined
-          }
-        >
-          <SegmentedControl<DurationPreset>
-            label="Billed"
+        <FilterCard onClear={narrowed ? clearFilters : undefined}>
+          <FilterSearch
+            label="Search bills"
+            placeholder="Reg. no., name or phone"
+            value={list.search}
+            onChange={(event) => list.setSearch(event.target.value)}
+            onClear={() => list.setSearch("")}
+          />
+
+          <FilterSelect
+            label="Date range"
+            icon={<CalendarDays className="size-3.5" />}
+            active={dated}
             value={duration}
-            segments={DURATION_SEGMENTS}
-            onChange={(next) => {
+            onChange={(event) => {
+              const next = event.target.value as DurationPreset;
               setCustomOpen(next === "custom");
               if (next !== "custom") setFilters(presetRange(next));
             }}
-          />
+          >
+            {DURATIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </FilterSelect>
 
-          <SegmentedControl<BillStatus>
+          {duration === "custom" ? (
+            <>
+              <FilterDate
+                label="From"
+                value={from}
+                max={to === "" ? undefined : to}
+                onChange={(event) => {
+                  // Stay open while a date is being edited, even when the
+                  // window passes through one that matches a preset.
+                  setCustomOpen(true);
+                  setFilters({ from: event.target.value });
+                }}
+              />
+              <FilterDate
+                label="To"
+                value={to}
+                min={from === "" ? undefined : from}
+                onChange={(event) => {
+                  setCustomOpen(true);
+                  setFilters({ to: event.target.value });
+                }}
+              />
+            </>
+          ) : null}
+
+          <FilterSelect
             label="Status"
+            icon={<ListChecks className="size-3.5" />}
+            active={status !== "ALL"}
             value={status}
-            segments={STATUS_SEGMENTS}
-            onChange={(next) =>
+            onChange={(event) =>
               setFilters({
-                hasDue: next === "OUTSTANDING" ? "1" : "",
-                cancelled: next === "CANCELLED" ? "1" : "",
+                hasDue: event.target.value === "OUTSTANDING" ? "1" : "",
+                cancelled: event.target.value === "CANCELLED" ? "1" : "",
               })
             }
-          />
+          >
+            {STATUSES.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </FilterSelect>
 
-          {/* The unset option names the filter, so the control says what it
-            narrows without a label above it breaking the row's line. */}
-          <select
-            aria-label="Referred by"
-            className={`${FILTER_CONTROL} w-full tablet:w-52`}
+          <FilterSelect
+            label="Referred by"
+            icon={<Stethoscope className="size-3.5" />}
+            active={doctorId !== ""}
             value={doctorId}
             onChange={(event) => setFilters({ doctorId: event.target.value })}
           >
-            <option value="">Referred by anyone</option>
+            <option value="">Anyone</option>
             {doctors.map((doctor) => (
               <option key={doctor.value} value={doctor.value}>
                 {doctor.label}
               </option>
             ))}
-          </select>
-
-          {duration === "custom" ? (
-            <DateRange
-              label="Billed between"
-              from={from}
-              to={to}
-              onChange={(range) => {
-                // Stay open while a date is being edited, even when the
-                // window passes through one that matches a preset.
-                setCustomOpen(true);
-                setFilters(range);
-              }}
-            />
-          ) : null}
-        </FilterBar>
+          </FilterSelect>
+        </FilterCard>
 
         {/* Cancelled bills add up to nothing, so there is nothing to state. */}
         {list.error || status === "CANCELLED" ? null : <BillTotals summary={summary} />}

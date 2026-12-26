@@ -159,9 +159,7 @@ export function InvestigationGroup({
               className={
                 "flex min-h-[4.5rem] w-full flex-wrap content-start items-start gap-xs rounded-md " +
                 "border border-border-strong bg-surface p-sm transition-colors duration-fast " +
-                "hover:border-ink-muted " +
-                "has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 " +
-                "has-[input:focus-visible]:outline-primary"
+                "field-group hover:border-ink-muted"
               }
             >
               {group.chosen.map((test) => (

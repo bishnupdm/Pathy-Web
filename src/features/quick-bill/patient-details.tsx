@@ -144,9 +144,7 @@ export function PatientDetails({
             className={
               "flex h-(--control-height-desktop) w-full max-w-[26rem] items-center overflow-hidden " +
               "rounded-md border border-border-strong bg-surface transition-colors duration-fast " +
-              "hover:border-ink-muted " +
-              "has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 " +
-              "has-[input:focus-visible]:outline-primary"
+              "field-group hover:border-ink-muted"
             }
           >
             <span

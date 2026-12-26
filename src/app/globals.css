@@ -28,7 +28,7 @@
 
 @theme {
   /* --- Brand (DESIGN.md §5) ----------------------------------------------
-   * primary        11.61:1 on surface · 10.70:1 on canvas
+   * primary        11.61:1 on surface · 10.74:1 on canvas
    * primary-hover   9.00:1 (white on it)
    * primary-pressed 14.54:1 (white on it)
    * primary-soft    primary on it = 9.30:1 */
@@ -44,14 +44,14 @@
   --color-accent: #6e8f7c;
 
   /* --- Surfaces ---------------------------------------------------------- */
-  --color-canvas: #f5f6f2;
+  --color-canvas: #f4f6fb;
   --color-surface: #ffffff;
   --color-surface-subtle: #eff1ec;
 
   /* --- Text ---------------------------------------------------------------
-   * ink           11.60:1 on surface · 10.69:1 on canvas
-   * ink-secondary  6.77:1 on surface ·  6.23:1 on canvas
-   * ink-muted      5.22:1 on surface ·  4.81:1 on canvas
+   * ink           11.60:1 on surface · 10.73:1 on canvas
+   * ink-secondary  6.77:1 on surface ·  6.26:1 on canvas
+   * ink-muted      5.22:1 on surface ·  4.83:1 on canvas
    * ink-disabled   3.73:1 — disabled text only, where WCAG 1.4.3 exempts it.
    *
    * ink-disabled holds the warm grey the design direction proposed for
@@ -65,13 +65,15 @@
 
   /* --- Borders ------------------------------------------------------------
    * border         decorative dividers, table rules, card edges
-   * border-strong  3.45:1 on surface · 3.18:1 on canvas
+   * border-strong  3.45:1 on surface · 3.19:1 on canvas
    *
    * border-strong is the boundary of every input, select, textarea and
    * secondary button, so WCAG 1.4.11 requires 3:1 against the surface behind
    * it. The previous value (#cbd5e1) was 1.48:1 and failed (DESIGN.md §94.2).
    * Never lighten this token without re-checking that ratio. */
   --color-border: #e4e9e4;
+  /* A card on the canvas: softer than a divider, see "Card edges" below. */
+  --color-border-card: #e8ecf2;
   --color-border-strong: #7f8e80;
 
   /* --- Feedback -----------------------------------------------------------
@@ -411,7 +413,8 @@
   }
 
   /* Accessibility: a visible 2px primary focus ring on every focusable
-   * element (DESIGN.md §57). Never remove this without a replacement. */
+   * element (DESIGN.md §57). Never remove this without a replacement. A box
+   * somebody types into has one: see "Focus on a field" below. */
   :focus-visible {
     outline: 2px solid var(--color-primary);
     outline-offset: 2px;
@@ -506,14 +509,9 @@
     }
   }
 
-  /* 16px, because iOS zooms the page into any smaller field on focus. The
-   * halo is added to the focus ring, never in place of it. */
+  /* 16px, because iOS zooms the page into any smaller field on focus. */
   .sign-in-palette input {
     font-size: 16px;
-  }
-
-  .sign-in-palette input:focus-visible {
-    box-shadow: 0 0 0 4px var(--color-primary-soft);
   }
 
   /* A saved login is the usual way in, and Chrome paints one pale blue.
@@ -521,12 +519,6 @@
   .sign-in-palette input:autofill {
     box-shadow: inset 0 0 0 100px var(--color-surface);
     -webkit-text-fill-color: var(--color-ink);
-  }
-
-  .sign-in-palette input:autofill:focus-visible {
-    box-shadow:
-      inset 0 0 0 100px var(--color-surface),
-      0 0 0 4px var(--color-primary-soft);
   }
 
   /* The focus ring *on the rail* (DESIGN.md §5, "Contrast Floors": a focus
@@ -741,6 +733,7 @@
   /* The shell's padding would shift the grid off the die-cut, and `flex-1`
    * would stretch this back to the height just collapsed above. */
   main {
+    background: #ffffff !important;
     padding: 0 !important;
     margin: 0 !important;
     flex: none !important;
@@ -777,6 +770,16 @@
     break-after: auto;
     page-break-after: auto;
   }
+}
+
+/* Card edges: a hairline, softer than the dividers inside the card.
+ *
+ * Half a pixel is one physical pixel on a high-density screen; an ordinary
+ * screen rounds it up to 1px, never down to nothing. Menus and anything in a
+ * dialog keep the full border, because they sit on white. */
+main .rounded-xl.border.border-border.bg-surface:not(.shadow-popover, [role="dialog"] *) {
+  border-width: 0.5px;
+  border-color: var(--color-border-card);
 }
 
 /* -------------------------------------------------------------- the bill
@@ -1823,4 +1826,39 @@ html:has(.app-shell) body {
   .bill-sheet .doc-zone-mask {
     display: none !important;
   }
+}
+
+/* Focus on a field (DESIGN.md §57).
+ *
+ * A text box, date or select already has an edge, so focus turns that edge
+ * `primary` instead of drawing a second ring outside it. Buttons, links,
+ * checkboxes and radios keep the ring.
+ *
+ * Unlayered, so it beats each control's own border and hover utilities. The
+ * outline is transparent rather than absent: forced-colours mode paints it,
+ * and there a border colour alone would say nothing.
+ *
+ * `.field-group` is a bordered box around an input with no edge of its own.
+ * An edge that already carries a colour (an error, a filter in use) also
+ * thickens inward, or focus there would change nothing. */
+:is(
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]),
+  select,
+  textarea
+):focus-visible {
+  outline: 2px solid transparent;
+  border-color: var(--color-primary);
+}
+
+.field-group:has(:is(input, select):focus-visible) {
+  border-color: var(--color-primary);
+}
+
+.field-group.border-primary:has(:is(input, select):focus-visible) {
+  box-shadow: inset 0 0 0 1px var(--color-primary);
+}
+
+:is(input, select, textarea):is(.border-error, [aria-invalid="true"]):focus-visible {
+  border-color: var(--color-error);
+  box-shadow: inset 0 0 0 1px var(--color-error);
 }

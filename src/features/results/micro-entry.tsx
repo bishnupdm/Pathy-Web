@@ -452,7 +452,7 @@ function IsolateCard({
           container with the drug name frozen: an S against a row whose
           antibiotic has scrolled out of sight is a reading nobody can use
           (docs/UI_IMPLEMENTATION_PLAN.md §H.1). */}
-      <div className="isolate overflow-x-auto rounded-xl border border-border">
+      <div className="isolate overflow-x-auto rounded-xl border border-border bg-surface">
         <table className="w-full border-collapse text-body">
           <caption className="sr-only-label">
             Susceptibilities for {organism?.name ?? "this isolate"}

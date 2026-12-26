@@ -34,7 +34,7 @@ export function PatientIdentityCard({ patient }: { patient: Patient }) {
   const age = ageInYears(patient.dateOfBirth);
 
   return (
-    <Surface level="band" className="flex flex-wrap items-center gap-x-xxl gap-y-md px-xl py-lg">
+    <Surface className="flex flex-wrap items-center gap-x-xxl gap-y-md px-xl py-lg">
       <Fact label="Patient ID" mono>
         {patient.patientCode}
       </Fact>

@@ -103,7 +103,10 @@ export function PaymentDetails({
   );
 
   return (
-    <section aria-label="Payment details" className="rounded-xl border border-border px-xl py-lg">
+    <section
+      aria-label="Payment details"
+      className="rounded-xl border border-border bg-surface px-xl py-lg"
+    >
       <h3 className="text-card-title text-ink">Payment details</h3>
 
       <div className="mt-lg grid gap-xl tablet:grid-cols-2">

@@ -127,7 +127,7 @@ export function VerificationPanel<T>({
   }
 
   return (
-    <Surface level="band" as="section" padding="md" className="flex flex-col gap-md">
+    <Surface as="section" padding="md" className="flex flex-col gap-md">
       <div className="flex flex-wrap items-center justify-between gap-md">
         <div className="flex flex-col gap-xs">
           <h2 className="text-section-title text-ink">Verification</h2>

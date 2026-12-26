@@ -158,7 +158,7 @@ describe("the bills list", () => {
     render(<BillsPage />);
     expect(await screen.findByText("No bills in the last 7 days.")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("radio", { name: "Has due" }));
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "OUTSTANDING" } });
     fireEvent.click(await screen.findByRole("button", { name: "Clear filters" }));
     expect(await screen.findByText("No bills in the last 7 days.")).toBeTruthy();
   });

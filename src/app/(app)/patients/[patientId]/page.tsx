@@ -311,7 +311,7 @@ export default function PatientDetailPage({ params }: { params: Promise<{ patien
       {/* Identity stays visible while the history below it scrolls: the
           worst thing this screen can do is let somebody read one patient's
           record believing it is another's. */}
-      <StickyBar className="-mx-xxl bg-surface px-xxl pb-md">
+      <StickyBar className="-mx-xxl bg-canvas px-xxl pb-md">
         <PatientIdentityCard patient={patient} />
       </StickyBar>
 

@@ -54,7 +54,7 @@ export function DateNavigator({
 
   return (
     <div className="flex flex-wrap items-center gap-sm">
-      <div className="flex items-center gap-xs rounded-md border border-border-strong bg-surface p-xs">
+      <div className="field-group flex items-center gap-xs rounded-md border border-border-strong bg-surface p-xs">
         <IconButton
           label={single ? "Previous day" : "Previous period"}
           icon={<ChevronLeft aria-hidden="true" className="size-4" />}

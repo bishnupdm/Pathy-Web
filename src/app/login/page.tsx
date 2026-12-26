@@ -174,8 +174,8 @@ export default function LoginPage() {
   );
 }
 
-/** Taller than a dense form's control, with the focus ring on its own edge. */
-const CONTROL = "min-h-[52px] focus-visible:-outline-offset-1 focus-visible:rounded-md";
+/** Taller than a dense form's control. */
+const CONTROL = "min-h-[52px]";
 
 /**
  * The brand half of the screen, on the rail's surface in this screen's palette: a band

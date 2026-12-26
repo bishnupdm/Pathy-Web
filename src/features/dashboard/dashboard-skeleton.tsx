@@ -10,7 +10,7 @@ export function DashboardSkeleton() {
         <Skeleton className="h-4 w-[200px]" />
       </div>
 
-      <div className="grid grid-cols-2 gap-xl rounded-xl border border-border p-xl tablet:grid-cols-5">
+      <div className="grid grid-cols-2 gap-xl rounded-xl border border-border bg-surface p-xl tablet:grid-cols-5">
         {Array.from({ length: 5 }, (_, index) => (
           <div key={index} className="flex flex-col gap-sm">
             <Skeleton className="size-10" />
@@ -22,7 +22,10 @@ export function DashboardSkeleton() {
 
       <div className="grid gap-lg desktop:grid-cols-2">
         {Array.from({ length: 2 }, (_, panel) => (
-          <div key={panel} className="flex flex-col gap-lg rounded-xl border border-border p-xl">
+          <div
+            key={panel}
+            className="flex flex-col gap-lg rounded-xl border border-border bg-surface p-xl"
+          >
             <Skeleton className="h-5 w-[200px]" />
             {Array.from({ length: 4 }, (_, row) => (
               <Skeleton key={row} className="h-8" />

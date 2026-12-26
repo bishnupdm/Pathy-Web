@@ -179,7 +179,7 @@ function Shell({
               // `tabIndex={-1}` so the skip link can actually land here. Without
               // it the anchor scrolls but focus stays in the navigation.
               tabIndex={-1}
-              className="min-h-0 min-w-0 flex-1 overflow-y-auto px-xxl py-xl outline-none"
+              className="min-h-0 min-w-0 flex-1 overflow-y-auto bg-canvas px-xxl py-xl outline-none"
             >
               {/* Capped and centred: a 27-inch monitor should not stretch a
                 dense table to an unreadable line length (DESIGN.md §13). */}

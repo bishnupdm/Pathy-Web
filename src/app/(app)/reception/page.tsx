@@ -289,7 +289,7 @@ function ReceptionDesk() {
 
       {/* The scan box is the screen. It holds focus on load and gets it
           back after every accept, so a rack is worked without the mouse. */}
-      <Surface level="band" className="px-xl py-lg">
+      <Surface className="px-xl py-lg">
         <form onSubmit={(event) => void onScan(event)}>
           <SearchInput
             ref={scanBox}

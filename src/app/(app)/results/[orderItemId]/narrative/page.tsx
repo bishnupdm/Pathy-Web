@@ -113,10 +113,7 @@ export default function NarrativeResultPage({
       <NextInWorklist orderItemId={sheet.orderItem.id} submissions={submissions} />
 
       {correctable && !amending && can("result:enter") && can("result:submit") ? (
-        <Surface
-          level="band"
-          className="flex flex-wrap items-center justify-between gap-md px-lg py-md"
-        >
+        <Surface className="flex flex-wrap items-center justify-between gap-md px-lg py-md">
           <p className="text-small text-ink-secondary">
             A verified report can only be superseded by an amendment carrying a reason.
           </p>

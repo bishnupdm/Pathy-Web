@@ -167,7 +167,6 @@ export function NextInWorklist({
 
   return (
     <Surface
-      level="band"
       as="section"
       aria-label="Next in the worklist"
       className="flex flex-wrap items-center justify-between gap-md px-xl py-md"

@@ -344,10 +344,7 @@ export function ResultEntry({
           button appears only when there is something verified to correct,
           so the ordinary path — enter, submit — is never cluttered by it. */}
       {amendable(sheet).length > 0 && can("result:enter") && can("result:submit") ? (
-        <Surface
-          level="band"
-          className="flex flex-wrap items-center justify-between gap-md px-lg py-md"
-        >
+        <Surface className="flex flex-wrap items-center justify-between gap-md px-lg py-md">
           <p className="text-small text-ink-secondary">
             Signed-off values on this test can only be superseded by an amendment carrying a reason.
           </p>
