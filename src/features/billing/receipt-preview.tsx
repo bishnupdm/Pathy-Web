@@ -45,7 +45,6 @@ export function ReceiptPreview({
 }) {
   const { branch, patient, payment, invoice, order } = document;
   const body = chrome?.body;
-  const age = patient.ageIsEstimated ? `${patient.age} (stated)` : patient.age;
 
   return (
     <article
@@ -105,7 +104,7 @@ export function ReceiptPreview({
         <dl className="bill-facts">
           <Fact label="Received from" value={patient.name} />
           <Fact label="Patient ID" value={patient.code} />
-          <Fact label="Age / Sex" value={`${age} / ${titleCase(patient.gender)}`} />
+          <Fact label="Age / Sex" value={`${patient.age} / ${titleCase(patient.gender)}`} />
           <Fact label="Registration" value={order.number} />
           {patient.phone === null || body?.showPatientContact === false ? null : (
             <Fact label="Phone" value={patient.phone} />

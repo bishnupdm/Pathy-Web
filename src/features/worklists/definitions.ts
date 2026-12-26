@@ -128,7 +128,7 @@ export const QUEUE_VIEWS: readonly QueueView[] = [
     // approximation of the queue and says so on the screen (D-2, R-7).
     id: "awaiting-generation",
     label: "Awaiting generation",
-    description: "Orders whose work is finished. Some may already have a report.",
+    description: "Cases whose work is finished. Some may already have a report.",
     tab: "reports",
     query: { view: "awaiting-generation" },
     // `report:generate` because generating is what this queue is for, and

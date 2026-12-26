@@ -1,6 +1,6 @@
 import { HoverCardLink } from "@/components/ui/hover-card";
-import { formatAge, formatDate } from "@/lib/format";
-import { genderLabel, patientName } from "./types";
+import { formatAge, formatDate, formatPhone } from "@/lib/format";
+import { genderLabel, knownBirthDate, patientName } from "./types";
 import type { Patient } from "./types";
 
 /**
@@ -27,15 +27,13 @@ type PatientFacts = Pick<Patient, "id" | "gender" | "dateOfBirth" | "dobIsEstima
 /** The same link for a list whose rows carry a few facts and not the record. */
 export function PatientHoverLink({ patient }: { patient: PatientFacts }) {
   const { name } = patient;
+  const born = knownBirthDate(patient);
 
   const facts: { label: string; value: string | null | undefined }[] = [
-    { label: "Phone", value: patient.phone },
+    { label: "Phone", value: patient.phone === null ? null : formatPhone(patient.phone) },
     {
       label: "Date of birth",
-      value:
-        patient.dateOfBirth === null
-          ? null
-          : `${formatDate(patient.dateOfBirth)}${patient.dobIsEstimated ? " (estimated)" : ""}`,
+      value: born === null ? null : formatDate(born),
     },
     { label: "Blood group", value: patient.bloodGroup },
     { label: "Email", value: patient.email },

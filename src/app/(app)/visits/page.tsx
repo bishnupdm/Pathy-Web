@@ -360,8 +360,8 @@ export default function VisitsPage() {
         title="Cancel this visit?"
         consequence={
           <>
-            Cancelling is final — a cancelled visit cannot be reopened, and no further orders can be
-            placed against it. Any orders already placed are unaffected.
+            Cancelling is final — a cancelled visit cannot be reopened, and no further cases can be
+            created on it. Any cases already created are unaffected.
           </>
         }
         confirmLabel="Cancel visit"

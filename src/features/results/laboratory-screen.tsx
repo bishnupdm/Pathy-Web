@@ -248,7 +248,7 @@ export function LaboratoryScreen() {
     },
     {
       key: "order",
-      header: "Order",
+      header: "Reg. no.",
       width: "150px",
       render: (row) => (
         <span className="flex flex-col">
@@ -307,7 +307,7 @@ export function LaboratoryScreen() {
         search={
           <SearchInput
             label="Search the worklist"
-            placeholder="Patient, order, barcode or test…"
+            placeholder="Patient, reg. no., barcode or test…"
             value={list.search}
             onChange={(event) => list.setSearch(event.target.value)}
             onClear={() => list.setSearch("")}

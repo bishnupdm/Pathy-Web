@@ -3,29 +3,51 @@
 import { useState } from "react";
 
 import { ApiError, apiData } from "@/lib/api-client";
+import { formatAge } from "@/lib/format";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { SelectField, TextField } from "@/components/ui/field";
-import { BLOOD_GROUPS, PATIENT_GENDERS, genderLabel } from "./types";
+import { BLOOD_GROUPS, PATIENT_GENDERS, genderLabel, knownBirthDate } from "./types";
 import type { Patient } from "./types";
 
 /** Empty strings mean "not given"; they are dropped rather than sent. */
 type FormState = Record<string, string>;
 
-function initialState(patient: Patient | null): FormState {
-  if (!patient) return { gender: "FEMALE" };
+/** What a new patient's form may open with. */
+export type PatientFields = Partial<
+  Record<"firstName" | "lastName" | "dateOfBirth" | "phone" | "email", string>
+>;
+
+function initialState(patient: Patient | null, known: PatientFields = {}): FormState {
+  if (!patient) return { gender: "FEMALE", ...known };
 
   return {
     firstName: patient.firstName,
     lastName: patient.lastName ?? "",
-    dateOfBirth: patient.dateOfBirth ?? "",
+    dateOfBirth: knownBirthDate(patient) ?? "",
     gender: patient.gender,
     phone: patient.phone ?? "",
     email: patient.email ?? "",
     address: patient.address ?? "",
     bloodGroup: patient.bloodGroup ?? "",
   };
+}
+
+/**
+ * What an edit changed, and nothing else.
+ *
+ * A box that was emptied goes as `null`, which is what clears it. A box left
+ * alone is left out, so a birth date worked out from an age, which the box
+ * does not show, is neither cleared nor made exact.
+ */
+function changesTo(patient: Patient, form: FormState): Record<string, unknown> {
+  const before = initialState(patient);
+  return Object.fromEntries(
+    Object.keys(before)
+      .filter((name) => (form[name] ?? "").trim() !== before[name])
+      .map((name) => [name, (form[name] ?? "").trim() || null]),
+  );
 }
 
 /**
@@ -45,16 +67,19 @@ function initialState(patient: Patient | null): FormState {
 export function PatientForm({
   open,
   patient,
+  known,
   onClose,
   onSaved,
 }: {
   open: boolean;
   /** Null to register a new patient. */
   patient: Patient | null;
+  /** For a new patient: what is already known. Read when the form is mounted. */
+  known?: PatientFields;
   onClose: () => void;
   onSaved: (patient: Patient) => void;
 }) {
-  const [form, setForm] = useState<FormState>(() => initialState(patient));
+  const [form, setForm] = useState<FormState>(() => initialState(patient, known));
   /**
    * Whether the age box is showing instead of the date box.
    *
@@ -71,15 +96,17 @@ export function PatientForm({
   const [duplicate, setDuplicate] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  /** Re-seed the fields whenever the drawer opens on a different record. */
-  const [seededFor, setSeededFor] = useState<string | null>(patient?.id ?? null);
-  if (open && seededFor !== (patient?.id ?? null)) {
-    setSeededFor(patient?.id ?? null);
-    setForm(initialState(patient));
-    setByAge(false);
-    setError(null);
-    setDetails([]);
-    setDuplicate(null);
+  /** Begins afresh on every opening, or a cancelled edit would wait in the boxes. */
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setForm(initialState(patient, known));
+      setByAge(false);
+      setError(null);
+      setDetails([]);
+      setDuplicate(null);
+    }
   }
 
   const set = (name: string) => (event: { target: { value: string } }) =>
@@ -87,14 +114,17 @@ export function PatientForm({
 
   async function submit(event: React.FormEvent, allowDuplicate = false) {
     event.preventDefault();
+    if ((form.firstName ?? "").trim() === "") {
+      setError("Enter the first name.");
+      return;
+    }
     setSaving(true);
     setError(null);
     setDetails([]);
 
-    const body: Record<string, unknown> = Object.fromEntries(
-      Object.entries(form).filter(([, value]) => value.trim() !== ""),
-    );
-
+    const body: Record<string, unknown> = patient
+      ? changesTo(patient, form)
+      : Object.fromEntries(Object.entries(form).filter(([, value]) => value.trim() !== ""));
     // The server refuses both together, so only one ever leaves here.
     delete body.ageValue;
     delete body.ageUnit;
@@ -104,6 +134,11 @@ export function PatientForm({
     }
 
     if (allowDuplicate) body.allowDuplicate = true;
+    if (patient && Object.keys(body).length === 0) {
+      setSaving(false);
+      onClose();
+      return;
+    }
     if (patient) body.expectedVersion = patient.version;
 
     try {
@@ -216,7 +251,7 @@ export function PatientForm({
                     type="number"
                     min={0}
                     inputMode="numeric"
-                    hint="Recorded as an approximate date of birth."
+                    hint="For when the date of birth is not known."
                     value={form.ageValue ?? ""}
                     onChange={set("ageValue")}
                   />
@@ -234,7 +269,11 @@ export function PatientForm({
                 <TextField
                   label="Date of birth"
                   type="date"
-                  hint="Used to tell patients with the same name apart."
+                  hint={
+                    patient?.dobIsEstimated
+                      ? `Not recorded. The age on record is ${formatAge(patient.dateOfBirth)}.`
+                      : "Used to tell patients with the same name apart."
+                  }
                   value={form.dateOfBirth ?? ""}
                   onChange={set("dateOfBirth")}
                 />

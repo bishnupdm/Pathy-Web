@@ -5,7 +5,6 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
-  CalendarDays,
   ChevronRight,
   Eye,
   FileSpreadsheet,
@@ -23,13 +22,14 @@ import { branchFilter, useBranch } from "@/lib/branch-context";
 import { usePaginatedList } from "@/lib/use-paginated-list";
 import { useUrlFilters } from "@/lib/use-url-filter";
 import { useToast } from "@/lib/use-toast";
-import { formatDateTime, formatShortDateTime } from "@/lib/format";
+import { formatDateTime, formatShortDateTime, todayIso } from "@/lib/format";
 import { formatMoney } from "@/lib/money";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/data-table";
-import { FilterCard, FilterDate, FilterSearch, FilterSelect } from "@/components/ui/filter-card";
+import { FilterCard, FilterSearch, FilterSelect } from "@/components/ui/filter-card";
+import { FilterDateRange, daysAgo } from "@/components/ui/filter-date-range";
 import { IconAction, IconLink } from "@/components/ui/icon-link";
 import { Menu, MenuItem } from "@/components/ui/menu";
 import { PageHeader } from "@/components/ui/page-header";
@@ -46,55 +46,11 @@ import { isOutstanding } from "@/features/billing/types";
 import type { Invoice } from "@/features/billing/types";
 import type { Order } from "@/features/orders/types";
 
-/** `YYYY-MM-DD`, as the API's date filters want it. */
-function isoDate(date: Date): string {
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${String(date.getFullYear())}-${month}-${day}`;
-}
-
-function today(): string {
-  return isoDate(new Date());
-}
-
-function daysAgo(days: number): string {
-  const date = new Date();
-  date.setDate(date.getDate() - days);
-  return isoDate(date);
-}
-
 /** The window this screen opens on — unlike Billing, which opens unbounded
  * (an unpaid invoice from last month must not be hidden), this is a ledger
  * of what came in, and "the last week" is the question it defaults to. */
 const DEFAULT_FROM = (): string => daysAgo(6);
-const DEFAULT_TO = (): string => today();
-
-type DurationPreset = "today" | "7d" | "30d" | "any" | "custom";
-
-function presetRange(preset: Exclude<DurationPreset, "custom">): { from: string; to: string } {
-  const to = today();
-  if (preset === "any") return { from: "", to: "" };
-  if (preset === "today") return { from: to, to };
-  return { from: daysAgo(preset === "7d" ? 6 : 29), to };
-}
-
-/** Which preset, if any, the current bounds happen to match. */
-function presetFor(from: string, to: string): DurationPreset {
-  if (from === "" && to === "") return "any";
-  if (to !== today()) return "custom";
-  if (from === today()) return "today";
-  if (from === daysAgo(6)) return "7d";
-  if (from === daysAgo(29)) return "30d";
-  return "custom";
-}
-
-const DURATIONS: readonly { value: DurationPreset; label: string }[] = [
-  { value: "today", label: "Today" },
-  { value: "7d", label: "Past 7 days" },
-  { value: "30d", label: "Past 30 days" },
-  { value: "any", label: "All time" },
-  { value: "custom", label: "Custom" },
-];
+const DEFAULT_TO = (): string => todayIso();
 
 const textParam = (raw: string | null): string => raw ?? "";
 const flagParam = (raw: string | null): "1" | "" => (raw === "1" ? "1" : "");
@@ -182,10 +138,8 @@ export default function BillsPage() {
   const [collecting, setCollecting] = useState<Invoice | null>(null);
   const printing = usePrintBill();
 
-  /** "Custom" was chosen while the window still matches a preset — there is
-   * nothing to put on the URL until a date moves. */
-  const [customOpen, setCustomOpen] = useState(false);
-  const duration = customOpen ? "custom" : presetFor(from, to);
+  /** Counted, so that Clear also closes the custom dates. */
+  const [clears, setClears] = useState(0);
 
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [orderCache, setOrderCache] = useState<Record<string, Order | "loading" | "error">>({});
@@ -238,7 +192,7 @@ export default function BillsPage() {
   }
 
   function clearFilters(): void {
-    setCustomOpen(false);
+    setClears((count) => count + 1);
     list.setSearch("");
     setFilters({ from: DEFAULT_FROM(), to: DEFAULT_TO(), doctorId: "", hasDue: "", cancelled: "" });
   }
@@ -263,7 +217,7 @@ export default function BillsPage() {
                     variant="primary"
                     icon={<Search aria-hidden="true" className="size-4" />}
                   >
-                    Find an order to bill
+                    Find a case to bill
                   </Button>
                 </Link>
               ) : null}
@@ -280,48 +234,14 @@ export default function BillsPage() {
             onClear={() => list.setSearch("")}
           />
 
-          <FilterSelect
+          <FilterDateRange
+            key={clears}
             label="Date range"
-            icon={<CalendarDays className="size-3.5" />}
+            from={from}
+            to={to}
             active={dated}
-            value={duration}
-            onChange={(event) => {
-              const next = event.target.value as DurationPreset;
-              setCustomOpen(next === "custom");
-              if (next !== "custom") setFilters(presetRange(next));
-            }}
-          >
-            {DURATIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </FilterSelect>
-
-          {duration === "custom" ? (
-            <>
-              <FilterDate
-                label="From"
-                value={from}
-                max={to === "" ? undefined : to}
-                onChange={(event) => {
-                  // Stay open while a date is being edited, even when the
-                  // window passes through one that matches a preset.
-                  setCustomOpen(true);
-                  setFilters({ from: event.target.value });
-                }}
-              />
-              <FilterDate
-                label="To"
-                value={to}
-                min={from === "" ? undefined : from}
-                onChange={(event) => {
-                  setCustomOpen(true);
-                  setFilters({ to: event.target.value });
-                }}
-              />
-            </>
-          ) : null}
+            onChange={setFilters}
+          />
 
           <FilterSelect
             label="Status"
@@ -399,7 +319,7 @@ export default function BillsPage() {
                 ) : (
                   <EmptyState
                     title="No bills in the last 7 days."
-                    description="An invoice is raised from an order."
+                    description="An invoice is raised from a case."
                     action={
                       <Button
                         type="button"
@@ -445,7 +365,7 @@ export default function BillsPage() {
           title="Cancel this invoice?"
           consequence={
             <>
-              The invoice is withdrawn and the order it bills becomes editable again. Nothing has
+              The invoice is withdrawn and the case it bills becomes editable again. Nothing has
               been received against it, so no money is affected.
             </>
           }
@@ -760,7 +680,7 @@ function ExpandedOrder({ cache }: { cache: Order | "loading" | "error" | undefin
     return <span className="text-small text-error">Could not load the line items.</span>;
   }
   if (cache.items.length === 0) {
-    return <span className="text-small text-ink-muted">This order has no line items.</span>;
+    return <span className="text-small text-ink-muted">This case has no line items.</span>;
   }
 
   return (

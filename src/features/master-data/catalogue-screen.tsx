@@ -439,7 +439,7 @@ export function CatalogueScreen<T extends CatalogueRecord>({
               It stops appearing anywhere new work is created, from the moment you confirm.
             </p>
             <ul className="flex list-inside list-disc flex-col gap-xs text-small text-ink-secondary">
-              <li>Existing orders, samples, results and reports keep pointing at it, unchanged.</li>
+              <li>Existing cases, samples, results and reports keep pointing at it, unchanged.</li>
               <li>It stays in this list under Retired, and can be reinstated at any time.</li>
               <li>Nothing is deleted — history has to keep resolving.</li>
             </ul>

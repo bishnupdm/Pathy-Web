@@ -79,6 +79,27 @@ export function formatShortDateTime(value: string, now: Date = new Date()): stri
     : formatDateTime(value);
 }
 
+const SHORT_DATE_FORMAT = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short" });
+
+/** `26 Dec`, and the year too when it is not this one. */
+export function formatShortDate(value: string, now: Date = new Date()): string {
+  const date = new Date(value);
+  return date.getFullYear() === now.getFullYear()
+    ? SHORT_DATE_FORMAT.format(date)
+    : DATE_FORMAT.format(date);
+}
+
+/**
+ * `98765 43210` — an Indian mobile number in two halves, for reading aloud.
+ * A number written any other way is shown as it was recorded.
+ */
+export function formatPhone(value: string): string {
+  const [, country = "", first = "", second = ""] =
+    /^(91|0)?([6-9]\d{4})(\d{5})$/.exec(value.replace(/\D/g, "")) ?? [];
+  if (first === "") return value;
+  return `${country === "91" ? "+91 " : ""}${first} ${second}`;
+}
+
 /** An instant — a visit's date and time, an audit timestamp. */
 export function formatDateTime(value: string | null | undefined): string {
   if (!value) return "—";

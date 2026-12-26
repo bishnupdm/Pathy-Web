@@ -310,7 +310,7 @@ function Coverage({ coverage }: { coverage: ReportCoverage | null }) {
   if (coverage.outstanding.length === 0) {
     return (
       <p className="text-caption text-ink-muted">
-        All {coverage.total} {coverage.total === 1 ? "test" : "tests"} on this order are reported on
+        All {coverage.total} {coverage.total === 1 ? "test" : "tests"} on this case are reported on
         this document.
       </p>
     );

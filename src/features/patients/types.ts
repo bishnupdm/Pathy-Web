@@ -1,3 +1,5 @@
+import { formatAge } from "@/lib/format";
+
 /** The patient and visit shapes the API returns (docs/API.md §3). */
 
 export type PatientGender = "MALE" | "FEMALE" | "OTHER";
@@ -15,8 +17,8 @@ export interface Patient {
   dateOfBirth: string | null;
   /**
    * True when `dateOfBirth` was derived from an age the patient stated
-   * rather than read off a document. Screens mark it, so a derived date is
-   * never mistaken for a recorded one.
+   * rather than read off a document. No screen prints such a date: read it
+   * through `knownBirthDate`.
    */
   dobIsEstimated: boolean;
   gender: PatientGender;
@@ -26,6 +28,14 @@ export interface Patient {
   bloodGroup: string | null;
   version: number;
   createdAt: string;
+}
+
+/** A row of the patient list. Each fact is absent when it may not be read. */
+export interface PatientListRow extends Patient {
+  /** Null when there is none at the branches the caller works in. */
+  lastVisitAt?: string | null;
+  /** A decimal string, `0.00` when nothing is owed. */
+  dueAmount?: string;
 }
 
 export type VisitStatus = "OPEN" | "COMPLETED" | "CANCELLED";
@@ -48,6 +58,29 @@ export interface Visit {
 /** A patient's display name. The surname is optional on the record. */
 export function patientName(patient: Patient): string {
   return patient.lastName ? `${patient.firstName} ${patient.lastName}` : patient.firstName;
+}
+
+/**
+ * `66 y / F`, and `16 d / M` for a newborn: a list has room for nothing
+ * longer.
+ */
+export function ageSex(
+  patient: Pick<Patient, "dateOfBirth" | "gender">,
+  now: Date = new Date(),
+): string {
+  return `${formatAge(patient.dateOfBirth, now)} / ${patient.gender.charAt(0)}`;
+}
+
+/**
+ * The birth date somebody gave, or null.
+ *
+ * One worked out from a stated age is a guess that reads as a fact, so it is
+ * not shown anywhere. The age still is.
+ */
+export function knownBirthDate(
+  patient: Pick<Patient, "dateOfBirth" | "dobIsEstimated">,
+): string | null {
+  return patient.dobIsEstimated ? null : patient.dateOfBirth;
 }
 
 /** `Male`, `Female`, `Other` — sentence case for display. */

@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
-import { ListTree, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 
 import { ApiError, apiData } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
@@ -11,121 +10,115 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { SelectField, TextField } from "@/components/ui/field";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { useCatalogueOptions } from "@/features/master-data/use-catalogue-options";
 import type { CatalogueOption } from "@/features/master-data/use-catalogue-options";
+import { ORDER_PRIORITIES, PRIORITY_LABEL } from "@/features/orders/types";
+import type { QuickBillCase } from "./case-state";
 
-/**
- * Who sent the patient, where the specimen is being taken, and by whom.
- *
- * ## Three fields, two of which already exist
- *
- * The referrer is a `doctors` row and ends up on `visits.doctor_id` — the
- * same referrer every other screen means. The collection centre is a
- * **branch**: `visits`, `orders`, `invoices` and `samples` all inherit a
- * branch, and `TenantContextService` resolves which ones this membership
- * may act in, so the list here is the grant and never a free-text site.
- *
- * The collection agent has no master data behind it. Rather than invent an
- * entity at a billing counter, the field is drawn and disabled and says so
- * — the layout is the one asked for, and nothing pretends to store a value
- * it has nowhere to put.
- */
-export function ReferrerRow({
-  referrerId,
-  branchId,
-  referrers,
+const PRIORITY_SEGMENTS = ORDER_PRIORITIES.map((priority) => ({
+  value: priority,
+  label: PRIORITY_LABEL[priority],
+}));
+
+/** Who sent them, where, and how soon it is needed. */
+export function VisitDetails({
+  bill,
   onChange,
-  onReferrerCreated,
+  branchError,
+  visitLocked,
+  orderLocked,
 }: {
-  referrerId: string;
-  branchId: string;
-  referrers: readonly CatalogueOption[];
-  onChange: (patch: { referrerId?: string; branchId?: string }) => void;
-  /** A newly created doctor, so the picker can list them before it refetches. */
-  onReferrerCreated: (doctor: CatalogueOption) => void;
+  /** With its branch already resolved to the default. */
+  bill: QuickBillCase;
+  onChange: (patch: Partial<QuickBillCase>) => void;
+  branchError?: string;
+  visitLocked: boolean;
+  orderLocked: boolean;
 }) {
   const { can } = useAuth();
   const { branches } = useBranch();
   const [adding, setAdding] = useState(false);
+  /** Added from here, so not in the list the page loaded. */
+  const [added, setAdded] = useState<readonly CatalogueOption[]>([]);
+  const doctors = useCatalogueOptions("doctors");
 
   return (
-    <div className="flex flex-col gap-sm">
-      <div className="flex flex-wrap items-start gap-lg">
-        <div className="flex min-w-[20rem] flex-1 items-end gap-sm">
+    <div className="flex flex-col gap-lg">
+      <fieldset disabled={visitLocked} className="flex min-w-0 flex-col gap-lg">
+        <div className="flex items-end gap-sm">
           <div className="min-w-0 flex-1">
             <SelectField
               label="Referred by"
-              required
-              value={referrerId}
+              value={bill.referrerId}
               onChange={(event) => onChange({ referrerId: event.target.value })}
             >
-              <option value="" />
-              {referrers.map((referrer) => (
-                <option key={referrer.value} value={referrer.value}>
-                  {referrer.label}
+              <option value="">Self</option>
+              {[...doctors, ...added].map((doctor) => (
+                <option key={doctor.value} value={doctor.value}>
+                  {doctor.label}
                 </option>
               ))}
             </SelectField>
           </div>
-
-          {/* Creating a referrer needs one field — a name — so it is offered
-              here rather than sending the clerk to the master screen
-              mid-bill. Adding a *test* is not offered the same way: a test
-              has to state its specimen or be refused
-              (`assertSpecimenStated`), and that is not a decision to make at
-              a counter. */}
+          {/* Absent rather than disabled without the grant. */}
           {can("doctor:manage") ? (
             <Button
               type="button"
+              aria-label="Add a referrer"
+              title="Add a referrer"
               icon={<Plus aria-hidden="true" className="size-4" />}
               onClick={() => setAdding(true)}
             >
-              Add new
+              New
             </Button>
           ) : null}
         </div>
 
-        <div className="w-[14rem]">
+        {/* One branch is nothing to choose: the server fills it in. */}
+        {branches.length > 1 ? (
           <SelectField
-            label="Collection centre"
+            label="Branch"
             required
-            value={branchId}
+            error={branchError}
+            value={bill.branchId}
             onChange={(event) => onChange({ branchId: event.target.value })}
           >
-            <option value="" />
+            {bill.branchId === "" ? <option value="">Choose a branch</option> : null}
             {branches.map((branch) => (
               <option key={branch.id} value={branch.id}>
                 {branch.name}
               </option>
             ))}
           </SelectField>
-        </div>
+        ) : null}
 
-        <div className="w-[14rem]">
-          <SelectField
-            label="Sample collection agent"
-            disabled
-            hint="No collection-agent master exists yet."
-            value=""
-            onChange={() => undefined}
-          >
-            <option value="" />
-          </SelectField>
-        </div>
-      </div>
+        <TextField
+          label="Remarks"
+          autoComplete="off"
+          maxLength={2000}
+          value={bill.remarks}
+          onChange={(event) => onChange({ remarks: event.target.value })}
+        />
+      </fieldset>
 
-      <Link
-        href="/master-data/doctors"
-        className="inline-flex w-fit items-center gap-xs text-small text-primary hover:underline"
-      >
-        <ListTree aria-hidden="true" className="size-4" />
-        Manage referrers
-      </Link>
+      <fieldset disabled={orderLocked} className="flex min-w-0 flex-col items-start gap-xs">
+        <span className="text-label text-ink" aria-hidden="true">
+          Priority
+        </span>
+        <SegmentedControl
+          label="Priority"
+          value={bill.priority}
+          segments={PRIORITY_SEGMENTS}
+          onChange={(priority) => onChange({ priority })}
+        />
+      </fieldset>
 
       <AddReferrer
         open={adding}
         onClose={() => setAdding(false)}
         onCreated={(doctor) => {
-          onReferrerCreated(doctor);
+          setAdded((current) => [...current, doctor]);
           onChange({ referrerId: doctor.value });
           setAdding(false);
         }}

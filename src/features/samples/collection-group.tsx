@@ -300,7 +300,7 @@ export function CollectionGroup({
 
       {open ? (
         <table className="w-full border-collapse border-t border-border text-body">
-          <caption className="sr-only-label">{`Tubes for order ${group.orderNumber}`}</caption>
+          <caption className="sr-only-label">{`Tubes for case ${group.orderNumber}`}</caption>
           <tbody>
             {group.samples.map((sample) => (
               <tr key={sample.id} className="border-b border-border last:border-b-0">

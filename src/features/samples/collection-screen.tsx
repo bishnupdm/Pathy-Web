@@ -302,7 +302,7 @@ export function CollectionScreen() {
       >
         <SearchInput
           label="Filter the list"
-          placeholder="Barcode, order number or patient…"
+          placeholder="Barcode, reg. no. or patient…"
           value={list.search}
           onChange={(event) => list.setSearch(event.target.value)}
           onClear={() => list.setSearch("")}
@@ -372,9 +372,9 @@ export function CollectionScreen() {
           nobody can see is how a row count becomes a lie — the same
           reasoning that keeps priority off this screen as a filter (B-15). */}
       {orderId === null ? null : (
-        <Alert tone="info" title="Showing one order's specimens">
+        <Alert tone="info" title="Showing one case's specimens">
           <p>
-            These are the specimens of a single order, whatever their state. The rest of the
+            These are the specimens of a single case, whatever their state. The rest of the
             collection queue is not listed.
           </p>
           <Link
@@ -422,7 +422,7 @@ export function CollectionScreen() {
                 ? "Nothing is waiting to be drawn or received."
                 : "No specimens match these filters."
             }
-            description="Specimens are planned when an order is placed — they are never created by hand."
+            description="Specimens are planned when a case is created — they are never created by hand."
           />
         </div>
       ) : (

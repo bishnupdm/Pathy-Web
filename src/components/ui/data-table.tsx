@@ -75,8 +75,10 @@ export function DataTable<T>({
    * place — which every list in this application already does, usually on
    * the identifier. Keyboard users follow that link; the mouse gets the
    * whole row. A click landing on a control inside the row is left alone.
+   *
+   * A row with nowhere to go answers null, and does not look clickable.
    */
-  rowHref?: (row: T) => string;
+  rowHref?: (row: T) => string | null;
   onRowClick?: (row: T) => void;
   /**
    * Per-row classes — the worklist's left priority/breach rail and its
@@ -111,8 +113,6 @@ export function DataTable<T>({
       <div className="rounded-xl border border-border bg-surface px-xxl py-huge">{emptyState}</div>
     );
   }
-
-  const interactive = Boolean(rowHref ?? onRowClick);
 
   return (
     <div
@@ -155,6 +155,7 @@ export function DataTable<T>({
         <tbody>
           {rows.map((row) => {
             const href = rowHref?.(row);
+            const interactive = Boolean(onRowClick ?? href);
 
             return (
               <tr

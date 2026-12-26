@@ -6,5 +6,5 @@ export const appConfig = {
   name: "Pramalis",
   shortName: "Pramalis",
   description:
-    "Multi-tenant laboratory management system for patients, orders, samples, results and reports.",
+    "Multi-tenant laboratory management system for patients, cases, samples, results and reports.",
 } as const;

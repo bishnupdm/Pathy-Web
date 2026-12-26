@@ -184,7 +184,7 @@ export default function DashboardPage() {
       ? [
           {
             key: "ordersToday" as const,
-            label: "Orders today",
+            label: "Cases today",
             value: String(orders.today),
             support: `${String(orders.active)} still in progress`,
             href: "/orders",
@@ -305,8 +305,8 @@ export default function DashboardPage() {
       ? [
           {
             key: "urgentOrders" as const,
-            title: "Urgent and STAT orders",
-            empty: "No urgent orders are open.",
+            title: "Urgent and STAT cases",
+            empty: "No urgent cases are open.",
             trailingLabel: "Waiting",
             viewAllHref: "/orders",
             rows: orders.urgent.map((order) => ({
@@ -418,7 +418,7 @@ export default function DashboardPage() {
 
       {nothingToShow ? (
         <Alert tone="info" title="Nothing to summarise">
-          Your role does not include orders, samples, results, reports or billing, so there is
+          Your role does not include cases, samples, results, reports or billing, so there is
           nothing to summarise here.
         </Alert>
       ) : (

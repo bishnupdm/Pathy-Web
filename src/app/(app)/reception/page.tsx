@@ -207,7 +207,7 @@ function ReceptionDesk() {
     },
     {
       key: "order",
-      header: "Order",
+      header: "Reg. no.",
       width: "160px",
       render: (row) => (
         <span className="flex flex-col">
@@ -460,7 +460,7 @@ function ResolvedSpecimen({
           {sample.sampleType?.name ?? "—"}
           {sample.container ? ` · ${sample.container.name}` : ""}
         </Fact>
-        <Fact label="Order">
+        <Fact label="Reg. no.">
           {sample.order?.orderNumber ?? "—"}
           {sample.order?.priority && sample.order.priority !== "ROUTINE"
             ? ` · ${PRIORITY_LABEL[sample.order.priority]}`

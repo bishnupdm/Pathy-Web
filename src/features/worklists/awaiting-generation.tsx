@@ -64,7 +64,7 @@ export function AwaitingGeneration({ chips }: { chips?: ReactNode }) {
   const columns: readonly Column<OrderSummary>[] = [
     {
       key: "order",
-      header: "Order",
+      header: "Reg. no.",
       width: "180px",
       render: (row) => (
         <span className="flex flex-col">
@@ -102,7 +102,7 @@ export function AwaitingGeneration({ chips }: { chips?: ReactNode }) {
     },
     {
       key: "placed",
-      header: "Order placed",
+      header: "Created",
       width: "185px",
       render: (row) => (
         <span className="text-small text-ink-secondary" data-numeric>
@@ -127,8 +127,8 @@ export function AwaitingGeneration({ chips }: { chips?: ReactNode }) {
       {/* Said above the table rather than in a tooltip: a verifier working
           down this list has to know it is not a queue of outstanding
           reports. */}
-      <Alert tone="info" title="Every completed order, not only the unreported ones">
-        No endpoint can list completed orders that have no report yet, so this is all of them. Each
+      <Alert tone="info" title="Every completed case, not only the unreported ones">
+        No endpoint can list completed cases that have no report yet, so this is all of them. Each
         row says whether its report exists.
       </Alert>
 
@@ -138,8 +138,8 @@ export function AwaitingGeneration({ chips }: { chips?: ReactNode }) {
         chips={chips}
         search={
           <SearchInput
-            label="Search completed orders"
-            placeholder="Order number or patient…"
+            label="Search completed cases"
+            placeholder="Reg. no. or patient…"
             value={list.search}
             onChange={(event) => list.setSearch(event.target.value)}
             onClear={() => list.setSearch("")}
@@ -153,14 +153,14 @@ export function AwaitingGeneration({ chips }: { chips?: ReactNode }) {
         columns={columns}
         rows={list.rows}
         rowKey={(row) => row.id}
-        caption="Completed orders, with the state of each one's report"
+        caption="Completed cases, with the state of each one's report"
         loading={list.loading}
-        loadingLabel="Loading completed orders"
+        loadingLabel="Loading completed cases"
         emptyState={
           <EmptyState
             icon={<FileClock aria-hidden="true" className="size-5" />}
-            title="No completed orders."
-            description="An order completes when the last of its tests has been verified."
+            title="No completed cases."
+            description="A case completes when the last of its tests has been verified."
           />
         }
       />

@@ -6,9 +6,7 @@ import type { PatientGender } from "@/features/patients/types";
  * Every value is a **string**, including the three age boxes, for the same
  * reason `PatientForm` does it: an empty string means "not given" and is
  * dropped rather than sent, and a half-typed number is not a number yet.
- * Nothing here is parsed or converted — the sheet is not submitted anywhere
- * yet, and when it is, the conversion belongs with the request rather than
- * with the field.
+ * The conversion lives with the request (`create-request.ts`).
  *
  * `gender` carries `""` as well as the three values the API knows, because
  * the sheet opens with no sex chosen. The segmented control renders that as
@@ -24,12 +22,8 @@ export interface QuickBillPatient {
   ageYears: string;
   ageMonths: string;
   ageDays: string;
-  /** Whether the patient asked for the report to reach them online. */
-  onlineReport: boolean;
   email: string;
   address: string;
-  aadhaar: string;
-  history: string;
 }
 
 export const EMPTY_QUICK_BILL_PATIENT: QuickBillPatient = {
@@ -41,11 +35,8 @@ export const EMPTY_QUICK_BILL_PATIENT: QuickBillPatient = {
   ageYears: "",
   ageMonths: "",
   ageDays: "",
-  onlineReport: false,
   email: "",
   address: "",
-  aadhaar: "",
-  history: "",
 };
 
 /**
@@ -137,28 +128,25 @@ export const AGE_UNITS = [
  * each one.
  *
  * They start hidden because the common walk-in gives a phone number, a name
- * and an age and nothing else — a sheet that showed all eight fields would
- * make the four that matter harder to find (docs/DESIGN.md §20, "Avoid
+ * and an age and nothing else — a sheet that showed every field would
+ * make the ones that matter harder to find (docs/DESIGN.md §20, "Avoid
  * unnecessarily long forms"). Revealing one is a gesture, not a mode: the
  * chip disappears, the field appears, and removing the field brings the chip
  * back.
  *
- * Declared as data so adding a ninth detail is a line here rather than a
+ * Declared as data so adding another detail is a line here rather than a
  * branch in the markup. Every `id` is a `QuickBillPatient` key holding a
  * string, which is what lets one renderer cover all of them.
  */
 export const OPTIONAL_PATIENT_FIELDS = [
   { id: "email", label: "Email", multiline: false, type: "email", inputMode: "email" },
   { id: "address", label: "Address", multiline: true },
-  { id: "aadhaar", label: "Aadhaar", multiline: false, inputMode: "numeric", maxLength: 12 },
-  { id: "history", label: "Patient history", multiline: true },
 ] as const satisfies readonly {
   id: TextKey;
   label: string;
   multiline: boolean;
   type?: string;
-  inputMode?: "email" | "numeric" | "tel" | "text";
-  maxLength?: number;
+  inputMode?: "email";
 }[];
 
 export type OptionalFieldId = (typeof OPTIONAL_PATIENT_FIELDS)[number]["id"];

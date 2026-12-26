@@ -17,7 +17,7 @@ import { ContextFact, ContextSidebar } from "@/components/shell/context-sidebar"
 import type { ContextSection } from "@/components/shell/context-sidebar";
 import { createPortal, useRightPanel } from "@/components/shell/right-panel";
 import { StatusBadge } from "@/components/status-badge";
-import { genderLabel, patientName } from "@/features/patients/types";
+import { genderLabel, knownBirthDate, patientName } from "@/features/patients/types";
 import { isPackageCharge, itemLabel } from "@/features/orders/types";
 import type { OrderItem } from "@/features/orders/types";
 import { SAMPLE_LABEL, SAMPLE_TONE } from "@/features/samples/types";
@@ -143,6 +143,7 @@ export function CaseContextPanel({
   const sections: ContextSection[] = [];
 
   if (patient) {
+    const born = knownBirthDate(patient);
     sections.push({
       id: "patient",
       label: "Patient",
@@ -159,22 +160,17 @@ export function CaseContextPanel({
 
           {/* The pair a reference range is resolved from, on one line, in
               the order a report prints them. */}
-          <ContextFact
-            label="Age / Sex"
-            numeric
-            note={patient.dobIsEstimated ? "The age was stated, not read off a document." : null}
-          >
+          <ContextFact label="Age / Sex" numeric>
             {formatAge(patient.dateOfBirth, registeredAt ? new Date(registeredAt) : undefined)} /{" "}
             {genderLabel(patient.gender)}
           </ContextFact>
 
-          {/* The label stays short: that this date was derived from a
-              stated age is said once, in the note under Age / Sex, and a
-              label carrying it too wrapped to three lines in a 300px
-              rail while repeating the sentence above it. */}
-          <ContextFact label="Date of birth" numeric>
-            {formatDate(patient.dateOfBirth)}
-          </ContextFact>
+          {/* Absent when it was only worked out from a stated age. */}
+          {born === null ? null : (
+            <ContextFact label="Date of birth" numeric>
+              {formatDate(born)}
+            </ContextFact>
+          )}
 
           <ContextFact label="Phone" numeric>
             {patient.phone ?? "—"}

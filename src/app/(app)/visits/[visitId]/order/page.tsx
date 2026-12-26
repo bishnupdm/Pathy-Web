@@ -80,7 +80,7 @@ export default function NewOrderPage({ params }: { params: Promise<{ visitId: st
   if (!canOrder) {
     return (
       <Alert tone="info" title="No access to ordering">
-        You do not have permission to place orders. An administrator can grant it.
+        You do not have permission to create cases. An administrator can grant it.
       </Alert>
     );
   }
@@ -103,9 +103,9 @@ export default function NewOrderPage({ params }: { params: Promise<{ visitId: st
   if (visit.status !== "OPEN") {
     return (
       <div className="flex flex-col gap-lg">
-        <Alert tone="warning" title="This visit cannot take new orders">
-          It is {visit.status.toLowerCase()}. Orders are placed against an open visit — start a new
-          one if the patient is attending again.
+        <Alert tone="warning" title="This visit cannot take new cases">
+          It is {visit.status.toLowerCase()}. Cases are created on an open visit — start a new one
+          if the patient is attending again.
         </Alert>
         <Link
           href={`/patients/${visit.patientId}`}
@@ -124,9 +124,9 @@ export default function NewOrderPage({ params }: { params: Promise<{ visitId: st
           { label: "Patients", href: "/patients" },
           { label: patientName(patient), href: `/patients/${visit.patientId}` },
           { label: `Visit ${visit.visitNumber}` },
-          { label: "New order" },
+          { label: "New case" },
         ]}
-        title="New order"
+        title="New case"
         description="Search the catalogue, add what the patient needs, and check the total before placing it."
       />
 

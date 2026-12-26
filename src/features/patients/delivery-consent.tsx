@@ -4,10 +4,11 @@ import { useEffect, useState } from "react";
 
 import { ApiError, apiData } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
-import { formatDateTime } from "@/lib/format";
+import { formatShortDate } from "@/lib/format";
 import { Alert } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { CHANNEL_DESCRIPTION, CHANNEL_LABEL } from "@/features/reports/delivery-types";
+import { Surface } from "@/components/ui/surface";
+import { Switch } from "@/components/ui/switch";
+import { CHANNEL_LABEL } from "@/features/reports/delivery-types";
 import type { DeliveryChannel, DeliveryConsent } from "@/features/reports/delivery-types";
 
 /**
@@ -30,8 +31,7 @@ import type { DeliveryChannel, DeliveryConsent } from "@/features/reports/delive
  * ## The counter needs no consent
  *
  * Handing somebody their own report while they stand at the desk is not a
- * disclosure to authorise in advance, so it is listed for completeness and
- * not offered as a choice.
+ * disclosure to authorise in advance, so it is not listed.
  */
 export function DeliveryConsentSection({ patientId }: { patientId: string }) {
   const { can } = useAuth();
@@ -83,66 +83,73 @@ export function DeliveryConsentSection({ patientId }: { patientId: string }) {
 
   if (!can("patient:read")) return null;
 
+  // The desk needs no agreement: the patient is standing at it.
+  const asked = consents?.filter((consent) => consent.channel !== "COUNTER") ?? [];
+
   return (
-    <section aria-labelledby="consent-heading" className="flex flex-col gap-md">
-      <h2 id="consent-heading" className="text-section-title text-ink">
-        Report delivery consent
+    <Surface as="section" aria-labelledby="consent-heading" padding="md">
+      <h2 id="consent-heading" className="text-card-title text-ink">
+        Send reports by
       </h2>
-
-      {error ? <Alert tone="error">{error}</Alert> : null}
-
+      {error ? (
+        <Alert tone="error" className="mt-md">
+          {error}
+        </Alert>
+      ) : null}
       {consents === null ? (
-        <p className="text-body text-ink-secondary">Loading…</p>
+        error ? null : (
+          <p className="mt-md text-small text-ink-muted">Loading…</p>
+        )
       ) : (
-        <ul className="grid gap-md tablet:grid-cols-3">
-          {consents.map((consent) => (
-            <li
-              key={consent.channel}
-              className="flex flex-col gap-sm rounded-sm border border-border bg-surface p-lg"
-            >
-              <span className="text-body font-semibold text-ink">
-                {CHANNEL_LABEL[consent.channel]}
-              </span>
-              <span className="text-caption text-ink-muted">
-                {CHANNEL_DESCRIPTION[consent.channel]}
-              </span>
-
-              {consent.channel === "COUNTER" ? (
-                <span className="text-small text-ink-secondary">
-                  No consent needed — the patient is at the desk.
-                </span>
-              ) : (
-                <>
-                  <span className="text-small text-ink">
-                    {consent.granted ? "Agreed" : consent.recorded ? "Declined" : "Not asked yet"}
-                    {consent.updatedAt === null ? "" : ` · ${formatDateTime(consent.updatedAt)}`}
-                  </span>
-
-                  {editable ? (
-                    <div className="flex flex-wrap gap-sm">
-                      <Button
-                        type="button"
-                        variant={consent.granted ? "secondary" : "primary"}
-                        disabled={busy !== null}
-                        onClick={() => void set(consent.channel, true)}
-                      >
-                        {consent.granted ? "Still agreed" : "They agree"}
-                      </Button>
-                      <Button
-                        type="button"
-                        disabled={busy !== null}
-                        onClick={() => void set(consent.channel, false)}
-                      >
-                        They decline
-                      </Button>
-                    </div>
-                  ) : null}
-                </>
-              )}
-            </li>
-          ))}
+        <ul className="mt-sm -mb-sm grid gap-x-xxl tablet:max-[1279px]:grid-cols-2">
+          {asked.map((consent) => {
+            const labelId = `consent-${consent.channel}`;
+            return (
+              <li
+                key={consent.channel}
+                className="flex items-center justify-between gap-md py-sm border-border max-tablet:not-first:border-t min-[1280px]:not-first:border-t"
+              >
+                <div className="min-w-0">
+                  <p id={labelId} className="text-body text-ink">
+                    {CHANNEL_LABEL[consent.channel]}
+                  </p>
+                  <p className="text-caption text-ink-muted">
+                    {consent.granted
+                      ? "Patient agreed"
+                      : consent.recorded
+                        ? "Patient declined"
+                        : "Not asked yet"}
+                    {consent.updatedAt === null ? "" : ` · ${formatShortDate(consent.updatedAt)}`}
+                    {/* Off already, so the switch cannot record a refusal. */}
+                    {editable && !consent.recorded ? (
+                      <>
+                        {" · "}
+                        <button
+                          type="button"
+                          disabled={busy !== null}
+                          aria-label={`Patient declined ${CHANNEL_LABEL[consent.channel]}`}
+                          onClick={() => void set(consent.channel, false)}
+                          className="text-primary hover:underline"
+                        >
+                          Declined
+                        </button>
+                      </>
+                    ) : null}
+                  </p>
+                </div>
+                {editable ? (
+                  <Switch
+                    labelledBy={labelId}
+                    checked={consent.granted}
+                    disabled={busy !== null}
+                    onChange={(granted) => void set(consent.channel, granted)}
+                  />
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
       )}
-    </section>
+    </Surface>
   );
 }

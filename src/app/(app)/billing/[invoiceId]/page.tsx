@@ -404,7 +404,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
                   "text-ink transition-colors duration-fast hover:bg-surface-subtle"
                 }
               >
-                Amend order
+                Edit case
               </Link>
             ) : null}
 
@@ -612,7 +612,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
           title="Cancel this invoice?"
           consequence={
             <>
-              The invoice is withdrawn and the order it bills becomes editable again. Nothing has
+              The invoice is withdrawn and the case it bills becomes editable again. Nothing has
               been received against it, so no money is affected.
             </>
           }

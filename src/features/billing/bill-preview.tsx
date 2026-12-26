@@ -158,10 +158,7 @@ export function BillPreview({
 
         <dl className="bill-facts">
           <Fact label="Name" value={patient.name} />
-          <Fact
-            label="Age / Sex"
-            value={`${patient.ageIsEstimated ? `${patient.age} (stated)` : patient.age} / ${patient.gender}`}
-          />
+          <Fact label="Age / Sex" value={`${patient.age} / ${patient.gender}`} />
           <Fact label="Patient ID" value={patient.code} />
           {/* "Self" is a real answer the visit may carry; an unreadable visit
             is a different thing and shows as an em dash rather than being

@@ -45,7 +45,7 @@ export function Header({
         className="flex h-[36px] min-w-0 flex-1 items-center gap-sm rounded-md border border-border bg-canvas px-md text-left text-small text-ink-muted transition-colors duration-fast hover:border-border-strong hover:text-ink-secondary tablet:max-w-[420px]"
       >
         <Search aria-hidden="true" className="size-4 shrink-0" />
-        <span className="min-w-0 flex-1 truncate">Search patients, orders, samples…</span>
+        <span className="min-w-0 flex-1 truncate">Search patients, cases, samples…</span>
         <kbd className="hidden shrink-0 rounded-sm border border-border bg-surface px-xs font-sans text-caption text-ink-muted tablet:inline">
           ⌘K
         </kbd>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ageForApi, createPatientBody, patientReady } from "./create-request";
+import { ageForApi, createPatientBody, patientProblems } from "./create-request";
 import { EMPTY_QUICK_BILL_PATIENT } from "./form-state";
 import type { QuickBillPatient } from "./form-state";
 
@@ -87,25 +87,29 @@ describe("the age a quick-bill sheet sends", () => {
   });
 });
 
-describe("whether a sheet is ready to register someone", () => {
-  it("is ready once the title, name, sex and age are there", () => {
-    expect(patientReady(sheet())).toBe(true);
+describe("what stands between a sheet and a registration", () => {
+  it("is nothing once the name, sex and age are there", () => {
+    expect(patientProblems(sheet())).toEqual({});
   });
 
-  it("is not ready without a title, which is what fills the sex in", () => {
-    expect(patientReady(sheet({ title: "" }))).toBe(false);
+  it("does not ask for a title, which nothing stores", () => {
+    expect(patientProblems(sheet({ title: "" }))).toEqual({});
   });
 
-  it("is not ready without a first name, which the API demands", () => {
-    expect(patientReady(sheet({ firstName: "   " }))).toBe(false);
+  it("names every missing box at once", () => {
+    const problems = patientProblems(sheet({ firstName: "  ", gender: "", ageYears: "" }));
+    expect(Object.keys(problems).sort()).toEqual(["age", "firstName", "gender"]);
   });
 
-  it("is not ready without a sex, which the API also demands", () => {
-    expect(patientReady(sheet({ gender: "" }))).toBe(false);
+  it("allows no mobile number, and refuses half of one", () => {
+    expect(patientProblems(sheet({ phone: "" })).phone).toBeUndefined();
+    expect(patientProblems(sheet({ phone: "98765" })).phone).toBeDefined();
   });
 
-  it("is not ready without an age, which nobody can ask for later", () => {
-    expect(patientReady(sheet({ ageYears: "" }))).toBe(false);
+  it("refuses an age or an email the server would refuse", () => {
+    expect(patientProblems(sheet({ ageYears: "350" })).age).toBe("Check the age.");
+    expect(patientProblems(sheet({ email: "ravi@" })).email).toBeDefined();
+    expect(patientProblems(sheet({ email: "ravi@example.test" })).email).toBeUndefined();
   });
 });
 
@@ -121,8 +125,13 @@ describe("the body a quick-bill sheet posts", () => {
   });
 
   it("leaves an untouched optional detail out rather than sending it empty", () => {
-    const body = createPatientBody(sheet({ email: "", address: "", aadhaar: "" }));
+    const body = createPatientBody(sheet({ email: "", address: "" }));
     expect(Object.keys(body).sort()).toEqual(["age", "firstName", "gender"]);
+  });
+
+  it("sends an email and an address that were given", () => {
+    const body = createPatientBody(sheet({ email: " a@example.test ", address: "12 Main Road" }));
+    expect(body).toMatchObject({ email: "a@example.test", address: "12 Main Road" });
   });
 
   it("never sends the title, which has nowhere to be stored", () => {

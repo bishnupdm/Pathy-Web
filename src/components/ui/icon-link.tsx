@@ -1,5 +1,9 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import type { CSSProperties, FocusEvent, PointerEvent, ReactNode } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
-import type { ReactNode } from "react";
 
 /**
  * An icon in a small, faint square at the end of a row, with its name in a
@@ -13,7 +17,7 @@ import type { ReactNode } from "react";
  * because the control already carries the label as its name.
  */
 const SQUARE =
-  "group relative inline-flex size-[28px] shrink-0 items-center justify-center rounded-sm " +
+  "inline-flex size-[28px] shrink-0 items-center justify-center rounded-sm " +
   "border transition-colors duration-fast disabled:cursor-wait disabled:opacity-50 ";
 
 const TONES = {
@@ -22,27 +26,94 @@ const TONES = {
   primary: "border-transparent bg-primary-soft text-primary hover:bg-primary hover:text-surface",
 };
 
-function Tip({ label }: { label: string }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={
-        "pointer-events-none invisible absolute bottom-full left-1/2 z-10 mb-xs -translate-x-1/2 " +
-        "rounded-md bg-ink px-sm py-xs text-caption whitespace-nowrap text-surface shadow-popover " +
-        "group-hover:visible group-focus-visible:visible"
-      }
-    >
-      {label}
-    </span>
-  );
+const GAP = 6;
+/** Wider than half of any tip, so one centred here cannot leave the window. */
+const ROOM = 80;
+
+/** Above the icon, or under it at the top of the window. */
+function placeFor(rect: DOMRect): CSSProperties {
+  const middle = rect.left + rect.width / 2;
+  const across: CSSProperties =
+    window.innerWidth - middle < ROOM
+      ? { right: window.innerWidth - rect.right }
+      : { left: Math.max(ROOM, middle), transform: "translateX(-50%)" };
+  return rect.top < 40
+    ? { ...across, top: rect.bottom + GAP }
+    : { ...across, bottom: window.innerHeight - rect.top + GAP };
+}
+
+/**
+ * The tip, in a portal at a fixed position: inside a table it slid under the
+ * sticky header on the first row and made the table scroll at the last column.
+ */
+function useTip(label: string) {
+  const [place, setPlace] = useState<CSSProperties | null>(null);
+  const hide = () => setPlace(null);
+
+  const open = place !== null;
+  useEffect(() => {
+    if (!open) return;
+    const dismiss = () => setPlace(null);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") dismiss();
+    };
+    // Capture, because the scroll may belong to the table.
+    window.addEventListener("scroll", dismiss, true);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("scroll", dismiss, true);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  return {
+    handlers: {
+      onPointerEnter: (event: PointerEvent<HTMLElement>) => {
+        // A tap is the action itself, not a question about it.
+        if (event.pointerType === "mouse") {
+          setPlace(placeFor(event.currentTarget.getBoundingClientRect()));
+        }
+      },
+      onPointerLeave: hide,
+      onFocus: (event: FocusEvent<HTMLElement>) => {
+        if (event.currentTarget.matches(":focus-visible")) {
+          setPlace(placeFor(event.currentTarget.getBoundingClientRect()));
+        }
+      },
+      onBlur: hide,
+    },
+    hide,
+    tip:
+      place === null
+        ? null
+        : createPortal(
+            <span
+              aria-hidden="true"
+              style={place}
+              className="pointer-events-none fixed z-(--z-overlay) rounded-md bg-ink px-sm py-xs text-caption whitespace-nowrap text-surface shadow-popover"
+            >
+              {label}
+            </span>,
+            document.body,
+          ),
+  };
 }
 
 export function IconLink({ label, icon, href }: { label: string; icon: ReactNode; href: string }) {
+  const { handlers, hide, tip } = useTip(label);
   return (
-    <Link href={href} aria-label={label} className={SQUARE + TONES.plain}>
-      {icon}
-      <Tip label={label} />
-    </Link>
+    <>
+      <Link
+        href={href}
+        aria-label={label}
+        className={SQUARE + TONES.plain}
+        {...handlers}
+        onClick={hide}
+      >
+        {icon}
+      </Link>
+      {tip}
+    </>
   );
 }
 
@@ -59,17 +130,25 @@ export function IconAction({
   disabled?: boolean;
   tone?: keyof typeof TONES;
 }) {
+  const { handlers, hide, tip } = useTip(label);
   return (
-    <button
-      type="button"
-      aria-label={label}
-      disabled={disabled}
-      onClick={onClick}
-      className={SQUARE + TONES[tone]}
-    >
-      {icon}
-      <Tip label={label} />
-    </button>
+    <>
+      <button
+        type="button"
+        aria-label={label}
+        disabled={disabled}
+        className={SQUARE + TONES[tone]}
+        {...handlers}
+        onClick={() => {
+          // A button that disables itself never hears the pointer leave.
+          hide();
+          onClick();
+        }}
+      >
+        {icon}
+      </button>
+      {tip}
+    </>
   );
 }
 

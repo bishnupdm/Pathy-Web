@@ -384,8 +384,8 @@ function Report({ report }: { report: ImportReport }) {
           title={`${String(warnings.length)} ${warnings.length === 1 ? "test" : "tests"} cannot be ordered yet`}
         >
           {report.applied
-            ? "These were imported, but no specimen type is set on them, so an order containing one will be refused. Set a specimen type on each under Tests."
-            : "No specimen type is set on these, so once imported an order containing one will be refused until you set one under Tests."}
+            ? "These were imported, but no specimen type is set on them, so a case containing one will be refused. Set a specimen type on each under Tests."
+            : "No specimen type is set on these, so once imported a case containing one will be refused until you set one under Tests."}
           <ul className="mt-xs flex flex-col gap-xs">
             {warnings.map((issue, index) => (
               <li key={`${String(issue.line)}-${issue.at ?? ""}-${String(index)}`}>

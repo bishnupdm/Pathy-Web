@@ -409,7 +409,7 @@ describe("awaiting generation", () => {
     });
 
     // R-7: the view is honest about being an approximation, every time.
-    expect(screen.getByText("Every completed order, not only the unreported ones")).toBeTruthy();
+    expect(screen.getByText("Every completed case, not only the unreported ones")).toBeTruthy();
     expect(await screen.findByText("ORD-2026-00982")).toBeTruthy();
   });
 
@@ -473,7 +473,7 @@ describe("awaiting generation", () => {
       expect(calls).toContain("GET /api/v1/reports?page=1&pageSize=25&status=AWAITING_RELEASE");
     });
     expect(calls.some((call) => call.includes("status=COMPLETED"))).toBe(false);
-    expect(screen.queryByText("Every completed order, not only the unreported ones")).toBeNull();
+    expect(screen.queryByText("Every completed case, not only the unreported ones")).toBeNull();
   });
 
   it("goes back to the reports list when the view chip is removed", async () => {
@@ -488,7 +488,7 @@ describe("awaiting generation", () => {
     // The URL is what changes; the screen follows it.
     expect(pushState).toHaveBeenCalled();
     expect(String(pushState.mock.calls.at(-1)?.[2])).not.toContain("awaiting-generation");
-    expect(screen.queryByText("Every completed order, not only the unreported ones")).toBeNull();
+    expect(screen.queryByText("Every completed case, not only the unreported ones")).toBeNull();
   });
 });
 

@@ -109,7 +109,7 @@ export const OPERATIONS: readonly NavItem[] = [
   // see HIDDEN_PAGES.md). Same data, same permission; a different screen.
   { href: "/bills", label: "Bills", permission: "billing:read", icon: Receipt },
   { href: "/visits", label: "Visits", permission: "visit:read", icon: CalendarCheck },
-  { href: "/orders", label: "Orders", permission: "order:read", icon: ClipboardList },
+  { href: "/orders", label: "Cases", permission: "order:read", icon: ClipboardList },
   // **Operations — the four queues on one screen.**
   //
   // `Collection`, `Laboratory`, `Reports` and `Deliveries` were four entries

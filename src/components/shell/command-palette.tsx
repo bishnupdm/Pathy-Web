@@ -273,7 +273,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
         <div className="flex items-center gap-md border-b border-border px-lg">
           <Search aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />
           <label htmlFor="command-palette-input" className="sr-only-label">
-            Search patients, orders, samples, visits, reports and invoices
+            Search patients, cases, samples, visits, reports and invoices
           </label>
           <input
             ref={inputRef}
@@ -282,7 +282,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={onKeyDown}
-            placeholder="Search patients, orders, samples…"
+            placeholder="Search patients, cases, samples…"
             autoComplete="off"
             className="h-[52px] w-full bg-transparent text-body text-ink outline-none placeholder:text-ink-disabled"
           />
@@ -391,7 +391,7 @@ function Row({
 }
 
 function groupHits(hits: readonly Hit[]): [string, Hit[]][] {
-  const order = ["Patients", "Orders", "Samples", "Visits", "Reports", "Invoices"];
+  const order = ["Patients", "Cases", "Samples", "Visits", "Reports", "Invoices"];
   const map = new Map<string, Hit[]>();
   for (const hit of hits) {
     const bucket = map.get(hit.group);
@@ -470,7 +470,7 @@ async function runSearch(
     if (!row.id) continue;
     hits.push({
       id: `order-${row.id}`,
-      group: "Orders",
+      group: "Cases",
       identifier: row.orderNumber ?? "",
       title: personName(row.patient) || "—",
       meta: row.priority && row.priority !== "ROUTINE" ? row.priority : undefined,

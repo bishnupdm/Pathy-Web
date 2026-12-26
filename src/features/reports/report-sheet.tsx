@@ -147,15 +147,12 @@ export function ReportSheet({
             prints them — the separator, the sentence case of the sex and
             the fallback for a visit with no doctor included. The two
             renderings are one document (§Y.4), and a screen that said
-            `0 m (stated) / MALE` beside a PDF saying `0 m (stated) · Male`
+            `0 m / MALE` beside a PDF saying `0 m · Male`
             is two. */}
           <dl className="report-facts">
             <Fact label="Patient" value={patient.name} />
             <Fact label="Patient ID" value={patient.code} />
-            <Fact
-              label="Age / Sex"
-              value={`${patient.age}${patient.ageIsEstimated ? " (stated)" : ""} · ${titleCase(patient.gender)}`}
-            />
+            <Fact label="Age / Sex" value={`${patient.age} · ${titleCase(patient.gender)}`} />
             {body?.showReferringDoctor === false ? null : (
               <Fact label="Referred by" value={order.referringDoctor ?? "Self"} />
             )}

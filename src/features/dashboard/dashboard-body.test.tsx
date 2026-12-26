@@ -53,7 +53,7 @@ describe("the dashboard body", () => {
     summary = { ...base, orders: { today: 0, active: 0, urgent: [] } };
     render(<DashboardPage />);
 
-    expect(await screen.findByText("No urgent orders are open.")).toBeTruthy();
+    expect(await screen.findByText("No urgent cases are open.")).toBeTruthy();
     expect(screen.queryByText("Every invoice is settled.")).toBeNull();
     expect(screen.queryByText("Work waiting at each step")).toBeNull();
   });

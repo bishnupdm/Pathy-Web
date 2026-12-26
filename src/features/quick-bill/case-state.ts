@@ -1,84 +1,48 @@
 import type { PaymentMethod } from "@/features/billing/types";
-import type { OrderableTest } from "@/features/orders/types";
+import type { OrderPriority } from "@/features/orders/types";
+import type { Choice } from "@/features/orders/use-order-selection";
 
-/**
- * One department's worth of a bill.
- *
- * A tile adds one of these and removing it takes the whole group with it.
- * It is a **grouping of one order's lines**, not an order of its own: a
- * quick bill produces one order whose items happen to span several
- * departments, exactly as `/registration` does. `tests.department_id` is
- * what puts a line in a group, so nothing here invents a relationship the
- * schema does not have.
- */
-export interface InvestigationGroup {
-  /** The department. Tiles are the departments catalogue. */
-  departmentId: string;
-  /** Its name, for the heading — "LAB Investigations". */
-  label: string;
-  chosen: readonly OrderableTest[];
-  /** Money taken against this group. Decimal string; empty means none. */
-  paid: string;
-  /** A concession on this group. Decimal string; empty means none. */
-  discount: string;
-  /**
-   * Where the specimen was drawn, or null when the optional field has been
-   * removed. Null and "" are different: one is "not asked", the other is
-   * "asked and left blank".
-   */
-  collectedAt: string | null;
-}
-
-/** Whether the bill's own discount is a sum of money or a percentage. */
+/** Rupees off, or a share of the total. */
 export type DiscountMode = "AMOUNT" | "PERCENT";
 
 /**
- * Stage ② of the quick-bill sheet.
+ * What is being billed.
  *
- * Every amount is a **decimal string**, never a number, for the reason the
- * whole system does it: NUMERIC cannot survive a round trip through a
- * double (docs/DATABASE.md §2). Nothing here is added up by JavaScript
- * arithmetic — `case-figures.ts` does it in integer paise through
- * `lib/money.ts`, which is the one sanctioned exception.
+ * Every field here is one the server stores. The boxes that had no column —
+ * a collection charge, where a sample was drawn, a collection agent — are
+ * gone rather than shown and refused (docs/UI_IMPLEMENTATION_PLAN.md §AS).
  */
 export interface QuickBillCase {
-  /** The referring doctor — `doctors`, and `visits.doctor_id`. */
+  /** Empty is `Self`: nobody referred them. */
   referrerId: string;
-  /** The collection centre — a branch of this laboratory. */
+  /** Empty until somebody chooses; the sheet supplies the default. */
   branchId: string;
-  /** The collection agent. No master exists for one yet; see `CaseDetails`. */
-  agentId: string;
-  groups: readonly InvestigationGroup[];
-  /** A concession on the whole bill, on top of the groups' own. */
+  priority: OrderPriority;
+  remarks: string;
+  chosen: readonly Choice[];
   discount: string;
   discountMode: DiscountMode;
-  /** Charged for collecting the specimen, added to what is owed. */
-  collectionCharge: string;
+  /** What was handed over. Ignored while `payInFull` is set. */
+  received: string;
+  /**
+   * Whatever the bill comes to was taken.
+   *
+   * A flag rather than a copied figure: a test added after pressing "Full
+   * payment" would otherwise leave the bill part-paid with nobody told.
+   */
+  payInFull: boolean;
   mode: PaymentMethod;
-  remarks: string;
 }
 
 export const EMPTY_QUICK_BILL_CASE: QuickBillCase = {
   referrerId: "",
   branchId: "",
-  agentId: "",
-  groups: [],
+  priority: "ROUTINE",
+  remarks: "",
+  chosen: [],
   discount: "",
   discountMode: "AMOUNT",
-  collectionCharge: "",
+  received: "",
+  payInFull: false,
   mode: "CASH",
-  remarks: "",
 };
-
-export function emptyGroup(departmentId: string, label: string): InvestigationGroup {
-  return {
-    departmentId,
-    label,
-    chosen: [],
-    paid: "",
-    discount: "",
-    // Shown by default, because the counter that draws the specimen is the
-    // one piece of this a clerk can only record while the patient is there.
-    collectedAt: "",
-  };
-}

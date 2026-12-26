@@ -230,7 +230,7 @@ export function useOrderSelection({
     // An order must carry at least one line — `ArrayMinSize(1)` on the DTO.
     // Refused here so the button and the review agree about it.
     if (selected.length === 0) {
-      setError("Add at least one test or package before placing the order.");
+      setError("Add at least one test or package before creating the case.");
       return null;
     }
 
@@ -250,7 +250,7 @@ export function useOrderSelection({
     // Defensive: the control is disabled while this holds, and the line that
     // is wrong already says so under its own input.
     if (badDiscount) {
-      setError("Correct the discounts marked below before placing the order.");
+      setError("Correct the discounts marked below before creating the case.");
       return null;
     }
 
@@ -274,7 +274,7 @@ export function useOrderSelection({
       });
     } catch (caught) {
       setError(
-        caught instanceof ApiError ? caught.message : "Could not place the order. Try again.",
+        caught instanceof ApiError ? caught.message : "Could not create the case. Try again.",
       );
       // Left saving on success, deliberately: the screen that placed an
       // order moves on to showing it, and a button that re-enables first

@@ -288,7 +288,7 @@ export default function SampleDetailPage({ params }: { params: Promise<{ sampleI
           <Fact label="Specimen">{sample.sampleType?.name}</Fact>
           <Fact label="Container">{sample.container?.name}</Fact>
           <Fact label="Branch">{sample.branch?.name}</Fact>
-          <Fact label="Order" mono>
+          <Fact label="Reg. no." mono>
             {sample.order ? (
               <Link href={`/orders/${sample.order.id}`} className="text-primary hover:underline">
                 {sample.order.orderNumber}

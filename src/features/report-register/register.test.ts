@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { ageSex, nextAction, sortFrom, stageFrom, viewHref } from "./types";
+import { nextAction, sortFrom, stageFrom, viewHref } from "./types";
 import type { RegisterItem, RegisterRow } from "./types";
 
 /**
  * The register's pure decisions.
  *
- * Three of them are worth a test on their own, because each is a place the
+ * Two of them are worth a test on their own, because each is a place the
  * screen can be quietly wrong rather than visibly broken:
  *
  * - **`nextAction`** decides the one verb on a row. Offering the wrong one
@@ -14,9 +14,6 @@ import type { RegisterItem, RegisterRow } from "./types";
  *   one they may not perform is the same defect with a permission attached.
  * - **`stageFrom`/`sortFrom`** read user input off a URL. A stale bookmark
  *   must land on a list, never on an empty one or a crash.
- * - **`ageSex`** is printed beside a patient's name on every row, and a
- *   wrong sex letter beside a right name is the kind of error nobody
- *   reports because it looks deliberate.
  *
  * The screen itself is not rendered here: every figure on it comes from the
  * server, and `test/report-register.spec.ts` is what holds those to
@@ -84,20 +81,6 @@ describe("the sort order", () => {
   it("takes oldest or newest first when asked", () => {
     expect(sortFrom("OLDEST")).toBe("OLDEST");
     expect(sortFrom("NEWEST")).toBe("NEWEST");
-  });
-});
-
-describe("age and sex", () => {
-  it("reads as a report header writes it", () => {
-    expect(ageSex(row().patient!, 24)).toBe("24 YRS / F");
-  });
-
-  it("says nothing rather than guessing when there is no birth date", () => {
-    expect(ageSex({ ...row().patient!, gender: "MALE" }, null)).toBe("— / M");
-  });
-
-  it("does not fold a third gender into one of the other two", () => {
-    expect(ageSex({ ...row().patient!, gender: "OTHER" }, 30)).toBe("30 YRS / O");
   });
 });
 

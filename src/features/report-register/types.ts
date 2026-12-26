@@ -98,7 +98,7 @@ export const STAGE_LABEL: Record<RegisterStage, string> = {
  */
 export const STAGE_MEANING: Record<RegisterStage, string> = {
   NEW: "Registered. No result has been stated on any test yet.",
-  IN_PROGRESS: "Some results are entered or submitted; the order is not finished.",
+  IN_PROGRESS: "Some results are entered or submitted; the case is not finished.",
   FINAL: "Every test is reported, or a report is generated. Ready to go out.",
   SIGNED_OFF: "A report has been released. It may still need sending.",
   AMENDED: "Released, then superseded. The patient holds the older document.",
@@ -171,21 +171,6 @@ export function deliveryFrom(requested: string | null): "UNSENT" | "" {
 }
 
 /**
- * `24 YRS / F`, as a laboratory writes it on a report header.
- *
- * Age comes from `date_of_birth` only. `dobIsEstimated` says the birth date
- * was derived from a stated age rather than given, which is worth marking —
- * a reference range was selected against it — but it does not change which
- * column the age is computed from, because there is deliberately only one
- * (AGENTS.md).
- */
-export function ageSex(patient: NonNullable<RegisterRow["patient"]>, years: number | null): string {
-  const age = years === null ? "—" : `${String(years)} YRS`;
-  const sex = patient.gender === "MALE" ? "M" : patient.gender === "FEMALE" ? "F" : "O";
-  return `${age} / ${sex}`;
-}
-
-/**
  * The one action this row is waiting for, if any.
  *
  * A register's job is to say what to do next, and the competing design —
@@ -213,7 +198,7 @@ export interface NextAction {
 
 /** The sheet for the first line still waiting to be reported on. */
 function firstOutstanding(
-  row: RegisterRow,
+  row: Pick<RegisterRow, "items">,
   entryHref: (item: RegisterItem) => string,
 ): string | null {
   const outstanding = row.items.filter((item) => item.status !== "COMPLETED");
@@ -279,7 +264,7 @@ export function nextAction(
  * that lands on nothing.
  */
 export function viewHref(
-  row: RegisterRow,
+  row: Pick<RegisterRow, "report" | "items">,
   entryHref: (item: RegisterItem) => string,
 ): string | null {
   if (row.report !== null) return `/reports/${row.report.id}`;

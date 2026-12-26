@@ -110,7 +110,7 @@ export default function TestsPage() {
           hint:
             sampleTypes.length === 0
               ? "No specimen types exist yet. Add them under Master data → Specimen types first — until one does, no test can be configured and none can be ordered."
-              : "Which specimen is collected. Tests sharing a specimen type and a container share one tube on an order.",
+              : "Which specimen is collected. Tests sharing a specimen type and a container share one tube on a case.",
         },
         {
           name: "containerId",

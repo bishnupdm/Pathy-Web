@@ -1,11 +1,15 @@
 import type { QuickBillPatient } from "./form-state";
+import { PHONE_DIGITS } from "./phone";
 
 /** `POST /patients` — the fields this sheet sends (docs/API.md §3). */
 export interface CreatePatientBody {
+  id?: string;
   firstName: string;
   gender: "MALE" | "FEMALE" | "OTHER";
   lastName?: string;
   phone?: string;
+  email?: string;
+  address?: string;
   age?: { value: number; unit: "YEAR" | "MONTH" | "DAY" };
   allowDuplicate?: true;
 }
@@ -88,22 +92,45 @@ export function ageForApi(
   return total > MAX_AGE_DAYS ? { value: years, unit: "YEAR" } : { value: total, unit: "DAY" };
 }
 
+/** What is wrong with the patient's details, by box. */
+export interface PatientProblems {
+  phone?: string;
+  firstName?: string;
+  gender?: string;
+  age?: string;
+  email?: string;
+}
+
+/** The server's caps on a stated age (`MAX_AGE` in `patients/dto`). */
+const MAX_AGE = { YEAR: 120, MONTH: 1440, DAY: MAX_AGE_DAYS } as const;
+
 /**
- * Whether the sheet holds enough to register this person.
+ * What stands between this sheet and a registration.
  *
- * `firstName` and `gender` are what the API demands; the title is demanded
- * by the screen, which marks it required and uses it to fill the sex in.
- * An age is required here and optional to the API on purpose — a patient
- * with no age has no reference range to be read against later, and the one
- * moment it can be asked for is while they are standing at the counter.
+ * `firstName` and `gender` are what the API demands. An age is required here
+ * and optional to the API on purpose — a patient with no age has no
+ * reference range to be read against later, and the one moment it can be
+ * asked for is while they are standing at the counter.
+ *
+ * **No mobile number is fine; half of one is not.** Plenty of patients have
+ * none, and a typo saved as their number is worse than an empty box.
  */
-export function patientReady(patient: QuickBillPatient): boolean {
-  return (
-    patient.title !== "" &&
-    patient.firstName.trim() !== "" &&
-    patient.gender !== "" &&
-    ageForApi(patient) !== null
-  );
+export function patientProblems(patient: QuickBillPatient): PatientProblems {
+  const problems: PatientProblems = {};
+  const age = ageForApi(patient);
+
+  if (patient.phone !== "" && patient.phone.length !== PHONE_DIGITS) {
+    problems.phone = "Enter all 10 digits, or leave it empty.";
+  }
+  if (patient.firstName.trim() === "") problems.firstName = "Enter the first name.";
+  if (patient.gender === "") problems.gender = "Choose the sex.";
+  if (age === null || age === undefined) problems.age = "Enter the age.";
+  else if (age.value > MAX_AGE[age.unit]) problems.age = "Check the age.";
+  if (patient.email.trim() !== "" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(patient.email.trim())) {
+    problems.email = "Enter a full email address.";
+  }
+
+  return problems;
 }
 
 /**
@@ -125,17 +152,20 @@ export function patientReady(patient: QuickBillPatient): boolean {
  */
 export function createPatientBody(
   patient: QuickBillPatient,
-  options: { allowDuplicate?: boolean } = {},
+  options: { id?: string; allowDuplicate?: boolean } = {},
 ): CreatePatientBody {
   const age = ageForApi(patient);
 
   return {
+    ...(options.id === undefined ? {} : { id: options.id }),
     firstName: patient.firstName.trim(),
-    // Guarded by `patientReady`, which every caller runs first. The cast is
+    // Guarded by `patientProblems`, which every caller runs first. The cast is
     // avoided by narrowing instead: an empty sex is not a sex.
     gender: patient.gender === "" ? "OTHER" : patient.gender,
     ...(patient.lastName.trim() === "" ? {} : { lastName: patient.lastName.trim() }),
     ...(patient.phone.trim() === "" ? {} : { phone: patient.phone.trim() }),
+    ...(patient.email.trim() === "" ? {} : { email: patient.email.trim() }),
+    ...(patient.address.trim() === "" ? {} : { address: patient.address.trim() }),
     ...(age === null ? {} : { age }),
     ...(options.allowDuplicate === true ? { allowDuplicate: true as const } : {}),
   };

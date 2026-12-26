@@ -70,7 +70,7 @@ export function SearchInput({
         className={
           "h-(--control-height-desktop) w-full rounded-md border border-border-strong bg-surface " +
           "pl-9 text-body text-ink transition-colors duration-fast " +
-          "placeholder:text-ink-disabled hover:border-ink-muted " +
+          "placeholder:text-ink-disabled hover:border-ink-muted aria-invalid:border-error " +
           // Room for the clear button, and the browser's own control is
           // suppressed so the two cannot both appear.
           (onClear ? "pr-9 " : "pr-md ") +

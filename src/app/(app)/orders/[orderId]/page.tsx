@@ -115,8 +115,8 @@ export default function OrderDetailPage({ params }: { params: Promise<{ orderId:
         if (controller.signal.aborted) return;
         setError(
           caught instanceof ApiError && caught.status === 404
-            ? "That order does not exist in this laboratory."
-            : "Could not load this order.",
+            ? "That case does not exist in this laboratory."
+            : "Could not load this case.",
         );
         setLoading(false);
       });
@@ -155,16 +155,16 @@ export default function OrderDetailPage({ params }: { params: Promise<{ orderId:
     return () => controller.abort();
   }, [orderId, canBill, refreshToken]);
 
-  if (loading) return <DetailSkeleton label="Loading the order" />;
+  if (loading) return <DetailSkeleton label="Loading the case" />;
 
   if (error || !order) {
     return (
       <div className="flex flex-col gap-lg">
-        <Alert tone="error" title="Order not available">
-          {error ?? "Could not load this order."}
+        <Alert tone="error" title="Case not available">
+          {error ?? "Could not load this case."}
         </Alert>
         <Link href="/orders" className="text-body text-primary hover:underline">
-          Back to orders
+          Back to cases
         </Link>
       </div>
     );
@@ -240,7 +240,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ orderId:
   return (
     <div className="flex flex-col gap-xl">
       <PageHeader
-        crumbs={[{ label: "Orders", href: "/orders" }, { label: order.orderNumber }]}
+        crumbs={[{ label: "Cases", href: "/orders" }, { label: order.orderNumber }]}
         title={order.orderNumber}
         status={
           <span className="flex flex-wrap items-center gap-sm">
@@ -284,7 +284,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ orderId:
                 disabled={busy}
                 onClick={() => void act(`/api/v1/orders/${order.id}/cancel`)}
               >
-                Cancel order
+                Cancel case
               </Button>
             ) : null}
             {/* The preview is Phase 12.1's — what a report *would* say, stored
@@ -317,7 +317,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ orderId:
       {invoice ? (
         // Says why, rather than leaving the missing actions unexplained
         // (docs/DESIGN.md §47).
-        <Alert tone="info" title="This order is billed and frozen">
+        <Alert tone="info" title="This case is billed and frozen">
           Billed on{" "}
           <Link href={`/billing/${invoice.id}`} className="text-primary hover:underline">
             {invoice.invoiceNumber}
@@ -340,7 +340,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ orderId:
 
           <div className="overflow-x-auto rounded-xl border border-border bg-surface">
             <table className="w-full border-collapse text-body">
-              <caption className="sr-only-label">Lines on order {order.orderNumber}</caption>
+              <caption className="sr-only-label">Lines on case {order.orderNumber}</caption>
               <thead>
                 <tr className="border-b border-border bg-surface-subtle text-left">
                   <th
@@ -396,7 +396,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ orderId:
             Nothing here adds, subtracts or parses one (AGENTS.md, Money). */}
         <div className="wide:sticky wide:top-0">
           <MoneySummary
-            caption={`Totals for order ${order.orderNumber}`}
+            caption={`Totals for case ${order.orderNumber}`}
             rows={[
               { label: "Subtotal", value: formatMoney(order.totalAmount) },
               { label: "Discount", value: formatMoney(order.discountAmount), negative: true },

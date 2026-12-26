@@ -276,14 +276,14 @@ describe("the selection", () => {
 
     expect(within(selection()).getByText(/More than the/)).toBeTruthy();
     expect(discount.getAttribute("aria-invalid")).toBe("true");
-    expect(screen.getByRole("button", { name: "Place order" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: "Create case" }).hasAttribute("disabled")).toBe(true);
     expect(calls.filter((call) => call.startsWith("POST"))).toEqual([]);
 
     // Corrected, and the order is placeable again.
     await userEvent.clear(discount);
     await userEvent.type(discount, "20");
     expect(within(selection()).queryByText(/More than the/)).toBeNull();
-    expect(screen.getByRole("button", { name: "Place order" }).hasAttribute("disabled")).toBe(
+    expect(screen.getByRole("button", { name: "Create case" }).hasAttribute("disabled")).toBe(
       false,
     );
   });
@@ -300,7 +300,7 @@ describe("the selection", () => {
         "An amount with at most two decimal places, and no minus sign.",
       ),
     ).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Place order" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: "Create case" }).hasAttribute("disabled")).toBe(true);
   });
 
   it("shows what a discounted line comes to", async () => {

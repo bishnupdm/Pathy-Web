@@ -1,65 +1,103 @@
 "use client";
 
 import { useState } from "react";
+import type { ReactNode } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { UserPlus } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ArrowUpDown, FilePlus2, IndianRupee, UserPlus, Users } from "lucide-react";
 
 import { useAuth } from "@/lib/auth-context";
 import { usePaginatedList } from "@/lib/use-paginated-list";
-import { useUrlFilter } from "@/lib/use-url-filter";
+import { useMediaQuery } from "@/lib/use-media-query";
+import { useUrlFilters } from "@/lib/use-url-filter";
 import { useToast } from "@/lib/use-toast";
-import { ageInYears, formatDate } from "@/lib/format";
+import { formatDate, formatDateTime, formatPhone, formatShortDate, todayIso } from "@/lib/format";
+import { formatMoney } from "@/lib/money";
+import { mediaQuery } from "@/styles/breakpoints";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { DataTable, EmptyState } from "@/components/ui/data-table";
 import type { Column } from "@/components/ui/data-table";
-import { FILTER_CONTROL, FilterBar, FilterChip, FilterField } from "@/components/ui/filter-bar";
+import { FilterCard, FilterDate, FilterSearch, FilterSelect } from "@/components/ui/filter-card";
+import { FilterDateRange } from "@/components/ui/filter-date-range";
+import { IconLink, ROW_ACTION } from "@/components/ui/icon-link";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
-import { SearchInput } from "@/components/ui/search-input";
+import { TableSkeleton } from "@/components/ui/skeleton";
+import { QUICK_BILL_HREF } from "@/components/shell/quick-bill";
 import { PatientForm } from "@/features/patients/patient-form";
-import { genderLabel, patientName } from "@/features/patients/types";
-import type { Patient } from "@/features/patients/types";
+import type { PatientFields } from "@/features/patients/patient-form";
+import { PatientLink } from "@/features/patients/patient-link";
+import { registerFromSearch } from "@/features/patients/register-from-search";
+import { ageSex, knownBirthDate, patientName } from "@/features/patients/types";
+import type { PatientListRow } from "@/features/patients/types";
 
 /**
  * Patient search and registration — docs/DESIGN.md §28, docs/PHASES.md §13.
  *
  * Search-first by design, because that is the workflow: find the patient,
  * and register only if they are genuinely new. The search box is therefore
- * the first thing on the page and holds focus, and registration is the
- * secondary action beside it rather than the thing the screen opens on.
+ * the first thing on the page and holds focus, and a search that finds
+ * nobody opens the registration form with what was typed already in it.
  *
  * One box covers code, name, phone and email — a receptionist has whatever
  * the patient just said, not a field name. Date of birth is a separate
  * filter because it is what separates two people with a common name.
  *
- * ## The row is the target
- *
- * There used to be an "Actions" column whose only content was a "View" link
- * to the page the patient code and the name already linked to — three ways
- * to the same place, costing a column on a dense table. The whole row now
- * navigates, and the two real links remain for the keyboard
- * (docs/UI_IMPLEMENTATION_PLAN.md §F.2).
+ * The last visit and the amount due cover the branches this person works in
+ * and are absent, column and filter alike, without the permission to read
+ * them. The whole row opens the patient; the one action is the next bill.
  */
-/** No date chosen is the default, so absence is how it is written. */
-const dateParam = (raw: string | null): string => raw ?? "";
+const textParam = (raw: string | null): string => raw ?? "";
+const balanceParam = (raw: string | null): string => (raw === "OUTSTANDING" ? raw : "");
+const sortParam = (raw: string | null): string =>
+  raw === "NAME" || raw === "LAST_VISIT" ? raw : "NEWEST";
+
+/** The API's zero. Compared as text: no money is parsed here. */
+const ZERO = "0.00";
 
 export default function PatientsPage() {
   const { can } = useAuth();
   const router = useRouter();
   const toast = useToast();
+  const phone = useMediaQuery(mediaQuery.mobile);
 
-  const [dateOfBirth, setDateOfBirth] = useUrlFilter("dateOfBirth", dateParam);
-  const list = usePaginatedList<Patient>(
+  const seesVisits = can("visit:read");
+  const seesBills = can("billing:read");
+  const canRegister = can("patient:create");
+  /** Every record Quick Bill writes once it has a patient. */
+  const canBill = can("visit:create") && can("order:create") && can("billing:create");
+
+  const [filters, setFilters] = useUrlFilters({
+    dateOfBirth: textParam,
+    from: textParam,
+    to: textParam,
+    balance: balanceParam,
+    sort: sortParam,
+  });
+  const { dateOfBirth, from, to } = filters;
+  // A link from somebody who may read more must still open here.
+  const balance = seesBills ? filters.balance : "";
+  const sort = filters.sort === "LAST_VISIT" && !seesVisits ? "NEWEST" : filters.sort;
+
+  const list = usePaginatedList<PatientListRow>(
     "patients",
-    { dateOfBirth: dateOfBirth === "" ? undefined : dateOfBirth },
+    {
+      dateOfBirth: dateOfBirth || undefined,
+      registeredFrom: from || undefined,
+      registeredTo: to || undefined,
+      balance: balance || undefined,
+      sort: sort === "NEWEST" ? undefined : sort,
+    },
     { urlState: true },
   );
+  // The search these rows answer, not the one still being typed.
+  const search = useSearchParams().get("search") ?? "";
 
-  const [registering, setRegistering] = useState(false);
-
-  const canRegister = can("patient:create");
+  /** What the open registration form began with, or null while it is shut. */
+  const [registering, setRegistering] = useState<PatientFields | null>(null);
+  /** Counted, so that Clear also closes the custom dates. */
+  const [clears, setClears] = useState(0);
 
   if (!can("patient:read")) {
     return (
@@ -69,79 +107,124 @@ export default function PatientsPage() {
     );
   }
 
-  const columns: Column<Patient>[] = [
+  const narrowed = dateOfBirth !== "" || from !== "" || to !== "" || balance !== "";
+
+  function clearFilters(): void {
+    setClears((count) => count + 1);
+    list.setSearch("");
+    setFilters({ dateOfBirth: "", from: "", to: "", balance: "" });
+  }
+
+  function register(): void {
+    // Only for a search that found nobody. One that found people is as often
+    // half a name.
+    const foundNobody = !list.loading && !list.error && list.rows.length === 0;
+    setRegistering(foundNobody ? registerFromSearch(list.search, dateOfBirth) : {});
+  }
+
+  const columns: Column<PatientListRow>[] = [
     {
       key: "patientCode",
       header: "Patient ID",
-      width: "150px",
       render: (row) => (
         <Link
           href={`/patients/${row.id}`}
-          className="font-mono text-small text-primary hover:underline"
+          className="font-mono text-small whitespace-nowrap text-primary hover:underline"
         >
           {row.patientCode}
         </Link>
       ),
     },
-    {
-      key: "name",
-      header: "Name",
-      render: (row) => (
-        <Link href={`/patients/${row.id}`} className="text-ink hover:underline">
-          {patientName(row)}
-        </Link>
-      ),
-    },
-    {
-      key: "demographics",
-      header: "Sex · Age",
-      width: "160px",
-      render: (row) => {
-        const age = ageInYears(row.dateOfBirth);
-        return (
-          <span className="text-small text-ink-secondary">
-            {genderLabel(row.gender)}
-            {/* "≈" on an estimate: an age derived from what someone said is
-                not the same fact as one derived from a birth certificate. */}
-            {age === null ? "" : ` · ${row.dobIsEstimated ? "≈" : ""}${String(age)} years`}
-          </span>
-        );
-      },
-    },
+    { key: "name", header: "Name", render: (row) => <PatientLink patient={row} /> },
+    { key: "ageSex", header: "Age / Sex", render: (row) => <AgeSex patient={row} /> },
     {
       key: "phone",
       header: "Phone",
-      width: "170px",
       render: (row) => (
-        <span className="text-small text-ink-secondary" data-numeric>
-          {row.phone ?? "—"}
+        <span className="text-small whitespace-nowrap text-ink-secondary" data-numeric>
+          {row.phone === null ? "—" : formatPhone(row.phone)}
         </span>
       ),
     },
-    {
-      key: "dateOfBirth",
-      header: "Date of birth",
-      width: "150px",
-      render: (row) => (
-        <span className="text-small text-ink-secondary" data-numeric>
-          {row.dobIsEstimated ? "Estimated" : formatDate(row.dateOfBirth)}
-        </span>
-      ),
-    },
+    ...(seesVisits
+      ? [
+          {
+            key: "lastVisit",
+            header: "Last visit",
+            render: (row: PatientListRow) => <LastVisit at={row.lastVisitAt} />,
+          },
+        ]
+      : []),
+    ...(seesBills
+      ? [
+          {
+            key: "due",
+            header: "Due",
+            numeric: true,
+            render: (row: PatientListRow) => <Due amount={row.dueAmount} />,
+          },
+        ]
+      : []),
+    ...(canBill
+      ? [
+          {
+            key: "actions",
+            header: "Actions",
+            width: "96px",
+            render: (row: PatientListRow) => (
+              <IconLink
+                href={billHref(row)}
+                label="New bill"
+                icon={<FilePlus2 aria-hidden="true" className="size-4" />}
+              />
+            ),
+          },
+        ]
+      : []),
   ];
 
+  const emptyState = (
+    <EmptyState
+      icon={<Users aria-hidden="true" className="size-5" />}
+      title={
+        search !== ""
+          ? "No patient matches that search."
+          : narrowed
+            ? "No patients match these filters."
+            : "No patients registered yet."
+      }
+      description={
+        search !== "" ? "Check the spelling, or register them if they are new." : undefined
+      }
+      action={
+        <span className="flex flex-wrap items-center justify-center gap-sm">
+          {narrowed ? (
+            <Button type="button" onClick={clearFilters}>
+              Clear filters
+            </Button>
+          ) : null}
+          {canRegister && (search !== "" || !narrowed || dateOfBirth !== "") ? (
+            <Button type="button" variant="primary" onClick={register}>
+              {search !== "" || narrowed ? "Register a new patient" : "Register the first one"}
+            </Button>
+          ) : null}
+        </span>
+      }
+    />
+  );
+
   return (
-    <div className="flex flex-col gap-xl">
+    <div className="flex flex-col gap-lg">
       <PageHeader
         title="Patients"
-        description="Search before registering — the same person registered twice is two histories that never meet."
+        description="Search first, so nobody is registered twice."
         action={
           canRegister ? (
             <Button
               type="button"
               variant="primary"
               icon={<UserPlus aria-hidden="true" className="size-4" />}
-              onClick={() => setRegistering(true)}
+              onClick={register}
             >
               Register patient
             </Button>
@@ -149,90 +232,220 @@ export default function PatientsPage() {
         }
       />
 
-      <FilterBar
-        search={
-          <SearchInput
-            label="Search patients"
-            placeholder="Patient ID, name, phone or email…"
-            autoFocus
-            value={list.search}
-            onChange={(event) => list.setSearch(event.target.value)}
-            onClear={() => list.setSearch("")}
-          />
-        }
-        chips={
-          dateOfBirth ? (
-            <FilterChip
-              label="Date of birth"
-              value={formatDate(dateOfBirth)}
-              onRemove={() => setDateOfBirth("")}
+      <FilterCard onClear={narrowed ? clearFilters : undefined}>
+        <FilterSearch
+          label="Search patients"
+          placeholder="Name, phone, patient ID or email"
+          autoFocus
+          // Its own line until all five boxes fit on one.
+          className="max-[1279px]:basis-full"
+          value={list.search}
+          onChange={(event) => list.setSearch(event.target.value)}
+          onClear={() => list.setSearch("")}
+        />
+        <FilterDate
+          label="Date of birth"
+          value={dateOfBirth}
+          max={todayIso()}
+          onChange={(event) => setFilters({ dateOfBirth: event.target.value })}
+        />
+        <FilterDateRange
+          key={clears}
+          label="Registered"
+          from={from}
+          to={to}
+          active={from !== "" || to !== ""}
+          onChange={setFilters}
+        />
+        {seesBills ? (
+          <FilterSelect
+            label="Balance"
+            icon={<IndianRupee className="size-3.5" />}
+            active={balance !== ""}
+            value={balance}
+            onChange={(event) => setFilters({ balance: event.target.value })}
+          >
+            <option value="">Any</option>
+            <option value="OUTSTANDING">Has due</option>
+          </FilterSelect>
+        ) : null}
+        <FilterSelect
+          label="Sort by"
+          icon={<ArrowUpDown className="size-3.5" />}
+          // It orders the list and narrows nothing, so it is never outlined
+          // and Clear leaves it alone.
+          active={false}
+          value={sort}
+          onChange={(event) => setFilters({ sort: event.target.value })}
+        >
+          <option value="NEWEST">Newest first</option>
+          <option value="NAME">Name A–Z</option>
+          {seesVisits ? <option value="LAST_VISIT">Last visit</option> : null}
+        </FilterSelect>
+      </FilterCard>
+
+      {list.error ? (
+        // In place of the list, never above it: an empty table under an error
+        // reads as nobody registered, and invites a second registration.
+        <Alert
+          tone="error"
+          title="Could not load the patients"
+          action={
+            <Button type="button" size="sm" onClick={list.reload}>
+              Try again
+            </Button>
+          }
+        >
+          {list.error}
+        </Alert>
+      ) : (
+        <>
+          {phone ? (
+            list.loading ? (
+              <TableSkeleton columns={2} label="Loading patients" />
+            ) : list.rows.length === 0 ? (
+              <div className="rounded-xl border border-border bg-surface px-lg py-huge">
+                {emptyState}
+              </div>
+            ) : (
+              <ul aria-label="Patients" className="flex flex-col gap-md">
+                {list.rows.map((row) => (
+                  <PatientCard key={row.id} patient={row} canBill={canBill} />
+                ))}
+              </ul>
+            )
+          ) : (
+            <DataTable
+              columns={columns}
+              rows={list.rows}
+              rowKey={(row) => row.id}
+              rowHref={(row) => `/patients/${row.id}`}
+              caption="Patients registered at this laboratory"
+              loading={list.loading}
+              loadingLabel="Loading patients"
+              emptyState={emptyState}
             />
-          ) : null
-        }
-      >
-        <FilterField label="Date of birth">
-          <input
-            type="date"
-            aria-label="Date of birth"
-            value={dateOfBirth}
-            onChange={(event) => setDateOfBirth(event.target.value)}
-            className={FILTER_CONTROL}
+          )}
+
+          <Pagination
+            page={list.meta.page ?? 1}
+            pageSize={list.meta.pageSize ?? 25}
+            total={list.meta.total ?? 0}
+            onPageChange={list.setPage}
           />
-        </FilterField>
-      </FilterBar>
+        </>
+      )}
 
-      {list.error ? <Alert tone="error">{list.error}</Alert> : null}
-
-      <DataTable
-        columns={columns}
-        rows={list.rows}
-        rowKey={(row) => row.id}
-        rowHref={(row) => `/patients/${row.id}`}
-        caption="Patients registered at this laboratory"
-        loading={list.loading}
-        loadingLabel="Loading patients"
-        emptyState={
-          <EmptyState
-            title={
-              list.search || dateOfBirth
-                ? "No patient matches that search."
-                : "No patients registered yet."
-            }
-            description={
-              list.search || dateOfBirth
-                ? "Check the spelling, or register them if they are genuinely new."
-                : undefined
-            }
-            action={
-              canRegister ? (
-                <Button type="button" variant="primary" onClick={() => setRegistering(true)}>
-                  {list.search || dateOfBirth ? "Register a new patient" : "Register the first one"}
-                </Button>
-              ) : undefined
-            }
-          />
-        }
-      />
-
-      <Pagination
-        page={list.meta.page ?? 1}
-        pageSize={list.meta.pageSize ?? 25}
-        total={list.meta.total ?? 0}
-        onPageChange={list.setPage}
-      />
-
-      <PatientForm
-        open={registering}
-        patient={null}
-        onClose={() => setRegistering(false)}
-        onSaved={(patient) => {
-          setRegistering(false);
-          toast.success("Patient registered", `${patientName(patient)} · ${patient.patientCode}`);
-          // Straight to the new patient: registration is almost always the
-          // first step of creating their visit (docs/DESIGN.md §78).
-          router.push(`/patients/${patient.id}`);
-        }}
-      />
+      {registering ? (
+        <PatientForm
+          open
+          patient={null}
+          known={registering}
+          onClose={() => setRegistering(null)}
+          onSaved={(patient) => {
+            setRegistering(null);
+            toast.success("Patient registered", `${patientName(patient)} · ${patient.patientCode}`);
+            // Straight to the new patient: registration is almost always the
+            // first step of creating their visit (docs/DESIGN.md §78).
+            router.push(`/patients/${patient.id}`);
+          }}
+        />
+      ) : null}
     </div>
+  );
+}
+
+const billHref = (patient: PatientListRow) => `${QUICK_BILL_HREF}?patient=${patient.id}`;
+
+/** The birth date is on the title, when somebody gave one. */
+function AgeSex({ patient }: { patient: PatientListRow }) {
+  const born = knownBirthDate(patient);
+  return (
+    <span
+      className="text-small whitespace-nowrap text-ink-secondary"
+      data-numeric
+      title={born === null ? "No date of birth recorded" : `Born ${formatDate(born)}`}
+    >
+      {ageSex(patient)}
+    </span>
+  );
+}
+
+function LastVisit({ at }: { at: string | null | undefined }) {
+  return at ? (
+    <span
+      className="text-small whitespace-nowrap text-ink-secondary"
+      data-numeric
+      title={formatDateTime(at)}
+    >
+      {formatShortDate(at)}
+    </span>
+  ) : (
+    <span className="text-small text-ink-muted" title="No visit at the branches you work in">
+      Never
+    </span>
+  );
+}
+
+function Due({ amount }: { amount: string | undefined }) {
+  return amount === undefined || amount === ZERO ? (
+    <span className="text-ink-muted">—</span>
+  ) : (
+    <span className="font-medium whitespace-nowrap text-amount-due">{formatMoney(amount)}</span>
+  );
+}
+
+/** One patient on a phone, where the table runs off the side. */
+function PatientCard({ patient, canBill }: { patient: PatientListRow; canBill: boolean }) {
+  const owes = patient.dueAmount !== undefined && patient.dueAmount !== ZERO;
+  const facts: { label: string; value: ReactNode }[] = [
+    ...(patient.lastVisitAt === undefined
+      ? []
+      : [{ label: "Last visit", value: <LastVisit at={patient.lastVisitAt} /> }]),
+    ...(owes ? [{ label: "Due", value: <Due amount={patient.dueAmount} /> }] : []),
+  ];
+
+  return (
+    <li className="flex flex-col gap-md rounded-xl border border-border bg-surface p-lg">
+      <div className="flex items-start justify-between gap-md">
+        <span className="flex min-w-0 flex-col gap-xs">
+          <Link href={`/patients/${patient.id}`} className="font-semibold break-words text-ink">
+            {patientName(patient)}
+          </Link>
+          <span className="font-mono text-caption text-ink-muted">{patient.patientCode}</span>
+        </span>
+        <AgeSex patient={patient} />
+      </div>
+      {facts.length > 0 ? (
+        <dl className="flex flex-wrap gap-x-xl gap-y-xs text-small">
+          {facts.map((fact) => (
+            <div key={fact.label} className="flex gap-xs">
+              <dt className="text-ink-muted">{fact.label}</dt>
+              <dd>{fact.value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      {patient.phone !== null || canBill ? (
+        <div className="flex flex-wrap items-center justify-between gap-md border-t border-border pt-md">
+          {patient.phone === null ? (
+            <span className="text-small text-ink-muted">No phone</span>
+          ) : (
+            <a
+              href={`tel:${patient.phone.replace(/[^\d+]/g, "")}`}
+              className="py-xs text-small text-primary"
+              data-numeric
+            >
+              {formatPhone(patient.phone)}
+            </a>
+          )}
+          {canBill ? (
+            <Link href={billHref(patient)} className={ROW_ACTION}>
+              New bill
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
+    </li>
   );
 }

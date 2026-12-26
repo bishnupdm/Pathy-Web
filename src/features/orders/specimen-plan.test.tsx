@@ -360,13 +360,13 @@ describe("the order builder", () => {
 
     // And the order cannot be submitted, so the refusal does not arrive
     // after the receptionist has committed in front of the patient.
-    const place = screen.getByRole("button", { name: "Place order" });
+    const place = screen.getByRole("button", { name: "Create case" });
     expect(place.hasAttribute("disabled")).toBe(true);
     expect(calls.filter((call) => call.startsWith("POST"))).toEqual([]);
 
     // A configured test alongside it does not rescue the order.
     await userEvent.click(screen.getByRole("option", { name: /Glucose/ }));
-    expect(screen.getByRole("button", { name: "Place order" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: "Create case" }).hasAttribute("disabled")).toBe(true);
     expect(within(plan).getByText("1 specimen will be planned")).toBeTruthy();
   });
 
@@ -388,7 +388,7 @@ describe("the order builder", () => {
     const plan = await screen.findByRole("region", { name: /specimen/i });
     expect(within(plan).getByText(/No specimen needed: Consultation/)).toBeTruthy();
     expect(within(plan).queryByText(/cannot be ordered yet/)).toBeNull();
-    expect(screen.getByRole("button", { name: "Place order" }).hasAttribute("disabled")).toBe(
+    expect(screen.getByRole("button", { name: "Create case" }).hasAttribute("disabled")).toBe(
       false,
     );
   });

@@ -79,8 +79,8 @@ export default function OrdersPage() {
 
   if (!can("order:read")) {
     return (
-      <Alert tone="info" title="No access to orders">
-        You do not have permission to view orders. An administrator can grant it.
+      <Alert tone="info" title="No access to cases">
+        You do not have permission to view cases. An administrator can grant it.
       </Alert>
     );
   }
@@ -88,7 +88,7 @@ export default function OrdersPage() {
   const columns: Column<OrderSummary>[] = [
     {
       key: "orderNumber",
-      header: "Order",
+      header: "Reg. no.",
       width: "190px",
       render: (row) => (
         <span className="flex items-center gap-sm">
@@ -187,7 +187,7 @@ export default function OrdersPage() {
   return (
     <div className="flex flex-col gap-xl">
       <PageHeader
-        title="Orders"
+        title="Cases"
         description="Tests and packages ordered at the branches you work in."
         action={
           can("patient:read") ? (
@@ -207,8 +207,8 @@ export default function OrdersPage() {
       <FilterBar
         search={
           <SearchInput
-            label="Search orders"
-            placeholder="Order number, patient name or ID…"
+            label="Search cases"
+            placeholder="Reg. no., patient name or ID…"
             value={list.search}
             onChange={(event) => list.setSearch(event.target.value)}
             onClear={() => list.setSearch("")}
@@ -287,13 +287,13 @@ export default function OrdersPage() {
         rows={list.rows}
         rowKey={(row) => row.id}
         rowHref={(row) => `/orders/${row.id}`}
-        caption="Orders at the branches you work in"
+        caption="Cases at the branches you work in"
         loading={list.loading}
-        loadingLabel="Loading orders"
+        loadingLabel="Loading cases"
         emptyState={
           <EmptyState
-            title="No orders match these filters."
-            description="An order is placed against an open visit."
+            title="No cases match these filters."
+            description="A case is created on an open visit."
           />
         }
       />

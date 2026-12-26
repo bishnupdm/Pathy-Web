@@ -287,7 +287,7 @@ export function SpecimenPlanPanel({
           </p>
           <p className="mt-xs">
             No specimen type is configured for {plan.unconfigured.join(", ")}. Set one under Master
-            data → Tests, or mark the test as needing no specimen. Placing this order will be
+            data → Tests, or mark the test as needing no specimen. Creating this case will be
             refused until then.
           </p>
         </div>
@@ -317,7 +317,7 @@ export function SpecimenPlanPanel({
           what the order asks for, not a promise about how many labels will
           print (docs/PHASES.md §16). */}
       <p className="mt-sm text-caption text-ink-muted">
-        Planned when the order is placed. Tests sharing a specimen type share one tube.
+        Planned when the case is created. Tests sharing a specimen type share one tube.
       </p>
     </Surface>
   );

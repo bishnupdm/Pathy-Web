@@ -145,7 +145,7 @@ export function ReportsScreen() {
     },
     {
       key: "order",
-      header: "Order",
+      header: "Reg. no.",
       width: "160px",
       render: (row) => (
         <Link
@@ -292,7 +292,7 @@ export function ReportsScreen() {
                 description={
                   status === "AWAITING_RELEASE"
                     ? "A report appears here once it has been generated from verified results."
-                    : "A report is generated from an order whose results are verified."
+                    : "A report is generated from a case whose results are verified."
                 }
               />
             }

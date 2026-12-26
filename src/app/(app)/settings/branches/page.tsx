@@ -237,7 +237,7 @@ export default function BranchesPage() {
     <div className="flex flex-col gap-xl">
       <PageHeader
         title="Branches"
-        description="The laboratory's locations. Visits, orders, samples and reports all belong to one."
+        description="The laboratory's locations. Visits, cases, samples and reports all belong to one."
         action={
           canManage ? (
             <Button type="button" variant="primary" onClick={openCreate}>
@@ -344,7 +344,7 @@ export default function BranchesPage() {
               <li>Everyone granted this branch loses it on their next action.</li>
               <li>It disappears from branch pickers on every screen.</li>
               <li>
-                Existing visits, orders, invoices, samples and reports keep pointing at it and are
+                Existing visits, cases, invoices, samples and reports keep pointing at it and are
                 unchanged.
               </li>
               <li>It can be reinstated at any time.</li>

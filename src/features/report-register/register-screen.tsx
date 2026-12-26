@@ -22,7 +22,7 @@ import { usePaginatedList } from "@/lib/use-paginated-list";
 import { useToast } from "@/lib/use-toast";
 import { useUrlFilters } from "@/lib/use-url-filter";
 import { useMediaQuery } from "@/lib/use-media-query";
-import { ageInYears, elapsedSince, formatDate, formatShortDateTime, todayIso } from "@/lib/format";
+import { elapsedSince, formatDate, formatShortDateTime, todayIso } from "@/lib/format";
 import { mediaQuery } from "@/styles/breakpoints";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -36,20 +36,21 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import { Tabs } from "@/components/ui/tabs";
-import { Select } from "@/components/ui/select";
+import { SortSelect } from "@/components/ui/sort-select";
 import { StatusBadge } from "@/components/status-badge";
 import { useCatalogueOptions } from "@/features/master-data/use-catalogue-options";
 import { PRIORITY_LABEL } from "@/features/orders/types";
 import { PatientHoverLink } from "@/features/patients/patient-link";
+import { ageSex } from "@/features/patients/types";
 import { renderFailure } from "@/features/reports/types";
 import type { ReportDetail } from "@/features/reports/types";
 import { resultHref } from "@/features/results/types";
+import { StageCell, TestsCell } from "./cells";
 import { DateNavigator } from "./date-navigator";
 import { StatsPanel } from "./stats-panel";
 import { useLatestRegistration } from "./use-latest-registration";
 import { useRegisterSummary } from "./use-register-summary";
 import {
-  ageSex,
   deliveryFrom,
   nextAction,
   priorityFrom,
@@ -58,7 +59,6 @@ import {
   stageFrom,
   STAGE_LABEL,
   STAGE_MEANING,
-  STAGE_TONE,
   viewHref,
 } from "./types";
 import type { RegisterItem, RegisterRow, RegisterSort, StageFilter } from "./types";
@@ -414,19 +414,14 @@ export function RegisterScreen() {
             })),
           ]}
         />
-        <label className="flex items-center gap-xs text-small text-ink-muted">
-          Sort
-          <Select
-            aria-label="Sort order"
-            value={sort}
-            onChange={(event) => setFilters({ sort: event.target.value as RegisterSort })}
-            className="h-[32px] rounded-md border border-border bg-surface px-sm text-small text-ink hover:border-border-strong"
-          >
-            <option value="URGENT">Urgent first</option>
-            <option value="OLDEST">Oldest first</option>
-            <option value="NEWEST">Newest first</option>
-          </Select>
-        </label>
+        <SortSelect
+          value={sort}
+          onChange={(event) => setFilters({ sort: event.target.value as RegisterSort })}
+        >
+          <option value="URGENT">Urgent first</option>
+          <option value="OLDEST">Oldest first</option>
+          <option value="NEWEST">Newest first</option>
+        </SortSelect>
       </div>
 
       {showStats && summary ? (
@@ -581,55 +576,6 @@ function RegisteredCell({ row, single }: { row: RegisterRow; single: boolean }) 
   );
 }
 
-/**
- * What was ordered on one line, and how much of it is reported.
- *
- * The full list is on the title. The bar repeats the figure beside it and is
- * hidden from assistive technology.
- */
-function TestsCell({ row }: { row: RegisterRow }) {
-  const names = row.items.map((item) => item.name).join(", ");
-  const { reported, total } = row.lines;
-
-  if (names === "") {
-    // An order of packages only, or one whose every line was withdrawn.
-    return <span className="text-small text-ink-muted">No test lines</span>;
-  }
-
-  return (
-    <span className="flex w-32 max-tablet:w-full flex-col min-[1280px]:w-auto min-[1280px]:max-w-56 gap-xs">
-      <span className="truncate text-small text-ink" title={names}>
-        {names}
-      </span>
-      <span className="flex items-center gap-sm text-caption whitespace-nowrap text-ink-muted">
-        <span
-          aria-hidden="true"
-          className="h-1 w-10 overflow-hidden min-[1280px]:w-16 rounded-pill bg-border"
-        >
-          <span
-            className="block h-full rounded-pill bg-status-completed-fg"
-            style={{ width: `${String(total === 0 ? 0 : (reported / total) * 100)}%` }}
-          />
-        </span>
-        <span data-numeric>
-          {reported}/{total} reported
-        </span>
-      </span>
-    </span>
-  );
-}
-
-function StageCell({ row }: { row: RegisterRow }) {
-  return (
-    <span className="flex flex-col items-start gap-xs">
-      <StatusBadge tone={STAGE_TONE[row.stage]} size="sm">
-        {STAGE_LABEL[row.stage]}
-      </StatusBadge>
-      <StageSignal row={row} />
-    </span>
-  );
-}
-
 /** One registration on a phone, where the table hides its last columns. */
 function RegisterCard({
   row,
@@ -654,7 +600,7 @@ function RegisterCard({
             {row.patient.name}
           </Link>
           <span className="text-small text-ink-muted" data-numeric>
-            {ageSex(row.patient, ageInYears(row.patient.dateOfBirth))}
+            {ageSex(row.patient)}
           </span>
         </div>
       )}
@@ -665,45 +611,6 @@ function RegisterCard({
       </div>
     </li>
   );
-}
-
-/**
- * The one sentence a stage leaves unsaid.
- *
- * Each is a fact the badge cannot carry and somebody acting on the row
- * needs: a released report nobody sent is not with the patient, and a
- * `FINAL` order with no document is waiting on a different person from one
- * that has one.
- *
- * It says nothing about the specimen. That was built and removed by
- * explicit instruction — register item **B-24**, §U.5 — because "awaiting
- * specimen" as one bit is a weaker answer than the collection queue already
- * gives, on a screen that would then disagree with it.
- */
-function StageSignal({ row }: { row: RegisterRow }) {
-  if (row.stage === "AMENDED") {
-    return (
-      <span className="text-caption font-semibold text-error">Patient has the old report</span>
-    );
-  }
-
-  if (row.stage === "SIGNED_OFF" && row.report !== null && !row.report.delivered) {
-    return <span className="text-caption text-ink-muted">Not sent yet</span>;
-  }
-
-  if (row.stage === "FINAL" && row.report === null) {
-    return <span className="text-caption text-ink-muted">Not generated yet</span>;
-  }
-
-  if (row.report?.versionNumber != null && row.report.versionNumber > 1) {
-    return (
-      <span className="text-caption text-ink-muted" data-numeric>
-        Version {row.report.versionNumber}
-      </span>
-    );
-  }
-
-  return null;
 }
 
 /**

@@ -318,7 +318,7 @@ export function OrderBuilder({
             <Alert tone="error" title="The catalogue could not be read">
               <p>
                 The test and package lists did not load. Nothing is wrong with what you have
-                selected — the order can still be placed once the catalogue comes back.
+                selected — the case can still be created once the catalogue comes back.
               </p>
               <Button
                 type="button"
@@ -357,7 +357,7 @@ export function OrderBuilder({
               </p>
               <p className="mt-xs text-small text-ink-secondary">
                 {debounced === ""
-                  ? "Add them under Master data → Tests before taking orders."
+                  ? "Add them under Master data → Tests before creating a case."
                   : "Try part of the name, or the test code."}
               </p>
               {debounced === "" ? null : (
@@ -544,7 +544,7 @@ export function OrderBuilder({
               handed to `Intl` untouched. `MoneySummary` has nowhere to put
               arithmetic even if somebody wanted to add some. */}
           <MoneySummary
-            caption="Order totals"
+            caption="Case totals"
             rows={[
               { label: "Subtotal", value: formatMoney(totals.gross) },
               { label: "Discount", value: formatMoney(totals.discount), negative: true },
@@ -573,11 +573,11 @@ export function OrderBuilder({
               variant="primary"
               size="lg"
               loading={saving}
-              loadingLabel="Placing order…"
+              loadingLabel="Creating the case…"
               disabled={selected.length === 0 || unconfigured.length > 0 || badDiscount}
               onClick={() => void place()}
             >
-              Place order
+              Create case
             </Button>
           </div>
         </section>

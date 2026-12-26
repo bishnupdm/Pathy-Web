@@ -83,6 +83,7 @@ const CONTROL =
 export function FilterSearch({
   label,
   onClear,
+  className = "",
   ...props
 }: { label: string; onClear: () => void; value: string } & ComponentPropsWithRef<"input">) {
   const id = useId();
@@ -92,7 +93,7 @@ export function FilterSearch({
       id={id}
       label={label}
       active={props.value !== ""}
-      className="min-w-[200px] flex-[1.4]"
+      className={`min-w-[200px] flex-[1.4] ${className}`}
     >
       <Search
         aria-hidden="true"

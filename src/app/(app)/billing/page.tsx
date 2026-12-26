@@ -139,7 +139,7 @@ export default function BillingPage() {
     },
     {
       key: "order",
-      header: "Order",
+      header: "Reg. no.",
       width: "160px",
       render: (row) =>
         row.order ? (
@@ -219,7 +219,7 @@ export default function BillingPage() {
                 variant="primary"
                 icon={<Search aria-hidden="true" className="size-4" />}
               >
-                Find an order to bill
+                Find a case to bill
               </Button>
             </Link>
           ) : undefined
@@ -230,7 +230,7 @@ export default function BillingPage() {
         search={
           <SearchInput
             label="Search invoices"
-            placeholder="Invoice or order number, patient name or ID…"
+            placeholder="Invoice or reg. no., patient name or ID…"
             value={list.search}
             onChange={(event) => list.setSearch(event.target.value)}
             onClear={() => list.setSearch("")}
@@ -303,7 +303,7 @@ export default function BillingPage() {
             description={
               status === "OUTSTANDING"
                 ? "Every invoice at these branches is settled."
-                : "An invoice is raised from an order."
+                : "An invoice is raised from a case."
             }
           />
         }

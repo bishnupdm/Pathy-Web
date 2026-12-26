@@ -79,7 +79,7 @@ export function OrderReportButton({ orderId }: { orderId: string }) {
         generated.report.reportNumber,
       );
     } catch (caught) {
-      setFailure(renderFailure(caught, "Could not generate a report for this order."));
+      setFailure(renderFailure(caught, "Could not generate a report for this case."));
     } finally {
       setBusy(false);
     }
