@@ -3,6 +3,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 
+import { BillPreview } from "@/features/billing/bill-preview";
+import type { BillDocument } from "@/features/billing/bill-document";
 import { ReceiptPreview } from "@/features/billing/receipt-preview";
 import type { ReceiptDocument } from "@/features/billing/receipt-document";
 import { ChromeFoot, ChromeFrame, ChromeHead, chromeStyle } from "./chrome-bands";
@@ -265,6 +267,64 @@ describe("document chrome", () => {
   });
 });
 
+describe("the bill", () => {
+  const bill: BillDocument = {
+    branch: receipt.branch,
+    patient: receipt.patient,
+    bill: { number: "INV-000321", raisedAt: "2026-03-04T03:50:00.000Z", status: "PARTIALLY_PAID" },
+    order: receipt.order,
+    lines: [],
+    departments: [],
+    totals: {
+      subtotal: "1500.00",
+      discount: "0.00",
+      tax: "0.00",
+      total: "1500.00",
+      paid: "1000.00",
+      balance: "500.00",
+      totalInWords: "One thousand five hundred rupees only",
+      paidInWords: "One thousand rupees only",
+    },
+    payments: [receipt.payment],
+    generatedAt: "2026-03-04T04:00:00.000Z",
+    watermark: null,
+  };
+
+  it("withholds what the template withholds, and never its own number", () => {
+    const show = (body: Partial<DocumentChrome["body"]>) => (
+      <BillPreview
+        document={bill}
+        chrome={{ ...chrome, documentType: "INVOICE", body: { ...chrome.body, ...body } }}
+      />
+    );
+    const { rerender } = render(show({ disclaimer: "Not a medical report." }));
+
+    expect(screen.getByRole("heading", { name: "Bill" })).toBeTruthy();
+    expect(screen.getByText("34 y · Female")).toBeTruthy();
+    expect(screen.getByText("Not a medical report.")).toBeTruthy();
+    expect(screen.getByText("Balance due")).toBeTruthy();
+    expect(screen.getByText("Front desk")).toBeTruthy();
+
+    rerender(show({ showReceivedBy: false }));
+    expect(screen.queryByText("Front desk")).toBeNull();
+    expect(screen.getByText("Payments received")).toBeTruthy();
+
+    rerender(
+      show({
+        showBarcode: false,
+        showBalanceDue: false,
+        showAmountInWords: false,
+        showPaymentHistory: false,
+      }),
+    );
+    expect(screen.queryByRole("img", { name: /Bill number/ })).toBeNull();
+    expect(screen.getByText("INV-000321")).toBeTruthy();
+    expect(screen.queryByText("Balance due")).toBeNull();
+    expect(screen.queryByText("One thousand rupees only")).toBeNull();
+    expect(screen.queryByText("Payments received")).toBeNull();
+  });
+});
+
 describe("the payment receipt", () => {
   it("states one payment, and the balance as it stood after it", () => {
     render(<ReceiptPreview document={receipt} chrome={{ ...chrome, documentType: "RECEIPT" }} />);
@@ -309,6 +369,23 @@ describe("the payment receipt", () => {
     // The figure the document exists to state is never withheld — and with
     // the ledger gone it now appears exactly once.
     expect(screen.getAllByText("₹1,000.00")).toHaveLength(1);
+  });
+
+  it("says its number once, its time in India, and its disclaimer", () => {
+    render(
+      <ReceiptPreview
+        document={receipt}
+        chrome={{
+          ...chrome,
+          documentType: "RECEIPT",
+          body: { ...chrome.body, disclaimer: "Not a medical report." },
+        }}
+      />,
+    );
+
+    expect(screen.getAllByText("PAY-000654")).toHaveLength(1);
+    expect(screen.getByText("04/03/2026 09:25")).toBeTruthy();
+    expect(screen.getByText("Not a medical report.")).toBeTruthy();
   });
 
   it("stamps a reversed payment rather than hiding it", () => {

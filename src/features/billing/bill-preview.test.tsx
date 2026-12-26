@@ -137,10 +137,24 @@ describe("the bill preview", () => {
   it("carries the bill number as a barcode and as readable digits", () => {
     render(<BillPreview document={document} />);
 
-    // Both, always: a code with no number under it is unusable the moment
-    // a scanner is out of reach.
     expect(screen.getByRole("img", { name: "Bill number INV-2026-01001" })).toBeTruthy();
-    expect(screen.getByText("Bill No. INV-2026-01001")).toBeTruthy();
+    expect(screen.getByText("INV-2026-01001")).toBeTruthy();
+  });
+
+  it("lists full prices, so the list adds up to the subtotal", () => {
+    const [line] = document.lines;
+    render(
+      <BillPreview
+        document={{
+          ...document,
+          lines: [{ ...line!, price: "650.00", discount: "50.00", netAmount: "600.00" }],
+          totals: { ...document.totals, subtotal: "650.00", discount: "50.00", total: "600.00" },
+        }}
+      />,
+    );
+
+    // Once on the line, once as the subtotal.
+    expect(screen.getAllByText("₹650.00")).toHaveLength(2);
   });
 
   it("omits a zero discount and a zero tax, and never the balance", () => {

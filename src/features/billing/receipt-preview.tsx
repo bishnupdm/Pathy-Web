@@ -11,9 +11,10 @@ import {
 } from "@/features/document-templates/chrome-bands";
 import type { ChromeEdit } from "@/features/document-templates/editable";
 import type { DocumentChrome } from "@/features/document-templates/types";
-import { code128bBars, code128bModuleCount } from "@/lib/barcode";
+import { documentStamp } from "@/lib/document-time";
 import { formatMoney } from "@/lib/money";
 import type { ReceiptDocument } from "./receipt-document";
+import { ageAndSex, Barcode, Fact, SheetNote } from "./sheet-parts";
 
 /**
  * The receipt, as the patient gets it
@@ -86,31 +87,26 @@ export function ReceiptPreview({
         <h2 className="receipt-title">{chrome?.title ?? "Payment receipt"}</h2>
 
         <section className="bill-identity">
-          <div>
-            {body?.showBarcode === false ? null : (
-              <>
-                <Barcode value={payment.number} />
-                <p className="bill-number">{payment.number}</p>
-              </>
-            )}
-          </div>
+          {body?.showBarcode === false ? null : (
+            <Barcode value={payment.number} label={`Receipt number ${payment.number}`} />
+          )}
           <dl className="bill-stamp">
             <Fact label="Receipt no." value={payment.number} />
-            <Fact label="Date" value={formatStamp(payment.paidAt)} numeric />
+            <Fact label="Date" value={documentStamp(payment.paidAt)} />
             <Fact label="Against bill" value={invoice.number} />
           </dl>
         </section>
 
         <dl className="bill-facts">
           <Fact label="Received from" value={patient.name} />
+          <Fact label="Age / Sex" value={ageAndSex(patient)} />
           <Fact label="Patient ID" value={patient.code} />
-          <Fact label="Age / Sex" value={`${patient.age} / ${titleCase(patient.gender)}`} />
-          <Fact label="Registration" value={order.number} />
-          {patient.phone === null || body?.showPatientContact === false ? null : (
-            <Fact label="Phone" value={patient.phone} />
-          )}
           {body?.showReferringDoctor === false ? null : (
             <Fact label="Referred by" value={order.referringDoctor ?? "Self"} />
+          )}
+          <Fact label="Order" value={order.number} />
+          {patient.phone === null || body?.showPatientContact === false ? null : (
+            <Fact label="Phone" value={patient.phone} />
           )}
         </dl>
 
@@ -137,7 +133,7 @@ export function ReceiptPreview({
         </section>
 
         {body?.showBalanceDue === false ? null : (
-          <table className="bill-totals">
+          <table className="receipt-ledger">
             <caption className="sr-only-label">Where this payment leaves the bill</caption>
             <tbody>
               <LedgerRow label="Bill total" value={invoice.total} />
@@ -154,7 +150,7 @@ export function ReceiptPreview({
           </footer>
         ) : (
           <>
-            {body?.note == null ? null : <p className="bill-note">{body.note}</p>}
+            <SheetNote body={chrome.body} />
             <ChromeFoot chrome={chrome} edit={edit} />
           </>
         )}
@@ -173,66 +169,11 @@ function LedgerRow({
   strong?: boolean;
 }) {
   return (
-    <tr className={strong ? "bill-total-strong" : undefined}>
+    <tr className={strong ? "bill-strong" : undefined}>
       <th scope="row">{label}</th>
       <td className="bill-amount" data-numeric>
         {formatMoney(value)}
       </td>
     </tr>
   );
-}
-
-function Fact({
-  label,
-  value,
-  numeric = false,
-}: {
-  label: string;
-  value: string;
-  numeric?: boolean;
-}) {
-  return (
-    <div>
-      <dt>{label}</dt>
-      <dd {...(numeric ? { "data-numeric": true } : {})}>{value}</dd>
-    </div>
-  );
-}
-
-/**
- * The barcode, from the one encoder this project has in the browser.
- *
- * `lib/barcode.ts` is mirrored verbatim by the server's
- * `billing/document/code128.ts` under test; a third transcription would
- * scan as a different number while looking correct.
- */
-function Barcode({ value }: { value: string }) {
-  const bars = code128bBars(value);
-  const modules = code128bModuleCount(value);
-
-  return (
-    <svg
-      className="bill-barcode"
-      viewBox={`0 0 ${String(modules)} 24`}
-      preserveAspectRatio="none"
-      role="img"
-      aria-label={value}
-    >
-      {bars.map((bar) => (
-        <rect key={bar.offset} x={bar.offset} y={0} width={bar.width} height={24} fill="#000" />
-      ))}
-    </svg>
-  );
-}
-
-function formatStamp(value: string): string {
-  return new Intl.DateTimeFormat("en-IN", {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: "Asia/Kolkata",
-  }).format(new Date(value));
-}
-
-function titleCase(value: string): string {
-  return value.charAt(0) + value.slice(1).toLowerCase();
 }

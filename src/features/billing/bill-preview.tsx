@@ -12,9 +12,9 @@ import {
 import type { ChromeEdit } from "@/features/document-templates/editable";
 import type { DocumentChrome } from "@/features/document-templates/types";
 import { documentDate } from "@/lib/document-time";
-import { code128bBars, code128bModuleCount } from "@/lib/barcode";
 import { formatMoney } from "@/lib/money";
 import type { BillDocument, BillLine, BillPaymentLine } from "./bill-document";
+import { ageAndSex, Barcode, Fact, SheetNote } from "./sheet-parts";
 
 /**
  * The bill, as the patient gets it
@@ -133,33 +133,24 @@ export function BillPreview({
           <ChromeHead chrome={chrome} edit={edit} />
         )}
 
-        {/* The number, as a barcode for the scanner and as digits for the
-          person holding the paper. Both, always — a code with no readable
-          number under it is unusable the moment a scanner is out of reach. */}
+        {chrome === undefined ? null : <h2 className="receipt-title">{chrome.title ?? "Bill"}</h2>}
+
+        {/* The barcode is for the scanner and may be turned off. The number is
+          for the person holding the paper and may not. */}
         <section className="bill-identity">
-          <div>
-            {body?.showBarcode === false ? null : (
-              <>
-                <Barcode value={bill.number} />
-                <p className="bill-number">Bill No. {bill.number}</p>
-              </>
-            )}
-          </div>
+          {body?.showBarcode === false ? null : (
+            <Barcode value={bill.number} label={`Bill number ${bill.number}`} />
+          )}
           <dl className="bill-stamp">
-            <div>
-              <dt>Date</dt>
-              <dd data-numeric>{documentDate(bill.raisedAt)}</dd>
-            </div>
-            <div>
-              <dt>Order</dt>
-              <dd>{order.number}</dd>
-            </div>
+            <Fact label="Bill no." value={bill.number} />
+            <Fact label="Date" value={documentDate(bill.raisedAt)} />
+            <Fact label="Order" value={order.number} />
           </dl>
         </section>
 
         <dl className="bill-facts">
-          <Fact label="Name" value={patient.name} />
-          <Fact label="Age / Sex" value={`${patient.age} / ${patient.gender}`} />
+          <Fact label="Patient" value={patient.name} />
+          <Fact label="Age / Sex" value={ageAndSex(patient)} />
           <Fact label="Patient ID" value={patient.code} />
           {/* "Self" is a real answer the visit may carry; an unreadable visit
             is a different thing and shows as an em dash rather than being
@@ -168,7 +159,7 @@ export function BillPreview({
             <Fact label="Referred by" value={order.referringDoctor ?? "—"} />
           )}
           {patient.phone === null || body?.showPatientContact === false ? null : (
-            <Fact label="Mobile" value={patient.phone} />
+            <Fact label="Phone" value={patient.phone} />
           )}
         </dl>
 
@@ -209,15 +200,19 @@ export function BillPreview({
             {isZero(totals.tax) ? null : <TotalRow label="Tax" value={formatMoney(totals.tax)} />}
             <TotalRow label="Total amount" value={formatMoney(totals.total)} />
             <TotalRow label="Amount paid" value={formatMoney(totals.paid)} />
-            <TotalRow label="Balance due" value={formatMoney(totals.balance)} strong />
-            <tr className="bill-words">
-              <th scope="row">Amount paid (in words)</th>
-              <td>{totals.paidInWords}</td>
-            </tr>
+            {body?.showBalanceDue === false ? null : (
+              <TotalRow label="Balance due" value={formatMoney(totals.balance)} strong />
+            )}
+            {body?.showAmountInWords === false ? null : (
+              <tr className="bill-words">
+                <th scope="row">Amount paid (in words)</th>
+                <td>{totals.paidInWords}</td>
+              </tr>
+            )}
           </tbody>
         </table>
 
-        {document.payments.length === 0 ? null : (
+        {document.payments.length === 0 || body?.showPaymentHistory === false ? null : (
           <table className="bill-lines bill-payments">
             <caption>Payments received</caption>
             <thead>
@@ -225,7 +220,7 @@ export function BillPreview({
                 <th scope="col">Date</th>
                 <th scope="col">Receipt</th>
                 <th scope="col">Mode</th>
-                <th scope="col">Received by</th>
+                {body?.showReceivedBy === false ? null : <th scope="col">Received by</th>}
                 <th scope="col" className="bill-amount">
                   Amount
                 </th>
@@ -233,7 +228,11 @@ export function BillPreview({
             </thead>
             <tbody>
               {document.payments.map((payment) => (
-                <PaymentRow key={payment.number} payment={payment} />
+                <PaymentRow
+                  key={payment.number}
+                  payment={payment}
+                  receivedBy={body?.showReceivedBy !== false}
+                />
               ))}
             </tbody>
           </table>
@@ -249,9 +248,7 @@ export function BillPreview({
           </footer>
         ) : (
           <>
-            {body?.note === null || body === undefined ? null : (
-              <p className="bill-note">{body.note}</p>
-            )}
+            <SheetNote body={chrome.body} />
             <ChromeFoot chrome={chrome} edit={edit} />
           </>
         )}
@@ -260,15 +257,10 @@ export function BillPreview({
   );
 }
 
-function Fact({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <dt>{label}</dt>
-      <dd>{value}</dd>
-    </div>
-  );
-}
-
+/**
+ * At full price, so the list adds up to the subtotal under it and the discount
+ * comes off once, below — as `BillHtmlService.lines` prints it.
+ */
 function LineRow({ line }: { line: BillLine }) {
   if (line.included) {
     // Printed because the patient is entitled to know what the package
@@ -291,13 +283,13 @@ function LineRow({ line }: { line: BillLine }) {
         {line.cancelled ? <span className="bill-quiet"> cancelled</span> : null}
       </td>
       <td className="bill-amount" data-numeric>
-        {formatMoney(line.netAmount)}
+        {formatMoney(line.price)}
       </td>
     </tr>
   );
 }
 
-function PaymentRow({ payment }: { payment: BillPaymentLine }) {
+function PaymentRow({ payment, receivedBy }: { payment: BillPaymentLine; receivedBy: boolean }) {
   return (
     <tr>
       <td data-numeric>{documentDate(payment.paidAt)}</td>
@@ -310,7 +302,7 @@ function PaymentRow({ payment }: { payment: BillPaymentLine }) {
       </td>
       {/* Who took it — register item B-21. An em dash where the row
           predates the column, never a guess. */}
-      <td>{payment.receivedBy ?? "—"}</td>
+      {receivedBy ? <td>{payment.receivedBy ?? "—"}</td> : null}
       <td className="bill-amount" data-numeric>
         {formatMoney(payment.amount)}
       </td>
@@ -334,48 +326,6 @@ function TotalRow({
         {value}
       </td>
     </tr>
-  );
-}
-
-/**
- * The bill number as Code 128-B.
- *
- * The same encoder the sample labels use (`lib/barcode.ts`) and the same
- * rendering: one rectangle per bar, so a device can snap each to its pixel
- * grid independently — which is what stops thin bars vanishing at low print
- * resolution.
- *
- * A number subset B cannot encode renders as nothing rather than as a wrong
- * barcode. The digits beneath are always there, and a bill that scans as
- * somebody else's is worse than one that does not scan.
- */
-function Barcode({ value }: { value: string }) {
-  let modules: number;
-  let bars: { offset: number; width: number }[];
-
-  try {
-    modules = code128bModuleCount(value);
-    bars = code128bBars(value);
-  } catch {
-    return null;
-  }
-
-  return (
-    <svg
-      className="bill-barcode"
-      viewBox={`0 0 ${String(modules)} 100`}
-      preserveAspectRatio="none"
-      shapeRendering="crispEdges"
-      role="img"
-      aria-label={`Bill number ${value}`}
-    >
-      {/* An explicit white ground: the quiet zones have to be white on
-          paper, and a transparent SVG over a tinted element is not. */}
-      <rect x={0} y={0} width={modules} height={100} fill="#ffffff" />
-      {bars.map((bar) => (
-        <rect key={bar.offset} x={bar.offset} y={0} width={bar.width} height={100} fill="#000000" />
-      ))}
-    </svg>
   );
 }
 
