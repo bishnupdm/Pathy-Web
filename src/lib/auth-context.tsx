@@ -178,7 +178,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       let unanswered = false;
-      const renewal = await refreshSession();
+      const renewing = refreshSession();
+      // Opened straight away as the person last confirmed here, while the server
+      // is asked. Only the menu and their name: every record waits for it.
+      const last = await savedSession();
+      if (cancelled) return;
+      if (last !== null && last !== "expired") {
+        setUser((current) => current ?? last.user);
+        setLoading(false);
+      }
+      const renewal = await renewing;
       if (cancelled) return;
 
       if (renewal === "renewed") {

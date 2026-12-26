@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { apiData } from "@/lib/api-client";
+import { recallData } from "@/lib/last-answers";
 
 /**
  * The figures a list endpoint gives for everything its filters match.
@@ -39,5 +40,7 @@ export function useListSummary<T>(
     return () => controller.abort();
   }, [path, key, token]);
 
-  return answer?.key === key ? answer.summary : undefined;
+  return answer?.key === key
+    ? answer.summary
+    : recallData<T>(path, JSON.parse(key) as Record<string, string | undefined>);
 }

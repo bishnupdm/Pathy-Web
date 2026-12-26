@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import Link from "next/link";
 import { ChevronDown, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 
 import { appConfig } from "@/config/app";
@@ -9,6 +8,7 @@ import { BrandLockup } from "./brand-lockup";
 import { isActive, isVisible, NAV_GROUPS } from "./nav-items";
 import { QuickBillButton } from "./quick-bill";
 import type { NavItem } from "./nav-items";
+import { MenuLink } from "./menu-link";
 import { NAV_HEADING, navIconTone, navRowTone } from "./nav-row";
 import { tenantIdentity } from "./tenant-identity";
 
@@ -355,7 +355,7 @@ function SidebarLink({
   }
 
   return (
-    <Link
+    <MenuLink
       href={item.href}
       aria-current={active ? "page" : undefined}
       onMouseEnter={show}
@@ -404,6 +404,6 @@ function SidebarLink({
           {badge}
         </span>
       )}
-    </Link>
+    </MenuLink>
   );
 }

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { apiData, apiRequest } from "@/lib/api-client";
+import { recallData } from "@/lib/last-answers";
 import { useAuth } from "@/lib/auth-context";
 import type { Patient } from "@/features/patients/types";
 import type { Order } from "@/features/orders/types";
@@ -108,7 +109,8 @@ function useRecord<T>(path: string | null): T | null {
     return () => controller.abort();
   }, [path]);
 
-  return answered !== null && answered.path === path ? answered.value : null;
+  if (answered !== null && answered.path === path) return answered.value;
+  return path === null ? null : (recallData<T>(path) ?? null);
 }
 
 /**
@@ -148,5 +150,6 @@ function useList<T>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, key]);
 
-  return answered !== null && answered.key === key ? answered.rows : null;
+  if (answered !== null && answered.key === key) return answered.rows;
+  return path === null ? null : (recallData<T[]>(path, query) ?? null);
 }

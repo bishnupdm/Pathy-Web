@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef } from "react";
-import Link from "next/link";
 import { X } from "lucide-react";
 
 import { IconButton } from "@/components/ui/icon-button";
@@ -9,6 +8,7 @@ import { useDialog } from "@/components/ui/use-dialog";
 import { BrandLockup } from "./brand-lockup";
 import { QuickBillButton } from "./quick-bill";
 import { isActive, isVisible, NAV_GROUPS } from "./nav-items";
+import { MenuLink } from "./menu-link";
 import { NAV_HEADING, navIconTone, navRowTone } from "./nav-row";
 import { tenantIdentity } from "./tenant-identity";
 import { ConnectionIndicator } from "./connection-indicator";
@@ -104,7 +104,7 @@ export function MobileNav({
                 const active = isActive(pathname, item.href);
 
                 return (
-                  <Link
+                  <MenuLink
                     key={item.href}
                     href={item.href}
                     // Closing on navigation is the whole point of a drawer:
@@ -118,7 +118,7 @@ export function MobileNav({
                   >
                     <Icon aria-hidden="true" className={"shrink-0 " + navIconTone(active)} />
                     {item.label}
-                  </Link>
+                  </MenuLink>
                 );
               })}
             </div>

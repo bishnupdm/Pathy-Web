@@ -1885,3 +1885,32 @@ html:has(.app-shell) body {
   border-color: var(--color-error);
   box-shadow: inset 0 0 0 1px var(--color-error);
 }
+
+/* Something is being fetched. Shown only after it has taken a moment. */
+.waiting-bar {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 10;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--color-primary), transparent) no-repeat;
+  background-size: 40% 100%;
+  opacity: 0;
+  animation:
+    waiting-show 0s 0.5s forwards,
+    waiting-move 1.4s 0.5s linear infinite;
+}
+
+@keyframes waiting-show {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes waiting-move {
+  from {
+    background-position: -70% 0;
+  }
+  to {
+    background-position: 170% 0;
+  }
+}

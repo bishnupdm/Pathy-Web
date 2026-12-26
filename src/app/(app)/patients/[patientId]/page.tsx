@@ -6,6 +6,7 @@ import { CalendarPlus, FilePlus2 } from "lucide-react";
 
 import { ApiError, apiData, apiRequest } from "@/lib/api-client";
 import type { ApiMeta } from "@/lib/api-client";
+import { recall } from "@/lib/last-answers";
 import { useAuth } from "@/lib/auth-context";
 import { useBranch } from "@/lib/branch-context";
 import { useToast } from "@/lib/use-toast";
@@ -53,9 +54,12 @@ export default function PatientDetailPage({ params }: { params: Promise<{ patien
   const toast = useToast();
 
   const [page, setPage] = useUrlFilter("page", pageParam);
-  const [patient, setPatient] = useState<Patient | null>(null);
-  const [history, setHistory] = useState<Omit<History, "patient"> | null>(null);
-  const [meta, setMeta] = useState<ApiMeta>({});
+  const [kept] = useState(() =>
+    recall<History>(`/api/v1/patients/${patientId}/history`, { page: 1 }),
+  );
+  const [patient, setPatient] = useState<Patient | null>(kept?.data.patient ?? null);
+  const [history, setHistory] = useState<Omit<History, "patient"> | null>(kept?.data ?? null);
+  const [meta, setMeta] = useState<ApiMeta>(kept?.meta ?? {});
   const [error, setError] = useState<{ message: string; missing: boolean } | null>(null);
   const [refreshToken, setRefreshToken] = useState(0);
   const [editing, setEditing] = useState(false);

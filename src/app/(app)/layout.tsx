@@ -7,7 +7,11 @@ import { useAuth } from "@/lib/auth-context";
 import { BranchProvider, useBranch } from "@/lib/branch-context";
 import { ToastProvider } from "@/components/ui/toast";
 import { CommandPalette } from "@/components/shell/command-palette";
-import { ConnectionIndicator, OfflineBanner } from "@/components/shell/connection-indicator";
+import {
+  ConnectionIndicator,
+  OfflineBanner,
+  WaitingBar,
+} from "@/components/shell/connection-indicator";
 import { Header } from "@/components/shell/header";
 import { KeepPages } from "@/components/shell/keep-pages";
 import { MobileNav } from "@/components/shell/mobile-nav";
@@ -90,7 +94,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <BranchProvider>
       <ToastProvider>
-        <Shell can={can} tenantCode={user.activeTenant.tenantCode}>
+        <Shell can={can} unreachable={unreachable} tenantCode={user.activeTenant.tenantCode}>
           {children}
         </Shell>
       </ToastProvider>
@@ -100,10 +104,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
 function Shell({
   can,
+  unreachable,
   tenantCode,
   children,
 }: {
   can: (permission: string) => boolean;
+  unreachable: boolean;
   tenantCode: string;
   children: React.ReactNode;
 }) {
@@ -185,6 +191,9 @@ function Shell({
 
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <Header onOpenSearch={() => setSearchOpen(true)} onOpenNav={() => setNavOpen(true)} />
+          <div className="relative">
+            <WaitingBar />
+          </div>
           <OfflineBanner />
 
           {/* `main` and the right sidebar sit side by side under the header,
@@ -202,7 +211,9 @@ function Shell({
               {/* Capped and centred: a 27-inch monitor should not stretch a
                 dense table to an unreadable line length (DESIGN.md §13). */}
               <div className="mx-auto w-full max-w-[1600px]">
-                <NeedsInternet pathname={pathname}>{children}</NeedsInternet>
+                <NeedsInternet pathname={pathname} unconfirmed={unreachable}>
+                  {children}
+                </NeedsInternet>
               </div>
             </main>
 

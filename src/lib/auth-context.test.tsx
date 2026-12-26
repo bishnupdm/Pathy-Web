@@ -10,7 +10,7 @@ import { OFFLINE_LIMIT_MS } from "./saved-session";
 
 const { kept, api, router } = vi.hoisted(() => ({
   kept: new Map<string, unknown>(),
-  api: { up: true, cookie: true, calls: [] as string[] },
+  api: { up: true, cookie: true, calls: [] as string[], hold: Promise.resolve() },
   router: { replace: vi.fn() },
 }));
 
@@ -29,9 +29,10 @@ vi.mock("./api-client", () => {
     UnreachableError,
     setAccessToken: vi.fn(),
     setUnauthenticatedHandler: vi.fn(),
-    refreshSession: () => {
+    refreshSession: async () => {
       api.calls.push("refresh");
-      return Promise.resolve(!api.up ? "unreachable" : api.cookie ? "renewed" : "refused");
+      await api.hold;
+      return !api.up ? "unreachable" : api.cookie ? "renewed" : "refused";
     },
     apiData: (path: string) => {
       api.calls.push(path.split("/").at(-1) ?? "");
@@ -75,6 +76,7 @@ beforeEach(() => {
   api.up = true;
   api.cookie = true;
   api.calls = [];
+  api.hold = Promise.resolve();
   kept.clear();
   serverAnswered();
 });
@@ -97,6 +99,14 @@ describe("opening with no internet", () => {
     screen.getByText("Asha");
     await screen.findByText("settled");
     await waitFor(() => expect(api.calls).toEqual(["refresh", "me"]));
+  });
+
+  it("opens at once on a slow connection, before the server has answered", async () => {
+    kept.set("session", { user: asha, confirmedAt: Date.now() });
+    api.hold = new Promise(() => undefined);
+    open();
+    await screen.findByText("Asha");
+    expect(api.calls).toEqual(["refresh"]);
   });
 
   it("opens for nobody after 24 hours", async () => {

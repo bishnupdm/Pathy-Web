@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ClipboardList, Ellipsis, FilePlus2, FileText } from "lucide-react";
 
 import { ApiError, apiData } from "@/lib/api-client";
+import { recallData } from "@/lib/last-answers";
 import { useAuth } from "@/lib/auth-context";
 import { formatDateTime } from "@/lib/format";
 import { usePart } from "@/lib/use-part";
@@ -67,7 +68,9 @@ export default function CasePage({ params }: { params: Promise<{ orderId: string
   const router = useRouter();
   const toast = useToast();
 
-  const [order, setOrder] = useState<Order | null>(null);
+  const [order, setOrder] = useState<Order | null>(
+    () => recallData<Order>(`/api/v1/orders/${orderId}`) ?? null,
+  );
   const [loadError, setLoadError] = useState<{ message: string; missing: boolean } | null>(null);
   const [refreshToken, setRefreshToken] = useState(0);
   const [busy, setBusy] = useState(false);

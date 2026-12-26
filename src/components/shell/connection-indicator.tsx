@@ -1,6 +1,6 @@
 "use client";
 
-import { useConnection } from "@/lib/connection";
+import { useConnection, useSlow, useWaiting } from "@/lib/connection";
 import type { Connection } from "@/lib/connection";
 import { StatusBadge } from "@/components/status-badge";
 
@@ -32,16 +32,18 @@ const LABEL: Record<Connection, string> = {
  */
 export function ConnectionIndicator({ collapsed, rail }: { collapsed?: boolean; rail?: boolean }) {
   const state = useConnection();
-  const online = state === "online";
+  const slow = useSlow() && state === "online";
+  const online = state === "online" && !slow;
+  const label = slow ? "Slow connection" : LABEL[state];
 
   if (collapsed) {
     return (
-      <p className="flex h-6 items-center justify-center" title={LABEL[state]}>
+      <p className="flex h-6 items-center justify-center" title={label}>
         <span
           aria-hidden="true"
           className={"size-2 rounded-pill " + (online ? "bg-sidebar-online" : "bg-warning-fill")}
         />
-        <span className="sr-only-label">{LABEL[state]}</span>
+        <span className="sr-only-label">{label}</span>
       </p>
     );
   }
@@ -57,7 +59,7 @@ export function ConnectionIndicator({ collapsed, rail }: { collapsed?: boolean; 
 
   return (
     <StatusBadge syncTone={online ? "synced" : "offline"} size="sm">
-      {LABEL[state]}
+      {label}
     </StatusBadge>
   );
 }
@@ -71,7 +73,8 @@ export function ConnectionIndicator({ collapsed, rail }: { collapsed?: boolean; 
  */
 export function OfflineBanner() {
   const state = useConnection();
-  if (state === "online") return null;
+  const slow = useSlow();
+  if (state === "online" && !slow) return null;
 
   return (
     <div
@@ -80,10 +83,24 @@ export function OfflineBanner() {
     >
       <span aria-hidden="true">●</span>
       <span>
-        {state === "offline"
-          ? "You are offline. Nothing can be saved until the internet is back."
-          : "Cannot reach the server. Nothing can be saved until it answers. Trying again…"}
+        {state === "online"
+          ? "Slow connection. Pages may take longer to load. You can keep working."
+          : state === "offline"
+            ? "You are offline. Nothing can be saved until the internet is back."
+            : "Cannot reach the server. Nothing can be saved until it answers. Trying again…"}
       </span>
     </div>
   );
+}
+
+/**
+ * A thin line under the header while something is being fetched.
+ *
+ * Rows and figures from a moment ago may be on the screen, so this is what says
+ * newer ones are coming. The delay in `globals.css` keeps it out of sight on an
+ * ordinary connection. Hidden from screen readers: each page announces its own
+ * loading.
+ */
+export function WaitingBar() {
+  return useWaiting() ? <div aria-hidden="true" className="waiting-bar no-print" /> : null;
 }

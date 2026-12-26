@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { ApiError, apiData } from "@/lib/api-client";
+import { recallData } from "@/lib/last-answers";
 import { useAuth } from "@/lib/auth-context";
 import { tabHref } from "@/features/operations/tabs";
 import { branchFilter, useBranch } from "@/lib/branch-context";
@@ -89,9 +90,15 @@ export default function DashboardPage() {
    */
   const { branchId } = useBranch();
 
-  const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const [summary, setSummary] = useState<DashboardSummary | null>(
+    () =>
+      recallData<DashboardSummary>("/api/v1/dashboard", {
+        date: today(),
+        branchId: branchFilter(branchId),
+      }) ?? null,
+  );
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(summary === null);
 
   const persona = useMemo(() => derivePersona(can), [can]);
 

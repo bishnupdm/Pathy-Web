@@ -29,10 +29,9 @@ export const metadata: Metadata = {
     statusBarStyle: "default",
   },
   icons: {
-    icon: [
-      { url: "/favicon/favicon-96x96.png", type: "image/png", sizes: "96x96" },
-      { url: "/favicon/favicon.svg", type: "image/svg+xml" },
-    ],
+    // Not `favicon.svg`: it wraps a picture, weighs 75 KB, and a browser offered
+    // it takes it over every other size.
+    icon: [{ url: "/favicon/favicon-48x48.png", type: "image/png", sizes: "48x48" }],
     shortcut: ["/favicon/favicon.ico"],
     apple: [{ url: "/favicon/apple-touch-icon.png", sizes: "180x180" }],
   },

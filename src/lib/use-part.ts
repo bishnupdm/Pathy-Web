@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { apiData } from "./api-client";
+import { recallData } from "./last-answers";
 
 /**
  * One part of a page that loads on its own.
@@ -36,5 +37,7 @@ export function usePart<T>(path: string | null): [Part<T>, () => void] {
 
   if (path === null) return [{ state: "off", data: null }, reload];
   // The last answer stays up while it is asked again.
-  return [answer?.path === path ? answer.part : { state: "loading", data: null }, reload];
+  if (answer?.path === path) return [answer.part, reload];
+  const data = recallData<T>(path);
+  return [data === undefined ? { state: "loading", data: null } : { state: "ready", data }, reload];
 }

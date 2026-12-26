@@ -5,10 +5,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, apiRequest } from "@/lib/api-client";
 import type { ApiMeta } from "@/lib/api-client";
 import { connection, useConnection } from "@/lib/connection";
+import { recall } from "@/lib/last-answers";
 import { useUrlFilter } from "@/lib/use-url-filter";
 
 const PAGE_SIZE = 25;
 const SEARCH_DEBOUNCE_MS = 250;
+/** Rows for the last filter may stand this long under a new one. */
+const OLD_ROWS_MS = 800;
 
 /** Query parameters beyond `page` and `search`, supplied by the caller. */
 export type ListFilters = Record<string, string | number | undefined>;
@@ -232,22 +235,49 @@ export function usePaginatedList<T>(
     if (link === "online" && unanswered) setRefreshToken((token) => token + 1);
   }
 
+  /**
+   * What was shown for this same view a moment ago, until the new answer.
+   *
+   * Adjusted during render, like the two above, so Back never blanks first.
+   */
+  const path = `/api/v1/${resource}`;
+  const query = JSON.stringify({
+    page,
+    pageSize: PAGE_SIZE,
+    search: committed,
+    ...(JSON.parse(filterKey) as ListFilters),
+  });
+  const view = path + query;
+  const [shownView, setShownView] = useState<string | null>(null);
+  if (shownView !== view) {
+    setShownView(view);
+    const kept = recall<T[]>(path, JSON.parse(query) as ListFilters);
+    if (kept) {
+      setRows(kept.data);
+      setMeta(kept.meta ?? {});
+      setError(null);
+      setLoading(false);
+    }
+  }
+  /** The view the rows answer. */
+  const answered = useRef<string | null>(null);
+
   // One request per settled state. `committed` rather than `typed`, so a
   // burst of typing is one request rather than one per keystroke.
   useEffect(() => {
     const controller = new AbortController();
+    const wanted = JSON.parse(query) as ListFilters;
 
-    apiRequest<T[]>(`/api/v1/${resource}`, {
-      query: {
-        page,
-        pageSize: PAGE_SIZE,
-        search: committed,
-        ...(JSON.parse(filterKey) as ListFilters),
-      },
-      signal: controller.signal,
-    })
+    // On a slow connection the old rows would pass for the new filter's.
+    const late = setTimeout(() => {
+      if (answered.current !== path + query && !recall(path, wanted)) setLoading(true);
+    }, OLD_ROWS_MS);
+
+    apiRequest<T[]>(path, { query: wanted, signal: controller.signal })
       .then((result) => {
+        clearTimeout(late);
         if (controller.signal.aborted) return;
+        answered.current = path + query;
         setRows(result.data);
         setMeta(result.meta ?? {});
         setError(null);
@@ -255,6 +285,7 @@ export function usePaginatedList<T>(
         setLoading(false);
       })
       .catch((caught: unknown) => {
+        clearTimeout(late);
         if (controller.signal.aborted) return;
         setError(caught instanceof ApiError ? caught.message : "Could not load records.");
         setUnanswered(connection() !== "online");
@@ -262,8 +293,11 @@ export function usePaginatedList<T>(
         setLoading(false);
       });
 
-    return () => controller.abort();
-  }, [resource, page, committed, filterKey, refreshToken]);
+    return () => {
+      clearTimeout(late);
+      controller.abort();
+    };
+  }, [path, query, refreshToken]);
 
   return {
     rows,

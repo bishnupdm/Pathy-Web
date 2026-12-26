@@ -3,23 +3,45 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 
+import { NeedsInternetNotice } from "@/components/shell/needs-internet";
+
+const ASK_EVERY_MS = 5_000;
+
 /**
  * Where `public/sw.js` sends an address it could not open.
  *
- * The shell shows "needs the internet" in place of this page until the server
- * answers, so by the time it renders there is only one thing left to do.
+ * It leaves only once that address itself answers. Going back on the
+ * application's word that all is well would be sent straight here again, for
+ * ever: the application opens before it knows it is offline.
  */
 export default function OfflinePage() {
   const router = useRouter();
 
   useEffect(() => {
     const asked = new URLSearchParams(window.location.search).get("to") ?? "/";
-    const target = new URL(asked, window.location.origin);
+    const wanted = new URL(asked, window.location.origin);
     // Anybody can write a link to this page, so it only leads back in here.
-    router.replace(
-      target.origin === window.location.origin ? target.pathname + target.search : "/",
-    );
+    const target =
+      wanted.origin === window.location.origin ? wanted.pathname + wanted.search : "/dashboard";
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stop = new AbortController();
+    async function ask() {
+      try {
+        // `HEAD` is not answered by the service worker, so this is the network.
+        await fetch(target, { method: "HEAD", cache: "no-store", signal: stop.signal });
+        router.replace(target);
+      } catch {
+        if (!stop.signal.aborted) timer = setTimeout(() => void ask(), ASK_EVERY_MS);
+      }
+    }
+    void ask();
+
+    return () => {
+      stop.abort();
+      clearTimeout(timer);
+    };
   }, [router]);
 
-  return null;
+  return <NeedsInternetNotice />;
 }

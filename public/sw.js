@@ -3,8 +3,8 @@
  * (docs/OFFLINE_PLAN.md, step 13.2).
  *
  * Only pages and the files they load. Every page here is the same for everybody
- * and carries no laboratory's data: that comes from the API, which is on another
- * address and is never touched or stored by this file.
+ * and carries no laboratory's data: that comes from the API, whose requests this
+ * file never answers and never stores, whichever address they are on.
  *
  * The network always wins. What is kept is used only when there is no answer, so
  * nobody is left on an old version while the internet works.
@@ -37,6 +37,7 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith("/api/")) return;
 
   if (request.mode === "navigate") event.respondWith(openPage(request, url));
   else if (url.pathname.startsWith("/_next/static/")) event.respondWith(openFile(request));

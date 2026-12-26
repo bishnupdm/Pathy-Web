@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { apiData } from "@/lib/api-client";
+import { recallData } from "@/lib/last-answers";
 import type { RegisterSummary } from "./types";
 
 /**
@@ -45,9 +46,18 @@ export function useRegisterSummary(query: {
   /** Bumped by the caller to re-count after an action changed a row. */
   token?: number;
 }): RegisterSummary | undefined {
-  const [summary, setSummary] = useState<RegisterSummary>();
-
   const { from, to, branchId, search, priority, doctorId, delivery, token } = query;
+  const [summary, setSummary] = useState(() =>
+    recallData<RegisterSummary>("/api/v1/report-register/summary", {
+      from,
+      to,
+      branchId,
+      search,
+      priority,
+      doctorId,
+      delivery,
+    }),
+  );
 
   useEffect(() => {
     const controller = new AbortController();

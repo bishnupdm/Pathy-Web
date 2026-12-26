@@ -1,5 +1,12 @@
 import { env } from "@/config/env";
-import { serverAnswered, serverSilent, setHealthCheck } from "./connection";
+import {
+  connection,
+  requestStarted,
+  serverAnswered,
+  serverSilent,
+  setHealthCheck,
+} from "./connection";
+import { forgetAnswers, remember } from "./last-answers";
 
 /** Error envelope from the API (docs/API.md §4). */
 export interface ApiErrorBody {
@@ -47,22 +54,124 @@ setHealthCheck(
     ).ok,
 );
 
-const timedOut = (signal: AbortSignal): boolean =>
-  (signal.reason as { name?: string } | undefined)?.name === "TimeoutError";
+/** How long to wait for a whole answer before calling it none. */
+const READ_LIMIT_MS = 30_000;
+const SAVE_LIMIT_MS = 60_000;
+/** Files are large, and a PDF is drawn while the reader waits. */
+const FILE_LIMIT_MS = 180_000;
 
-/** Every request goes through here, so the connection state is always known. */
-async function reach(url: URL | string, init: RequestInit): Promise<Response> {
+/**
+ * Every request goes through here, so the connection state is always known.
+ *
+ * The body is read here too: on a weak connection an answer can start and never
+ * finish, and that is no answer.
+ */
+async function reach<T>(
+  url: URL | string,
+  init: RequestInit,
+  limitMs: number,
+  read: (response: Response) => Promise<T>,
+): Promise<{ response: Response; body: T }> {
+  const asked = init.signal ?? null;
+  const stop = new AbortController();
+  const giveUp = () => stop.abort();
+  const timer = setTimeout(giveUp, limitMs);
+  asked?.addEventListener("abort", giveUp);
+  if (asked?.aborted) giveUp();
+
+  const ended = requestStarted();
+  let answered = false;
   try {
-    const response = await fetch(url, init);
+    const response = await fetch(url, { ...init, signal: stop.signal });
+    const body = await read(response);
     serverAnswered();
-    return response;
+    answered = true;
+    return { response, body };
   } catch (caught) {
-    // Given up on by the screen, which says nothing about the server. Running
-    // out of time does.
-    if (init.signal?.aborted && !timedOut(init.signal)) throw caught;
-    serverSilent();
+    // Given up on by the screen, which says nothing about the server.
+    if (asked?.aborted) throw caught;
     throw new UnreachableError();
+  } finally {
+    clearTimeout(timer);
+    asked?.removeEventListener("abort", giveUp);
+    ended(answered);
   }
+}
+
+/**
+ * The answer, if it came from the API at all.
+ *
+ * Whatever stands in front of it answers for it when it is down, with an error
+ * page of its own. That is the API not answering, however it is dressed.
+ */
+async function asText(answer: Response): Promise<string> {
+  const text = await answer.text();
+  const ours = (parsed(text) as { error?: { code?: unknown } } | null)?.error?.code !== undefined;
+  if (answer.status >= 500 && !ours) throw new UnreachableError();
+  return text;
+}
+
+/** Pauses before asking again. A dropped packet is over in less. */
+const PAUSES_MS = [500, 2_000];
+
+/**
+ * Asks again when there was no answer, for a request that is safe to repeat.
+ *
+ * Only a quick failure is repeated: one that used up its whole limit has
+ * already kept somebody waiting. The connection is called lost at the end, so
+ * a single dropped request never raises the banner.
+ */
+async function persist<T>(
+  repeatable: boolean,
+  signal: AbortSignal | undefined,
+  work: () => Promise<T>,
+): Promise<T> {
+  const started = Date.now();
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await work();
+    } catch (caught) {
+      if (!(caught instanceof UnreachableError)) throw caught;
+      const pause = PAUSES_MS[attempt];
+      const patience = Date.now() - started < READ_LIMIT_MS;
+      if (!repeatable || pause === undefined || !patience || connection() !== "online") {
+        serverSilent();
+        throw caught;
+      }
+      await new Promise((resolve) => setTimeout(resolve, pause));
+      if (signal?.aborted) throw caught;
+    }
+  }
+}
+
+/**
+ * Records the server keeps once however often they are sent, because the browser
+ * names them (docs/API.md §13): sending the same id again returns the first.
+ */
+const NAMED_BY_US = /^\/api\/v1\/(patients|visits|orders|invoices|payments)$/;
+const SAMPLE_EVENT = /^\/api\/v1\/samples\/[^/]+\/(collect|receive)$/;
+
+/**
+ * Ids given to records whose answer never came.
+ *
+ * Pressing Save again has to send the same id, or a payment that did go through
+ * would be taken twice. Changing anything first makes it a different record.
+ */
+const unanswered = new Map<string, string>();
+
+function named(path: string, body: unknown): { body: unknown; settle: () => void } | null {
+  if (typeof body !== "object" || body === null) return null;
+  const hasId = "id" in body && typeof body.id === "string";
+  if (SAMPLE_EVENT.test(path) || (hasId && NAMED_BY_US.test(path))) {
+    return hasId ? { body, settle: () => undefined } : null;
+  }
+  // Missing on a page served without HTTPS.
+  if (!NAMED_BY_US.test(path) || typeof crypto.randomUUID !== "function") return null;
+
+  const key = path + JSON.stringify(body);
+  const id = unanswered.get(key) ?? crypto.randomUUID();
+  unanswered.set(key, id);
+  return { body: { id, ...body }, settle: () => unanswered.delete(key) };
 }
 
 export interface ApiMeta {
@@ -91,6 +200,8 @@ let onUnauthenticated: (() => void) | null = null;
 
 export function setAccessToken(token: string | null): void {
   accessToken = token;
+  forgetAnswers();
+  unanswered.clear();
 }
 
 export function setUnauthenticatedHandler(handler: (() => void) | null): void {
@@ -104,6 +215,7 @@ export function setUnauthenticatedHandler(handler: (() => void) | null): void {
  */
 export type Renewal = "renewed" | "refused" | "unreachable";
 
+/** The application waits on this to open, and it can open without it. */
 const RENEWAL_WAIT_MS = 10_000;
 
 /** Deduplicates concurrent refreshes so a burst of 401s triggers one call. */
@@ -118,12 +230,16 @@ async function refreshSession(): Promise<Renewal> {
 
 async function renew(): Promise<Renewal> {
   try {
-    const response = await reach(`${env.apiBaseUrl}/api/v1/auth/refresh`, {
-      method: "POST",
-      credentials: "include",
-      // The application waits on this to open, and it can open without it.
-      signal: AbortSignal.timeout(RENEWAL_WAIT_MS),
-    });
+    // Safe to repeat: a renewal whose answer was lost is given again
+    // (docs/API.md §9).
+    const { response, body } = await persist(true, undefined, () =>
+      reach(
+        `${env.apiBaseUrl}/api/v1/auth/refresh`,
+        { method: "POST", credentials: "include" },
+        RENEWAL_WAIT_MS,
+        asText,
+      ),
+    );
     if (response.status === 429 || response.status >= 500) {
       // Asked again once the server says it is well, not straight away.
       serverSilent();
@@ -131,8 +247,7 @@ async function renew(): Promise<Renewal> {
     }
     if (!response.ok) return "refused";
 
-    const body = (await response.json()) as ApiResult<{ accessToken: string }>;
-    accessToken = body.data.accessToken;
+    accessToken = (JSON.parse(body) as ApiResult<{ accessToken: string }>).data.accessToken;
     return "renewed";
   } catch {
     return "unreachable";
@@ -189,10 +304,20 @@ export async function apiRequest<T>(
     if (value !== undefined && value !== "") url.searchParams.set(key, String(value));
   }
 
+  const method = options.method ?? "GET";
   const multipart = options.body instanceof FormData;
+  const record = method === "POST" ? named(path, options.body) : null;
+  const sent = record?.body ?? options.body;
 
-  const response = await reach(url, {
-    method: options.method ?? "GET",
+  // Opening the application: the page asks while the session is still being
+  // renewed. Sent now it would only be refused and sent again.
+  if (accessToken === null && refreshInFlight && !path.startsWith("/api/v1/auth/")) {
+    const renewal = await refreshInFlight;
+    if (renewal === "unreachable") throw new UnreachableError();
+  }
+
+  const init: RequestInit = {
+    method,
     credentials: "include",
     signal: options.signal,
     headers: {
@@ -203,10 +328,16 @@ export async function apiRequest<T>(
     },
     body: multipart
       ? (options.body as FormData)
-      : options.body === undefined
+      : sent === undefined
         ? undefined
-        : JSON.stringify(options.body),
-  });
+        : JSON.stringify(sent),
+  };
+  const limit = multipart ? FILE_LIMIT_MS : method === "GET" ? READ_LIMIT_MS : SAVE_LIMIT_MS;
+  const { response, body: text } = await persist(
+    method === "GET" || record !== null,
+    options.signal,
+    () => reach(url, init, limit, asText),
+  );
 
   // A refused sign-in is an answer, not an expired session. Replaying it
   // would spend two of the few tries somebody has.
@@ -220,7 +351,9 @@ export async function apiRequest<T>(
     onUnauthenticated?.();
   }
 
-  const payload: unknown = response.status === 204 ? null : await response.json().catch(() => null);
+  // A gateway that gave up says nothing about what the server went on to do.
+  if (response.status < 500) record?.settle();
+  const payload = parsed(text);
 
   if (!response.ok) {
     const body = (payload as { error?: ApiErrorBody } | null)?.error;
@@ -230,7 +363,18 @@ export async function apiRequest<T>(
     );
   }
 
-  return (payload ?? { data: null }) as ApiResult<T>;
+  const result = (payload ?? { data: null }) as ApiResult<T>;
+  if (method === "GET") remember(path, options.query, result);
+  else forgetAnswers();
+  return result;
+}
+
+function parsed(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -248,14 +392,21 @@ export async function apiRequest<T>(
  * dance would be a second place for it to drift.
  */
 export async function apiBlob(path: string, options: { signal?: AbortSignal } = {}): Promise<Blob> {
-  const response = await reach(`${env.apiBaseUrl}${path}`, {
-    credentials: "include",
-    signal: options.signal,
-    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
-  });
+  const { response, body } = await persist(true, options.signal, () =>
+    reach(
+      `${env.apiBaseUrl}${path}`,
+      {
+        credentials: "include",
+        signal: options.signal,
+        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+      },
+      FILE_LIMIT_MS,
+      async (answer) => (answer.status >= 500 ? new Blob([await asText(answer)]) : answer.blob()),
+    ),
+  );
 
   if (!response.ok) {
-    const payload = (await response.json().catch(() => null)) as { error?: ApiErrorBody } | null;
+    const payload = parsed(await body.text()) as { error?: ApiErrorBody } | null;
 
     if (response.status === 401) {
       accessToken = null;
@@ -272,7 +423,7 @@ export async function apiBlob(path: string, options: { signal?: AbortSignal } = 
     );
   }
 
-  return response.blob();
+  return body;
 }
 
 /** Convenience for the common case of wanting only the payload. */

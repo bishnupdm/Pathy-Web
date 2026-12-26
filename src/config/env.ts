@@ -28,6 +28,17 @@ function requireUrl(name: string, raw: string | undefined): string {
   return raw.replace(/\/+$/, "");
 }
 
+/**
+ * `/` puts the API on the application's own address, which `next.config.ts`
+ * passes on to it (docs/DEPLOYMENT.md, "One address"). The browser then has no
+ * permission to ask for before each request.
+ */
+function readApiUrl(raw: string | undefined): string {
+  if (raw !== "/") return requireUrl("NEXT_PUBLIC_API_URL", raw);
+  // Pages are also drawn once while building, where nothing is requested.
+  return typeof window === "undefined" ? "" : window.location.origin;
+}
+
 function readAppEnvironment(raw: string | undefined): AppEnvironment {
   if (!raw) return "development";
   if (!APP_ENVIRONMENTS.includes(raw as AppEnvironment)) {
@@ -39,7 +50,7 @@ function readAppEnvironment(raw: string | undefined): AppEnvironment {
 }
 
 export const env = {
-  apiBaseUrl: requireUrl("NEXT_PUBLIC_API_URL", process.env.NEXT_PUBLIC_API_URL),
+  apiBaseUrl: readApiUrl(process.env.NEXT_PUBLIC_API_URL),
   appEnv: readAppEnvironment(process.env.NEXT_PUBLIC_APP_ENV),
 } as const;
 

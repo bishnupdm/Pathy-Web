@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { ApiError, apiRequest } from "@/lib/api-client";
+import { recall } from "@/lib/last-answers";
 import type { ApiMeta } from "@/lib/api-client";
 
 export interface CatalogueRecord {
@@ -24,13 +25,18 @@ const PAGE_SIZE = 25;
  * Search is debounced so typing does not fire a request per keystroke.
  */
 export function useCatalogue<T extends CatalogueRecord>(resource: string) {
-  const [rows, setRows] = useState<T[]>([]);
-  const [meta, setMeta] = useState<ApiMeta>({ page: 1, pageSize: PAGE_SIZE, total: 0 });
+  const [kept] = useState(() =>
+    recall<T[]>(`/api/v1/${resource}`, { page: 1, pageSize: PAGE_SIZE, status: "ACTIVE" }),
+  );
+  const [rows, setRows] = useState<T[]>(kept?.data ?? []);
+  const [meta, setMeta] = useState<ApiMeta>(
+    kept?.meta ?? { page: 1, pageSize: PAGE_SIZE, total: 0 },
+  );
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [status, setStatus] = useState<StatusFilter>("ACTIVE");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(kept === undefined);
   const [error, setError] = useState<string | null>(null);
   /** Bumped to force a refetch after a mutation. */
   const [refreshToken, setRefreshToken] = useState(0);

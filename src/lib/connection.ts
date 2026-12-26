@@ -92,3 +92,66 @@ function subscribe(listener: () => void): () => void {
 /** Online until shown otherwise, so the first paint never flashes a warning. */
 export const useConnection = (): Connection =>
   useSyncExternalStore(subscribe, connection, () => "online");
+
+/**
+ * How long answers are taking.
+ *
+ * Kept apart from `Connection`: a slow server still saves, so nothing may be
+ * held back because of this.
+ */
+const SLOW_MS = 5_000;
+const QUICK_MS = 1_500;
+const FORGET_SLOW_MS = 10_000;
+const SETTLE_MS = 1_000;
+
+let waiting = 0;
+let slow = false;
+let settled = false;
+let idle: ReturnType<typeof setTimeout> | null = null;
+
+/** Call what it returns when the request ends, saying whether it was answered. */
+export function requestStarted(): (answered: boolean) => void {
+  const at = Date.now();
+  waiting += 1;
+  if (idle !== null) clearTimeout(idle);
+  idle = null;
+  const late = setTimeout(() => {
+    slow = true;
+    changed();
+  }, SLOW_MS);
+  changed();
+
+  return (answered) => {
+    clearTimeout(late);
+    waiting -= 1;
+    if (answered && Date.now() - at < QUICK_MS) slow = false;
+    if (waiting === 0) becomeIdle();
+    changed();
+  };
+}
+
+function becomeIdle(): void {
+  idle = setTimeout(
+    () => {
+      settled = true;
+      slow = false;
+      changed();
+    },
+    slow ? FORGET_SLOW_MS : SETTLE_MS,
+  );
+}
+
+const no = () => false;
+
+/** Something has been asked and not answered yet. */
+export const useWaiting = (): boolean => useSyncExternalStore(subscribe, () => waiting > 0, no);
+
+export const useSlow = (): boolean => useSyncExternalStore(subscribe, () => slow, no);
+
+/** The first page has its data, so there is room to fetch what may come next. */
+export const useSettled = (): boolean =>
+  useSyncExternalStore(subscribe, () => settled && !savingData(), no);
+
+/** Set by the person, in the browser or the phone. */
+const savingData = (): boolean =>
+  (navigator as { connection?: { saveData?: boolean } }).connection?.saveData === true;

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { apiData } from "@/lib/api-client";
+import { recallData } from "@/lib/last-answers";
 
 export interface CatalogueOption {
   value: string;
@@ -20,6 +21,21 @@ export interface CatalogueOption {
    */
   code?: string;
 }
+
+interface Row {
+  id: string;
+  name: string;
+  code?: string;
+}
+
+const ACTIVE = { status: "ACTIVE", pageSize: 100 };
+
+const toOptions = (rows: readonly Row[]): CatalogueOption[] =>
+  rows.map((row) => ({
+    value: row.id,
+    label: row.code ? `${row.name} (${row.code})` : row.name,
+    code: row.code,
+  }));
 
 /**
  * Active records of a catalogue resource, shaped for a `<select>`.
@@ -52,25 +68,20 @@ export function useCatalogueOptionsState(resource: string): {
   /** True until the request has answered, successfully or not. */
   loading: boolean;
 } {
-  const [options, setOptions] = useState<CatalogueOption[]>([]);
-  const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  const [kept] = useState(() => recallData<Row[]>(`/api/v1/${resource}`, ACTIVE));
+  const [options, setOptions] = useState<CatalogueOption[]>(() => toOptions(kept ?? []));
+  const [loadedFor, setLoadedFor] = useState<string | null>(kept ? resource : null);
 
   useEffect(() => {
     const controller = new AbortController();
 
-    apiData<{ id: string; name: string; code?: string }[]>(`/api/v1/${resource}`, {
-      query: { status: "ACTIVE", pageSize: 100 },
+    apiData<Row[]>(`/api/v1/${resource}`, {
+      query: ACTIVE,
       signal: controller.signal,
     })
       .then((rows) => {
         if (controller.signal.aborted) return;
-        setOptions(
-          rows.map((row) => ({
-            value: row.id,
-            label: row.code ? `${row.name} (${row.code})` : row.name,
-            code: row.code,
-          })),
-        );
+        setOptions(toOptions(rows));
         setLoadedFor(resource);
       })
       .catch(() => {

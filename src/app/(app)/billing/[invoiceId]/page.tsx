@@ -4,6 +4,7 @@ import { use, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 
 import { ApiError, apiData, apiRequest } from "@/lib/api-client";
+import { recallData } from "@/lib/last-answers";
 import { useAuth } from "@/lib/auth-context";
 import { formatDateTime } from "@/lib/format";
 import { formatMoney, sumMoney } from "@/lib/money";
@@ -79,8 +80,16 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
   const { invoiceId } = use(params);
   const { can } = useAuth();
 
-  const [invoice, setInvoice] = useState<Invoice | null>(null);
-  const [payments, setPayments] = useState<Payment[]>([]);
+  const [invoice, setInvoice] = useState<Invoice | null>(
+    () => recallData<Invoice>(`/api/v1/invoices/${invoiceId}`) ?? null,
+  );
+  const [payments, setPayments] = useState<Payment[]>(
+    () =>
+      recallData<Payment[]>(`/api/v1/invoices/${invoiceId}/payments`, {
+        status: "ALL",
+        pageSize: 50,
+      }) ?? [],
+  );
   const [order, setOrder] = useState<Order | null>(null);
   /**
    * The bill, as the server composed it.
@@ -89,10 +98,12 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
    * stands on its own, so a document that will not assemble costs the
    * preview and nothing else.
    */
-  const [document, setDocument] = useState<BillDocument | null>(null);
+  const [document, setDocument] = useState<BillDocument | null>(
+    () => recallData<BillDocument>(`/api/v1/invoices/${invoiceId}/bill`) ?? null,
+  );
   const [documentError, setDocumentError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(invoice === null);
   const [busy, setBusy] = useState(false);
   const [recording, setRecording] = useState(false);
   const [cancelling, setCancelling] = useState(false);
