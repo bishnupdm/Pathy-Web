@@ -155,7 +155,7 @@ export function ReportPreviewPane({
 
   return (
     <Surface level="outline" className="flex min-h-0 flex-col overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-md border-b border-border px-lg py-md">
+      <div className="flex flex-wrap items-center justify-between gap-md border-b border-border bg-card-header px-lg py-md">
         <div className="flex flex-wrap items-center gap-md">
           <label className="flex items-center gap-sm text-small text-ink-secondary">
             <span className="sr-only-label">Version shown</span>

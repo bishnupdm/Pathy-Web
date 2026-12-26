@@ -1,12 +1,11 @@
 "use client";
 
-import { use, useCallback, useEffect, useState } from "react";
+import { use, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarPlus, FilePlus2 } from "lucide-react";
 
-import { ApiError, apiData, apiRequest } from "@/lib/api-client";
-import type { ApiMeta } from "@/lib/api-client";
-import { recall } from "@/lib/last-answers";
+import { ApiError } from "@/lib/api-client";
+import { useApi } from "@/lib/use-api";
 import { useAuth } from "@/lib/auth-context";
 import { useBranch } from "@/lib/branch-context";
 import { useToast } from "@/lib/use-toast";
@@ -54,14 +53,6 @@ export default function PatientDetailPage({ params }: { params: Promise<{ patien
   const toast = useToast();
 
   const [page, setPage] = useUrlFilter("page", pageParam);
-  const [kept] = useState(() =>
-    recall<History>(`/api/v1/patients/${patientId}/history`, { page: 1 }),
-  );
-  const [patient, setPatient] = useState<Patient | null>(kept?.data.patient ?? null);
-  const [history, setHistory] = useState<Omit<History, "patient"> | null>(kept?.data ?? null);
-  const [meta, setMeta] = useState<ApiMeta>(kept?.meta ?? {});
-  const [error, setError] = useState<{ message: string; missing: boolean } | null>(null);
-  const [refreshToken, setRefreshToken] = useState(0);
   const [editing, setEditing] = useState(false);
   const [creatingVisit, setCreatingVisit] = useState(false);
 
@@ -69,45 +60,29 @@ export default function PatientDetailPage({ params }: { params: Promise<{ patien
   const canCreateVisit = can("visit:create");
   const canBill = canCreateVisit && can("order:create") && can("billing:create");
 
-  const reload = useCallback(() => {
-    setError(null);
-    setRefreshToken((token) => token + 1);
-  }, []);
+  const visited = useApi<History>(canSeeHistory ? `/api/v1/patients/${patientId}/history` : null, {
+    query: { page },
+    keep: true,
+  });
+  const alone = useApi<Patient>(canSeeHistory ? null : `/api/v1/patients/${patientId}`);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
+  const history = canSeeHistory
+    ? visited.data
+    : alone.data && { patient: alone.data, visits: [] as HistoryVisit[], dueAmount: undefined };
+  const patient = history?.patient;
+  const meta = visited.meta ?? {};
+  const { error: caught, reload } = canSeeHistory ? visited : alone;
 
-    const request = canSeeHistory
-      ? apiRequest<History>(`/api/v1/patients/${patientId}/history`, { query: { page }, signal })
-      : apiData<Patient>(`/api/v1/patients/${patientId}`, { signal }).then((row) => ({
-          data: { patient: row, visits: [] } as History,
-          meta: undefined,
-        }));
-
-    request.then(
-      (result) => {
-        if (signal.aborted) return;
-        const { patient: found, ...rest } = result.data;
-        setPatient(found);
-        setHistory(rest);
-        setMeta(result.meta ?? {});
-        setError(null);
-      },
-      (caught: unknown) => {
-        if (signal.aborted) return;
-        const missing = caught instanceof ApiError && caught.status === 404;
-        setError({
+  const missing = caught instanceof ApiError && caught.status === 404;
+  const error =
+    caught === null
+      ? null
+      : {
           missing,
           message: missing
             ? "That patient does not exist in this laboratory."
             : "Check the connection and try again.",
-        });
-      },
-    );
-
-    return () => controller.abort();
-  }, [patientId, canSeeHistory, page, refreshToken]);
+        };
 
   const failure =
     error === null ? null : (
@@ -128,7 +103,7 @@ export default function PatientDetailPage({ params }: { params: Promise<{ patien
 
   const back = <BackLink href="/patients">Patients</BackLink>;
 
-  if (patient === null || history === null) {
+  if (patient === undefined || history === undefined) {
     return failure === null ? (
       <DetailSkeleton label="Loading the patient" />
     ) : (
@@ -237,7 +212,8 @@ export default function PatientDetailPage({ params }: { params: Promise<{ patien
         onClose={() => setEditing(false)}
         onSaved={(saved) => {
           setEditing(false);
-          setPatient(saved);
+          visited.replace((current) => ({ ...current, patient: saved }));
+          alone.replace(() => saved);
           toast.success("Patient updated", patientName(saved));
         }}
       />

@@ -32,6 +32,12 @@ export const color = {
   canvas: "var(--color-canvas)",
   surface: "var(--color-surface)",
   surfaceSubtle: "var(--color-surface-subtle)",
+  /** The band at the head of a card. Never `inkMuted` on it: 4.14:1. */
+  cardHeader: "var(--color-card-header)",
+  /** A table's column headings. */
+  tableHeader: "var(--color-table-header)",
+  /** A block standing in for something still loading. */
+  skeleton: "var(--color-skeleton)",
 
   ink: "var(--color-ink)",
   inkSecondary: "var(--color-ink-secondary)",

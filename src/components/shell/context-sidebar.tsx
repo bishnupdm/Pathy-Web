@@ -172,8 +172,8 @@ export function ContextSidebar({
 
   return (
     <aside aria-label={label} className="flex w-[300px] flex-none flex-col">
-      <div className="flex items-center justify-between gap-sm border-b border-border py-sm pr-sm pl-lg">
-        <h2 className="text-card-title text-ink">{title}</h2>
+      <div className="flex items-center justify-between gap-sm border-b border-border bg-card-header py-sm pr-sm pl-lg">
+        <h2 className="text-card-title text-primary">{title}</h2>
         <IconButton
           label="Minimise details"
           aria-expanded={true}

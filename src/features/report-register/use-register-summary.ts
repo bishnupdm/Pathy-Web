@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef } from "react";
 
-import { apiData } from "@/lib/api-client";
-import { recallData } from "@/lib/last-answers";
+import { useApi } from "@/lib/use-api";
 import type { RegisterSummary } from "./types";
 
 /**
@@ -46,45 +45,18 @@ export function useRegisterSummary(query: {
   /** Bumped by the caller to re-count after an action changed a row. */
   token?: number;
 }): RegisterSummary | undefined {
-  const { from, to, branchId, search, priority, doctorId, delivery, token } = query;
-  const [summary, setSummary] = useState(() =>
-    recallData<RegisterSummary>("/api/v1/report-register/summary", {
-      from,
-      to,
-      branchId,
-      search,
-      priority,
-      doctorId,
-      delivery,
-    }),
-  );
+  const { token, ...filters } = query;
+  const { data, reload } = useApi<RegisterSummary>("/api/v1/report-register/summary", {
+    query: filters,
+    keep: true,
+  });
 
+  const seen = useRef(token);
   useEffect(() => {
-    const controller = new AbortController();
+    if (seen.current === token) return;
+    seen.current = token;
+    reload();
+  }, [token, reload]);
 
-    apiData<RegisterSummary>("/api/v1/report-register/summary", {
-      query: {
-        from,
-        to,
-        branchId,
-        search: search === "" ? undefined : search,
-        priority,
-        doctorId,
-        delivery,
-      },
-      signal: controller.signal,
-    })
-      .then((loaded) => {
-        if (!controller.signal.aborted) setSummary(loaded);
-      })
-      .catch(() => {
-        // Deliberately silent — see above. The previous counts are left
-        // standing rather than blanked: a failed refresh should not make a
-        // tab row that was right a moment ago read as unknown.
-      });
-
-    return () => controller.abort();
-  }, [from, to, branchId, search, priority, doctorId, delivery, token]);
-
-  return summary;
+  return data;
 }

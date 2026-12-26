@@ -21,20 +21,26 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 
 const requests: string[] = [];
 
-vi.mock("@/lib/api-client", () => ({
-  ApiError: class extends Error {},
-  apiRequest: (path: string, options?: { query?: Record<string, unknown> }) => {
-    const query = Object.entries(options?.query ?? {})
-      .filter(([, value]) => value !== undefined && value !== "")
-      .map(([key, value]) => `${key}=${String(value)}`)
-      .join("&");
-    requests.push(query === "" ? path : `${path}?${query}`);
-    return Promise.resolve({ data: [], meta: { page: 1, pageSize: 25, total: 0 } });
-  },
-  apiData: (path: string) =>
-    Promise.resolve(path.endsWith("/orders/summary") ? { total: 0, counts: {} } : []),
-  apiBlob: () => Promise.resolve(new Blob()),
-}));
+vi.mock("@/lib/api-client", () => {
+  class ApiError extends Error {}
+  return {
+    ApiError,
+    apiRequest: (path: string, options?: { query?: Record<string, unknown> }) => {
+      // The figures beside a list, which are not the list's own request.
+      if (path.endsWith("/summary")) {
+        return Promise.resolve({ data: { total: 0, counts: {} } });
+      }
+      const query = Object.entries(options?.query ?? {})
+        .filter(([, value]) => value !== undefined && value !== "")
+        .map(([key, value]) => `${key}=${String(value)}`)
+        .join("&");
+      requests.push(query === "" ? path : `${path}?${query}`);
+      return Promise.resolve({ data: [], meta: { page: 1, pageSize: 25, total: 0 } });
+    },
+    apiData: () => Promise.resolve([]),
+    apiBlob: () => Promise.resolve(new Blob()),
+  };
+});
 
 vi.mock("@/lib/auth-context", () => ({
   useAuth: () => ({ can: () => true, user: { email: "a@lab.test" } }),

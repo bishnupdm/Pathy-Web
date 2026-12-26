@@ -1,10 +1,10 @@
 "use client";
 
-import { use, useCallback, useEffect, useRef, useState } from "react";
+import { use, useRef, useState } from "react";
 import Link from "next/link";
 
-import { ApiError, apiData, apiRequest } from "@/lib/api-client";
-import { recallData } from "@/lib/last-answers";
+import { ApiError, apiData } from "@/lib/api-client";
+import { useApi } from "@/lib/use-api";
 import { useAuth } from "@/lib/auth-context";
 import { formatDateTime } from "@/lib/format";
 import { formatMoney, sumMoney } from "@/lib/money";
@@ -80,30 +80,8 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
   const { invoiceId } = use(params);
   const { can } = useAuth();
 
-  const [invoice, setInvoice] = useState<Invoice | null>(
-    () => recallData<Invoice>(`/api/v1/invoices/${invoiceId}`) ?? null,
-  );
-  const [payments, setPayments] = useState<Payment[]>(
-    () =>
-      recallData<Payment[]>(`/api/v1/invoices/${invoiceId}/payments`, {
-        status: "ALL",
-        pageSize: 50,
-      }) ?? [],
-  );
-  const [order, setOrder] = useState<Order | null>(null);
-  /**
-   * The bill, as the server composed it.
-   *
-   * Null while it loads and null if it refuses — the operational column
-   * stands on its own, so a document that will not assemble costs the
-   * preview and nothing else.
-   */
-  const [document, setDocument] = useState<BillDocument | null>(
-    () => recallData<BillDocument>(`/api/v1/invoices/${invoiceId}/bill`) ?? null,
-  );
-  const [documentError, setDocumentError] = useState<string | null>(null);
+  /** Why the last action was refused. The bill itself is still on screen. */
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(invoice === null);
   const [busy, setBusy] = useState(false);
   const [recording, setRecording] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -151,65 +129,24 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
    * is told.
    */
   const [contextCollapsed] = useCaseContextCollapsed();
-  /** Bumped to refetch after a mutation. */
-  const [refreshToken, setRefreshToken] = useState(0);
-
-  const reload = useCallback(() => setRefreshToken((token) => token + 1), []);
-
   const canSeePayments = can("payment:read");
   const canSeeOrder = can("order:read");
 
-  useEffect(() => {
-    const controller = new AbortController();
-
-    apiData<Invoice>(`/api/v1/invoices/${invoiceId}`, { signal: controller.signal })
-      .then((loaded) => {
-        if (controller.signal.aborted) return;
-        setInvoice(loaded);
-        setError(null);
-        setLoading(false);
-      })
-      .catch((caught: unknown) => {
-        if (controller.signal.aborted) return;
-        setError(
-          caught instanceof ApiError && caught.status === 404
-            ? "That bill does not exist in this laboratory."
-            : "Could not load this bill.",
-        );
-        setLoading(false);
-      });
-
-    return () => controller.abort();
-  }, [invoiceId, refreshToken]);
+  const bill = useApi<Invoice>(`/api/v1/invoices/${invoiceId}`);
+  const invoice = bill.data;
 
   /**
-   * The bill document.
+   * The bill, as the server composed it.
    *
    * Its own request rather than part of the invoice read: it carries a
    * letterhead and a department aggregate the operational column does not
    * need, and a screen that waited for all of it before showing a balance
-   * would be slower at the one job a cash desk has.
-   *
-   * Refetched with the rest, because recording a payment changes what the
-   * paper says.
+   * would be slower at the one job a cash desk has. If it is refused, that
+   * costs the preview and nothing else.
    */
-  useEffect(() => {
-    const controller = new AbortController();
-
-    apiData<BillDocument>(`/api/v1/invoices/${invoiceId}/bill`, { signal: controller.signal })
-      .then((loaded) => {
-        if (controller.signal.aborted) return;
-        setDocument(loaded);
-        setDocumentError(null);
-      })
-      .catch(() => {
-        if (controller.signal.aborted) return;
-        setDocument(null);
-        setDocumentError("The printable bill could not be assembled.");
-      });
-
-    return () => controller.abort();
-  }, [invoiceId, refreshToken]);
+  const paper = useApi<BillDocument>(`/api/v1/invoices/${invoiceId}/bill`);
+  const document = paper.error === null ? (paper.data ?? null) : null;
+  const documentError = paper.error === null ? null : "The printable bill could not be assembled.";
 
   /**
    * The payment history, and the order's lines.
@@ -219,48 +156,32 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
    * detail. A failure to load either is silent: neither is the point of the
    * page, and an error banner over the balance would be misleading.
    */
-  useEffect(() => {
-    if (!canSeePayments) return;
-    const controller = new AbortController();
+  const history = useApi<Payment[]>(
+    canSeePayments ? `/api/v1/invoices/${invoiceId}/payments` : null,
+    { query: { status: "ALL", pageSize: 50 } },
+  );
+  const payments = history.error === null ? (history.data ?? []) : [];
+  const lines = useApi<Order>(
+    invoice?.orderId && canSeeOrder ? `/api/v1/orders/${invoice.orderId}` : null,
+  );
+  const order = lines.error === null ? (lines.data ?? null) : null;
 
-    apiRequest<Payment[]>(`/api/v1/invoices/${invoiceId}/payments`, {
-      query: { status: "ALL", pageSize: 50 },
-      signal: controller.signal,
-    })
-      .then((result) => {
-        if (!controller.signal.aborted) setPayments(result.data);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setPayments([]);
-      });
+  /** After a save, and after a refusal, to show what is really so. */
+  function reload() {
+    bill.reload();
+    paper.reload();
+    history.reload();
+  }
 
-    return () => controller.abort();
-  }, [invoiceId, canSeePayments, refreshToken]);
+  if (bill.loading) return <DetailSkeleton label="Loading the bill" />;
 
-  const orderId = invoice?.orderId;
-
-  useEffect(() => {
-    if (!orderId || !canSeeOrder) return;
-    const controller = new AbortController();
-
-    apiData<Order>(`/api/v1/orders/${orderId}`, { signal: controller.signal })
-      .then((loaded) => {
-        if (!controller.signal.aborted) setOrder(loaded);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setOrder(null);
-      });
-
-    return () => controller.abort();
-  }, [orderId, canSeeOrder]);
-
-  if (loading) return <DetailSkeleton label="Loading the bill" />;
-
-  if (error || !invoice) {
+  if (bill.error !== null || !invoice) {
     return (
       <div className="flex flex-col gap-md">
         <p role="alert" className="text-body text-ink">
-          {error ?? "Could not load this bill."}
+          {bill.error instanceof ApiError && bill.error.status === 404
+            ? "That bill does not exist in this laboratory."
+            : "Could not load this bill."}
         </p>
         <Link href="/billing" className="text-body text-primary hover:underline">
           ← Back to billing
@@ -727,7 +648,7 @@ function TransactionHistory({
       <table className="w-full border-collapse text-small">
         <caption className="sr-only-label">Payments against bill {invoice.invoiceNumber}</caption>
         <thead>
-          <tr className="border-b border-border bg-surface-subtle text-left">
+          <tr className="border-b border-border bg-table-header text-left">
             <th scope="col" className="px-lg py-sm text-caption font-semibold text-ink-secondary">
               Received
             </th>
@@ -833,7 +754,7 @@ function DepartmentBreakdown({ document }: { document: BillDocument }) {
       <table className="w-full border-collapse text-small">
         <caption className="sr-only-label">What each department&rsquo;s work came to</caption>
         <thead>
-          <tr className="border-b border-border bg-surface-subtle text-left">
+          <tr className="border-b border-border bg-table-header text-left">
             <th scope="col" className="px-lg py-sm text-caption font-semibold text-ink-secondary">
               Department
             </th>

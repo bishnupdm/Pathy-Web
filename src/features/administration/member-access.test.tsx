@@ -44,7 +44,12 @@ vi.mock("@/features/master-data/use-catalogue-options", () => ({ useCatalogueOpt
 vi.mock("@/lib/use-toast", () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
 vi.mock("@/lib/api-client", () => ({
   ApiError: class extends Error {},
-  apiRequest: () => Promise.resolve({ data: api.rows, meta: { page: 1, pageSize: 25, total: 3 } }),
+  apiRequest: (path: string) =>
+    Promise.resolve(
+      path.startsWith("/api/v1/members/")
+        ? { data: api.one }
+        : { data: api.rows, meta: { page: 1, pageSize: 25, total: 3 } },
+    ),
   apiData: (path: string, options?: { method?: string; body?: unknown }) => {
     if (options?.method === "PUT") {
       api.put.push({ path, body: options.body });

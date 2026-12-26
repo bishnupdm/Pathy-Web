@@ -35,5 +35,6 @@ export default defineConfig({
     environment: "node",
     globals: false,
     restoreMocks: true,
+    setupFiles: ["./vitest.setup.ts"],
   },
 });

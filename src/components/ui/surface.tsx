@@ -54,6 +54,36 @@ export function Surface({
 }
 
 /**
+ * The head of a card: its title on a band in the theme's soft tint
+ * (docs/DESIGN.md §5.1). It rounds its own top corners, because a card whose
+ * menus open past its edge cannot clip.
+ */
+export function SurfaceHead({
+  title,
+  titleId,
+  action,
+  as: Heading = "h3",
+  className = "",
+}: {
+  title: ReactNode;
+  titleId?: string;
+  action?: ReactNode;
+  as?: "h2" | "h3";
+  className?: string;
+}) {
+  return (
+    <div
+      className={`flex items-center justify-between gap-md rounded-t-xl border-b border-border bg-card-header px-xl py-md ${className}`}
+    >
+      <Heading id={titleId} className="text-card-title text-primary">
+        {title}
+      </Heading>
+      {action}
+    </div>
+  );
+}
+
+/**
  * A panel with a titled head and a body — the shape the dashboard's queue
  * lists, the order detail's sections and the invoice's charge block all
  * build by hand today.
@@ -84,14 +114,7 @@ export function SurfacePanel({
 }) {
   return (
     <Surface level={level} className={`overflow-hidden ${className}`}>
-      <div
-        className={`flex items-center justify-between gap-md border-b border-border px-xl py-md ${headClassName}`}
-      >
-        <h3 id={titleId} className="text-card-title text-ink">
-          {title}
-        </h3>
-        {action}
-      </div>
+      <SurfaceHead title={title} titleId={titleId} action={action} className={headClassName} />
       <div className={bodyClassName}>{children}</div>
     </Surface>
   );

@@ -32,7 +32,7 @@ const summary: DashboardSummary = {
 
 vi.mock("@/lib/api-client", () => ({
   ApiError: class extends Error {},
-  apiData: () => Promise.resolve(summary),
+  apiRequest: () => Promise.resolve({ data: summary }),
 }));
 
 vi.mock("@/lib/auth-context", () => ({

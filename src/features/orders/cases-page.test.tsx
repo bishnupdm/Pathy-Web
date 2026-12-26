@@ -57,17 +57,18 @@ vi.mock("@/lib/api-client", () => {
     ApiError,
     apiRequest: (path: string, options: { query: unknown }) => {
       api.asked.push({ path, query: options.query });
+      if (path.endsWith("/summary")) {
+        return Promise.resolve({
+          data: { total: 9, counts: { CONFIRMED: 4, IN_PROGRESS: 3, COMPLETED: 2, CANCELLED: 0 } },
+        });
+      }
       return api.fails
         ? Promise.reject(new ApiError("The server is unavailable."))
         : Promise.resolve({ data: api.rows, meta: { page: 1, pageSize: 25, total: 3 } });
     },
     apiData: (path: string, options: { query?: unknown; body?: unknown }) => {
       api.asked.push({ path, query: options.query ?? options.body });
-      return Promise.resolve(
-        path.endsWith("/summary")
-          ? { total: 9, counts: { CONFIRMED: 4, IN_PROGRESS: 3, COMPLETED: 2, CANCELLED: 0 } }
-          : { id: "i-9", invoiceNumber: "INV-9" },
-      );
+      return Promise.resolve({ id: "i-9", invoiceNumber: "INV-9" });
     },
   };
 });

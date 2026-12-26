@@ -151,15 +151,15 @@ const order = {
 
 vi.mock("@/lib/api-client", () => ({
   ApiError: class extends Error {},
-  apiData: (path: string) => {
-    if (path.endsWith("/samples")) return Promise.resolve([]);
+  apiRequest: (path: string) => {
+    if (path.endsWith("/samples")) return Promise.resolve({ data: [] });
     // No report generated yet — the header's button renders its offer rather
     // than a link to one.
-    if (path.endsWith("/report")) return Promise.resolve(null);
-    if (path.startsWith("/api/v1/invoices")) return Promise.resolve([]);
-    return Promise.resolve(order);
+    if (path.endsWith("/report")) return Promise.resolve({ data: null });
+    if (path.startsWith("/api/v1/invoices")) return Promise.resolve({ data: [] });
+    return Promise.resolve({ data: order });
   },
-  apiRequest: () => Promise.resolve({ data: [] }),
+  apiData: () => Promise.resolve({}),
   apiBlob: () => Promise.resolve(new Blob()),
 }));
 

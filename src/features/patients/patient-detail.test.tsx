@@ -117,7 +117,7 @@ vi.mock("@/lib/api-client", () => {
       return api.fails
         ? Promise.reject(new ApiError("down"))
         : Promise.resolve({
-            data: api.history,
+            data: path.endsWith("/history") ? api.history : patient,
             meta: { page: 1, pageSize: 25, total: api.total },
           });
     },

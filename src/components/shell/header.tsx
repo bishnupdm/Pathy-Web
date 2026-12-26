@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import { Menu as MenuIcon, Search } from "lucide-react";
 
 import { BranchSelector } from "./branch-selector";
+import { ThemeMenu } from "./theme-menu";
 import { UserMenu } from "./user-menu";
 
 /** A keyboard does not change under a page that is open. */
@@ -13,7 +14,7 @@ const shortcutHere = () => (/Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘ K
 /**
  * The content area's header — docs/DESIGN.md §15.
  *
- *     [⌕ Search…  ⌘K]                        [Branch ▾] | [⬤ User ▾]
+ *     [⌕ Search…  ⌘K]                   [Branch ▾] [Colour] | [⬤ User ▾]
  *
  * It belongs to the content area rather than spanning the rail: the rail is
  * the application, the header is the context you are working in.
@@ -64,6 +65,7 @@ export function Header({
 
       <div className="ml-auto flex shrink-0 items-center gap-sm">
         <BranchSelector />
+        <ThemeMenu />
         <span aria-hidden="true" className="hidden h-6 w-px bg-border tablet:block" />
         <UserMenu />
       </div>

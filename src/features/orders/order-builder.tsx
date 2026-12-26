@@ -628,7 +628,7 @@ function CatalogueGroup<T extends Orderable>({
           without needing it expanded or filtered. */}
       <p
         id={headingId}
-        className="sticky top-0 z-10 flex items-baseline justify-between gap-md border-b border-border bg-surface-subtle px-lg py-xs text-caption font-semibold text-ink-muted"
+        className="sticky top-0 z-10 flex items-baseline justify-between gap-md border-b border-border bg-table-header px-lg py-xs text-caption font-semibold text-ink-secondary"
       >
         <span>{title}</span>
         <span data-numeric>{rows.length}</span>

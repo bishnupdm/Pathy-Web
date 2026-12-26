@@ -2,16 +2,19 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { ApiError, apiRequest } from "@/lib/api-client";
+import { ApiError } from "@/lib/api-client";
 import type { ApiMeta } from "@/lib/api-client";
-import { connection, useConnection } from "@/lib/connection";
-import { recall } from "@/lib/last-answers";
+import { useApi } from "@/lib/use-api";
 import { useUrlFilter } from "@/lib/use-url-filter";
 
 const PAGE_SIZE = 25;
 const SEARCH_DEBOUNCE_MS = 250;
 /** Rows for the last filter may stand this long under a new one. */
 const OLD_ROWS_MS = 800;
+
+/** Constants, so a list with nothing in it is the same list every time. */
+const NO_ROWS: never[] = [];
+const NO_META: ApiMeta = { page: 1, pageSize: PAGE_SIZE, total: 0 };
 
 /** Query parameters beyond `page` and `search`, supplied by the caller. */
 export type ListFilters = Record<string, string | number | undefined>;
@@ -94,13 +97,6 @@ export function usePaginatedList<T>(
   options: PaginatedListOptions = {},
 ): PaginatedList<T> {
   const { urlState = false } = options;
-
-  const [rows, setRows] = useState<T[]>([]);
-  const [meta, setMeta] = useState<ApiMeta>({ page: 1, pageSize: PAGE_SIZE, total: 0 });
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  /** Bumped by `reload` to refetch without changing any of the state above. */
-  const [refreshToken, setRefreshToken] = useState(0);
 
   // Page and the committed search live in the URL when this list is a
   // screen, and in ordinary local state when it is not. `useUrlFilter`
@@ -220,94 +216,32 @@ export function usePaginatedList<T>(
     if (page !== 1) setPageText("1");
   }
 
-  const reload = useCallback(() => setRefreshToken((token) => token + 1), []);
-
-  /**
-   * A list the server never answered loads itself once the server is back.
-   *
-   * Only that failure: a refusal would be refused again.
-   */
-  const [unanswered, setUnanswered] = useState(false);
-  const link = useConnection();
-  const [seenLink, setSeenLink] = useState(link);
-  if (seenLink !== link) {
-    setSeenLink(link);
-    if (link === "online" && unanswered) setRefreshToken((token) => token + 1);
-  }
-
-  /**
-   * What was shown for this same view a moment ago, until the new answer.
-   *
-   * Adjusted during render, like the two above, so Back never blanks first.
-   */
-  const path = `/api/v1/${resource}`;
-  const query = JSON.stringify({
-    page,
-    pageSize: PAGE_SIZE,
-    search: committed,
-    ...(JSON.parse(filterKey) as ListFilters),
+  // `committed` rather than `typed`, so a burst of typing is one request
+  // rather than one per keystroke.
+  const { data, meta, error, loading, previous, reload } = useApi<T[]>(`/api/v1/${resource}`, {
+    query: { page, pageSize: PAGE_SIZE, search: committed, ...filters },
+    keep: true,
   });
-  const view = path + query;
-  const [shownView, setShownView] = useState<string | null>(null);
-  if (shownView !== view) {
-    setShownView(view);
-    const kept = recall<T[]>(path, JSON.parse(query) as ListFilters);
-    if (kept) {
-      setRows(kept.data);
-      setMeta(kept.meta ?? {});
-      setError(null);
-      setLoading(false);
-    }
-  }
-  /** The view the rows answer. */
-  const answered = useRef<string | null>(null);
 
-  // One request per settled state. `committed` rather than `typed`, so a
-  // burst of typing is one request rather than one per keystroke.
+  /** On a slow connection the old rows would pass for the new filter's. */
+  const view = JSON.stringify([resource, page, committed, filterKey]);
+  const [lateFor, setLateFor] = useState<string | null>(null);
   useEffect(() => {
-    const controller = new AbortController();
-    const wanted = JSON.parse(query) as ListFilters;
-
-    // On a slow connection the old rows would pass for the new filter's.
-    const late = setTimeout(() => {
-      if (answered.current !== path + query && !recall(path, wanted)) setLoading(true);
-    }, OLD_ROWS_MS);
-
-    apiRequest<T[]>(path, { query: wanted, signal: controller.signal })
-      .then((result) => {
-        clearTimeout(late);
-        if (controller.signal.aborted) return;
-        answered.current = path + query;
-        setRows(result.data);
-        setMeta(result.meta ?? {});
-        setError(null);
-        setUnanswered(false);
-        setLoading(false);
-      })
-      .catch((caught: unknown) => {
-        clearTimeout(late);
-        if (controller.signal.aborted) return;
-        setError(caught instanceof ApiError ? caught.message : "Could not load records.");
-        setUnanswered(connection() !== "online");
-        setRows([]);
-        setLoading(false);
-      });
-
-    return () => {
-      clearTimeout(late);
-      controller.abort();
-    };
-  }, [path, query, refreshToken]);
+    if (!previous) return;
+    const timer = setTimeout(() => setLateFor(view), OLD_ROWS_MS);
+    return () => clearTimeout(timer);
+  }, [previous, view]);
 
   return {
-    rows,
-    meta,
+    rows: error === null ? (data ?? NO_ROWS) : NO_ROWS,
+    meta: meta ?? NO_META,
     page,
     setPage,
     search: typed,
     setSearch: setTyped,
-    loading,
-    error,
+    loading: loading || (previous && lateFor === view),
+    error:
+      error === null ? null : error instanceof ApiError ? error.message : "Could not load records.",
     reload,
   };
 }

@@ -1,14 +1,14 @@
 "use client";
 
-import { use, useCallback, useEffect, useMemo, useState } from "react";
+import { use, useCallback, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { ClipboardList, Ellipsis, FilePlus2, FileText } from "lucide-react";
 
 import { ApiError, apiData } from "@/lib/api-client";
-import { recallData } from "@/lib/last-answers";
 import { useAuth } from "@/lib/auth-context";
 import { formatDateTime } from "@/lib/format";
+import { useApi } from "@/lib/use-api";
 import { usePart } from "@/lib/use-part";
 import type { Part } from "@/lib/use-part";
 import { useToast } from "@/lib/use-toast";
@@ -68,17 +68,13 @@ export default function CasePage({ params }: { params: Promise<{ orderId: string
   const router = useRouter();
   const toast = useToast();
 
-  const [order, setOrder] = useState<Order | null>(
-    () => recallData<Order>(`/api/v1/orders/${orderId}`) ?? null,
-  );
-  const [loadError, setLoadError] = useState<{ message: string; missing: boolean } | null>(null);
-  const [refreshToken, setRefreshToken] = useState(0);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<RenderFailure | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
 
   const base = `/api/v1/orders/${orderId}`;
+  const { data: order, error: unread, reload: reloadOrder } = useApi<Order>(base);
   const [invoices, reloadBill] = usePart<Invoice[]>(
     can("billing:read") ? `/api/v1/invoices?orderId=${orderId}&status=ALL&pageSize=5` : null,
   );
@@ -100,55 +96,36 @@ export default function CasePage({ params }: { params: Promise<{ orderId: string
     [invoices],
   );
 
-  useEffect(() => {
-    const controller = new AbortController();
-    apiData<Order>(base, { signal: controller.signal }).then(
-      (loaded) => {
-        if (controller.signal.aborted) return;
-        setOrder(loaded);
-        setLoadError(null);
-      },
-      (caught: unknown) => {
-        if (controller.signal.aborted) return;
-        const missing = caught instanceof ApiError && caught.status === 404;
-        setLoadError({
-          missing,
-          message: missing
-            ? "That case does not exist in this laboratory."
-            : "Check the connection and try again.",
-        });
-      },
-    );
-    return () => controller.abort();
-  }, [base, refreshToken]);
-
   const reload = useCallback(() => {
-    setRefreshToken((token) => token + 1);
+    reloadOrder();
     reloadBill();
     reloadReport();
     reloadSamples();
-  }, [reloadBill, reloadReport, reloadSamples]);
+  }, [reloadOrder, reloadBill, reloadReport, reloadSamples]);
 
   const back = <BackLink href="/orders">Cases</BackLink>;
 
-  if (order === null) {
-    return loadError === null ? (
+  if (order === undefined) {
+    const missing = unread instanceof ApiError && unread.status === 404;
+    return unread === null ? (
       <DetailSkeleton label="Loading the case" />
     ) : (
       <div className="flex flex-col gap-lg">
         {back}
         <Alert
           tone="error"
-          title={loadError.missing ? "Case not found" : "Could not load this case"}
+          title={missing ? "Case not found" : "Could not load this case"}
           action={
-            loadError.missing ? undefined : (
+            missing ? undefined : (
               <Button type="button" size="sm" onClick={reload}>
                 Try again
               </Button>
             )
           }
         >
-          {loadError.message}
+          {missing
+            ? "That case does not exist in this laboratory."
+            : "Check the connection and try again."}
         </Alert>
       </div>
     );
@@ -362,7 +339,7 @@ export default function CasePage({ params }: { params: Promise<{ orderId: string
           {problem.message}
         </Alert>
       ) : null}
-      {loadError ? (
+      {unread !== null ? (
         <Alert
           tone="error"
           action={

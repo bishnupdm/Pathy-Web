@@ -10,7 +10,7 @@ import type { Part } from "@/lib/use-part";
 import { StatusBadge } from "@/components/status-badge";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Surface } from "@/components/ui/surface";
+import { Surface, SurfaceHead } from "@/components/ui/surface";
 import { INVOICE_LABEL, INVOICE_TONE } from "@/features/billing/types";
 import type { Invoice } from "@/features/billing/types";
 import { REPORT_LABEL, REPORT_TONE } from "@/features/reports/types";
@@ -34,14 +34,9 @@ function RailCard({
 }) {
   const id = useId();
   return (
-    <Surface as="section" aria-labelledby={id} padding="md" className="flex flex-col gap-md">
-      <div className="flex items-center justify-between gap-md">
-        <h2 id={id} className="text-card-title text-ink">
-          {title}
-        </h2>
-        {badge}
-      </div>
-      {children}
+    <Surface as="section" aria-labelledby={id}>
+      <SurfaceHead as="h2" title={title} titleId={id} action={badge} />
+      <div className="flex flex-col gap-md px-xl py-lg">{children}</div>
     </Surface>
   );
 }

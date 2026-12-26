@@ -132,7 +132,7 @@ export function DataTable<T>({
                 scope="col"
                 style={column.width ? { width: column.width } : undefined}
                 className={
-                  `border-b border-border bg-surface-subtle text-caption font-semibold whitespace-nowrap text-ink-secondary ` +
+                  `border-b border-border bg-table-header text-caption font-semibold whitespace-nowrap text-ink-secondary ` +
                   `${CELL_PADDING[density]} ` +
                   (column.numeric ? "text-right " : "") +
                   // Three sticky cells, one ladder: the body's first column

@@ -139,18 +139,20 @@ vi.mock("@/lib/api-client", () => ({
         refuseWith === null ? Promise.resolve({}) : Promise.reject(new FakeApiError(refuseWith));
       return holdRequest === null ? settle() : holdRequest.then(settle);
     }
+    return Promise.resolve({});
+  },
+  apiRequest: (path: string) => {
+    if (path.endsWith("/payments")) return Promise.resolve({ data: [payment] });
     // Before the generic invoice branch: `/invoices/:id/bill` starts with
     // the same prefix, and answering it with the invoice would hand the
     // preview a shape it is not.
-    if (path.endsWith("/bill")) return Promise.resolve(billDocument);
-    if (path.startsWith("/api/v1/invoices/")) return Promise.resolve(invoice);
-    if (path.startsWith("/api/v1/orders/")) return Promise.resolve({ id: "o-1", items: [] });
-    return Promise.resolve({});
+    if (path.endsWith("/bill")) return Promise.resolve({ data: billDocument });
+    if (path.startsWith("/api/v1/invoices/")) return Promise.resolve({ data: invoice });
+    if (path === "/api/v1/orders/o-1") {
+      return Promise.resolve({ data: { id: "o-1", items: [] } });
+    }
+    return Promise.resolve({ data: [] });
   },
-  apiRequest: (path: string) =>
-    path.endsWith("/payments")
-      ? Promise.resolve({ data: [payment] })
-      : Promise.resolve({ data: [] }),
   apiBlob: () => Promise.resolve(new Blob()),
 }));
 

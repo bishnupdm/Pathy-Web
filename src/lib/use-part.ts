@@ -1,9 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-
-import { apiData } from "./api-client";
-import { recallData } from "./last-answers";
+import { useApi } from "./use-api";
 
 /**
  * One part of a page that loads on its own.
@@ -17,27 +14,10 @@ export type Part<T> =
 
 /** `path` is null for a caller who may not read it, and nothing is asked. */
 export function usePart<T>(path: string | null): [Part<T>, () => void] {
-  const [answer, setAnswer] = useState<{ path: string; part: Part<T> } | null>(null);
-  const [token, setToken] = useState(0);
-  const reload = useCallback(() => setToken((current) => current + 1), []);
-
-  useEffect(() => {
-    if (path === null) return;
-    const controller = new AbortController();
-    apiData<T>(path, { signal: controller.signal }).then(
-      (data) => {
-        if (!controller.signal.aborted) setAnswer({ path, part: { state: "ready", data } });
-      },
-      () => {
-        if (!controller.signal.aborted) setAnswer({ path, part: { state: "failed", data: null } });
-      },
-    );
-    return () => controller.abort();
-  }, [path, token]);
+  const { data, error, reload } = useApi<T>(path);
 
   if (path === null) return [{ state: "off", data: null }, reload];
+  if (error !== null) return [{ state: "failed", data: null }, reload];
   // The last answer stays up while it is asked again.
-  if (answer?.path === path) return [answer.part, reload];
-  const data = recallData<T>(path);
   return [data === undefined ? { state: "loading", data: null } : { state: "ready", data }, reload];
 }

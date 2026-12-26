@@ -6,7 +6,7 @@ import { ApiError, apiData } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
 import { formatShortDate } from "@/lib/format";
 import { Alert } from "@/components/ui/alert";
-import { Surface } from "@/components/ui/surface";
+import { Surface, SurfaceHead } from "@/components/ui/surface";
 import { Switch } from "@/components/ui/switch";
 import { CHANNEL_LABEL } from "@/features/reports/delivery-types";
 import type { DeliveryChannel, DeliveryConsent } from "@/features/reports/delivery-types";
@@ -87,69 +87,69 @@ export function DeliveryConsentSection({ patientId }: { patientId: string }) {
   const asked = consents?.filter((consent) => consent.channel !== "COUNTER") ?? [];
 
   return (
-    <Surface as="section" aria-labelledby="consent-heading" padding="md">
-      <h2 id="consent-heading" className="text-card-title text-ink">
-        Send reports by
-      </h2>
-      {error ? (
-        <Alert tone="error" className="mt-md">
-          {error}
-        </Alert>
-      ) : null}
-      {consents === null ? (
-        error ? null : (
-          <p className="mt-md text-small text-ink-muted">Loading…</p>
-        )
-      ) : (
-        <ul className="mt-sm -mb-sm grid gap-x-xxl tablet:max-[1279px]:grid-cols-2">
-          {asked.map((consent) => {
-            const labelId = `consent-${consent.channel}`;
-            return (
-              <li
-                key={consent.channel}
-                className="flex items-center justify-between gap-md py-sm border-border max-tablet:not-first:border-t min-[1280px]:not-first:border-t"
-              >
-                <div className="min-w-0">
-                  <p id={labelId} className="text-body text-ink">
-                    {CHANNEL_LABEL[consent.channel]}
-                  </p>
-                  <p className="text-caption text-ink-muted">
-                    {consent.granted
-                      ? "Patient agreed"
-                      : consent.recorded
-                        ? "Patient declined"
-                        : "Not asked yet"}
-                    {consent.updatedAt === null ? "" : ` · ${formatShortDate(consent.updatedAt)}`}
-                    {/* Off already, so the switch cannot record a refusal. */}
-                    {editable && !consent.recorded ? (
-                      <>
-                        {" · "}
-                        <button
-                          type="button"
-                          disabled={busy !== null}
-                          aria-label={`Patient declined ${CHANNEL_LABEL[consent.channel]}`}
-                          onClick={() => void set(consent.channel, false)}
-                          className="text-primary hover:underline"
-                        >
-                          Declined
-                        </button>
-                      </>
-                    ) : null}
-                  </p>
-                </div>
-                {editable ? (
-                  <Switch
-                    labelledBy={labelId}
-                    checked={consent.granted}
-                    disabled={busy !== null}
-                    onChange={(granted) => void set(consent.channel, granted)}
-                  />
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
-      )}
+    <Surface as="section" aria-labelledby="consent-heading">
+      <SurfaceHead as="h2" title="Send reports by" titleId="consent-heading" />
+      <div className="px-xl py-md">
+        {error ? (
+          <Alert tone="error" className="mb-sm">
+            {error}
+          </Alert>
+        ) : null}
+        {consents === null ? (
+          error ? null : (
+            <p className="text-small text-ink-muted">Loading…</p>
+          )
+        ) : (
+          <ul className="-my-sm grid gap-x-xxl tablet:max-[1279px]:grid-cols-2">
+            {asked.map((consent) => {
+              const labelId = `consent-${consent.channel}`;
+              return (
+                <li
+                  key={consent.channel}
+                  className="flex items-center justify-between gap-md py-sm border-border max-tablet:not-first:border-t min-[1280px]:not-first:border-t"
+                >
+                  <div className="min-w-0">
+                    <p id={labelId} className="text-body text-ink">
+                      {CHANNEL_LABEL[consent.channel]}
+                    </p>
+                    <p className="text-caption text-ink-muted">
+                      {consent.granted
+                        ? "Patient agreed"
+                        : consent.recorded
+                          ? "Patient declined"
+                          : "Not asked yet"}
+                      {consent.updatedAt === null ? "" : ` · ${formatShortDate(consent.updatedAt)}`}
+                      {/* Off already, so the switch cannot record a refusal. */}
+                      {editable && !consent.recorded ? (
+                        <>
+                          {" · "}
+                          <button
+                            type="button"
+                            disabled={busy !== null}
+                            aria-label={`Patient declined ${CHANNEL_LABEL[consent.channel]}`}
+                            onClick={() => void set(consent.channel, false)}
+                            className="text-primary hover:underline"
+                          >
+                            Declined
+                          </button>
+                        </>
+                      ) : null}
+                    </p>
+                  </div>
+                  {editable ? (
+                    <Switch
+                      labelledBy={labelId}
+                      checked={consent.granted}
+                      disabled={busy !== null}
+                      onChange={(granted) => void set(consent.channel, granted)}
+                    />
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
     </Surface>
   );
 }

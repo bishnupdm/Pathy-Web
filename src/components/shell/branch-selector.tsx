@@ -1,9 +1,16 @@
 "use client";
 
-import { Building, Check } from "lucide-react";
+import { Building } from "lucide-react";
 
 import { ALL_BRANCHES, useBranch } from "@/lib/branch-context";
-import { Menu, MenuChevron, MenuItem, MenuLabel, MenuSeparator } from "@/components/ui/menu";
+import {
+  Menu,
+  MenuChevron,
+  MenuItem,
+  MenuLabel,
+  MenuSeparator,
+  MenuTick,
+} from "@/components/ui/menu";
 
 /**
  * Which branch the operator is working in — docs/DESIGN.md §15, §63.
@@ -47,7 +54,7 @@ export function BranchSelector() {
       <MenuLabel>Work in</MenuLabel>
 
       <MenuItem onSelect={() => setBranchId(ALL_BRANCHES)}>
-        <Tick selected={branchId === ALL_BRANCHES} />
+        <MenuTick selected={branchId === ALL_BRANCHES} />
         All branches
       </MenuItem>
 
@@ -55,26 +62,11 @@ export function BranchSelector() {
 
       {branches.map((branch) => (
         <MenuItem key={branch.id} onSelect={() => setBranchId(branch.id)}>
-          <Tick selected={branchId === branch.id} />
+          <MenuTick selected={branchId === branch.id} />
           <span className="min-w-0 flex-1 truncate">{branch.name}</span>
           <span className="font-mono text-caption text-ink-muted">{branch.code}</span>
         </MenuItem>
       ))}
     </Menu>
-  );
-}
-
-/**
- * The selected marker.
- *
- * A fixed-width slot whether or not it is ticked, so the labels line up —
- * and `aria-hidden`, because the menu item's selected state is what a screen
- * reader should hear, not a tick character.
- */
-function Tick({ selected }: { selected: boolean }) {
-  return (
-    <span aria-hidden="true" className="flex w-4 shrink-0 justify-center">
-      {selected ? <Check className="size-4 text-primary" /> : null}
-    </span>
   );
 }

@@ -491,19 +491,19 @@ function IsolateCard({
             <tr className="text-left">
               <th
                 scope="col"
-                className="sticky left-0 z-(--z-table-header) border-b border-border bg-surface-subtle px-lg py-sm text-caption font-semibold whitespace-nowrap text-ink-secondary"
+                className="sticky left-0 z-(--z-table-header) border-b border-border bg-table-header px-lg py-sm text-caption font-semibold whitespace-nowrap text-ink-secondary"
               >
                 Antibiotic
               </th>
               <th
                 scope="col"
-                className="border-b border-border bg-surface-subtle px-lg py-sm text-caption font-semibold whitespace-nowrap text-ink-secondary"
+                className="border-b border-border bg-table-header px-lg py-sm text-caption font-semibold whitespace-nowrap text-ink-secondary"
               >
                 Result
               </th>
               <th
                 scope="col"
-                className="border-b border-border bg-surface-subtle px-lg py-sm text-caption font-semibold whitespace-nowrap text-ink-secondary"
+                className="border-b border-border bg-table-header px-lg py-sm text-caption font-semibold whitespace-nowrap text-ink-secondary"
               >
                 MIC
               </th>

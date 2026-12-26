@@ -338,7 +338,7 @@ export function ResultEntry({
               <tr className="text-left">
                 <th
                   scope="col"
-                  className={`sticky left-0 z-(--z-table-header) bg-surface-subtle ${HEADING}`}
+                  className={`sticky left-0 z-(--z-table-header) bg-table-header ${HEADING}`}
                 >
                   Parameter
                 </th>
@@ -347,7 +347,7 @@ export function ResultEntry({
                     key={heading}
                     scope="col"
                     style={heading === "Result" ? { width: "220px" } : undefined}
-                    className={`bg-surface-subtle whitespace-nowrap ${HEADING}`}
+                    className={`bg-table-header whitespace-nowrap ${HEADING}`}
                   >
                     {heading}
                   </th>

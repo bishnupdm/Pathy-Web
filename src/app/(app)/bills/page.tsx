@@ -76,7 +76,7 @@ function statusFor(hasDue: string, cancelled: string): BillStatus {
 const ZERO = "0.00";
 
 const HEAD_CELL =
-  "border-b border-border bg-surface-subtle px-md py-md text-caption font-semibold " +
+  "border-b border-border bg-table-header px-md py-md text-caption font-semibold " +
   "whitespace-nowrap text-ink-secondary";
 const CELL = "px-md py-md align-middle";
 
@@ -481,7 +481,7 @@ function BillsTable({
         <caption className="sr-only-label">Bills at the branches you work in</caption>
         <thead>
           <tr className="text-left">
-            <th scope="col" className="w-10 border-b border-border bg-surface-subtle" />
+            <th scope="col" className="w-10 border-b border-border bg-table-header" />
             <th scope="col" className={HEAD_CELL}>
               Reg. no.
             </th>

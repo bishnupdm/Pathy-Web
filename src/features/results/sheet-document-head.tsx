@@ -59,13 +59,13 @@ export function SheetDocumentHead({
     <header
       className={
         "flex flex-wrap items-baseline justify-between gap-md border-b border-border " +
-        (inset ? "px-lg py-md" : "pb-md")
+        (inset ? "bg-card-header px-lg py-md" : "pb-md")
       }
     >
-      <h2 className="flex flex-wrap items-baseline gap-sm text-card-title text-ink">
+      <h2 className="flex flex-wrap items-baseline gap-sm text-card-title text-primary">
         {sheet.orderItem.test?.name ?? "Results"}
         {sheet.orderItem.test?.code ? (
-          <span className="font-mono text-caption font-normal text-ink-muted">
+          <span className="font-mono text-caption font-normal text-ink-secondary">
             {sheet.orderItem.test.code}
           </span>
         ) : null}
@@ -83,7 +83,7 @@ export function SheetDocumentHead({
         )}
       </h2>
 
-      <div className="flex flex-wrap items-baseline gap-md text-caption text-ink-muted">
+      <div className="flex flex-wrap items-baseline gap-md text-caption text-ink-secondary">
         {/* The method qualifies the values under it, which is where a report
             prints it too. It was the page header's `meta` until that block
             went. */}

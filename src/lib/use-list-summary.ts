@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef } from "react";
 
-import { apiData } from "@/lib/api-client";
-import { recallData } from "@/lib/last-answers";
+import { useApi } from "@/lib/use-api";
 
 /**
  * The figures a list endpoint gives for everything its filters match.
@@ -20,27 +19,14 @@ export function useListSummary<T>(
   filters: Record<string, string | undefined>,
   token: number,
 ): T | undefined {
-  const [answer, setAnswer] = useState<{ key: string; summary: T }>();
-  const key = JSON.stringify(filters);
+  const { data, error, reload } = useApi<T>(path, { query: filters });
 
+  const seen = useRef(token);
   useEffect(() => {
-    const controller = new AbortController();
+    if (seen.current === token) return;
+    seen.current = token;
+    reload();
+  }, [token, reload]);
 
-    apiData<T>(path, {
-      query: JSON.parse(key) as Record<string, string | undefined>,
-      signal: controller.signal,
-    })
-      .then((summary) => {
-        if (!controller.signal.aborted) setAnswer({ key, summary });
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setAnswer(undefined);
-      });
-
-    return () => controller.abort();
-  }, [path, key, token]);
-
-  return answer?.key === key
-    ? answer.summary
-    : recallData<T>(path, JSON.parse(key) as Record<string, string | undefined>);
+  return error === null ? data : undefined;
 }

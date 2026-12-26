@@ -12,7 +12,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { StickyBar } from "@/components/ui/sticky-bar";
-import { Surface } from "@/components/ui/surface";
+import { Surface, SurfaceHead } from "@/components/ui/surface";
 import { useSpecimenPlan } from "@/features/orders/use-specimen-plan";
 import { amountProblems, caseFigures } from "./case-figures";
 import type { CaseFigures, CaseProblems } from "./case-figures";
@@ -289,11 +289,9 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
   const id = useId();
   return (
     // Not clipped: the test search opens past the card's own edge.
-    <Surface as="section" aria-labelledby={id} padding="md">
-      <h2 id={id} className="mb-lg text-card-title text-ink">
-        {title}
-      </h2>
-      {children}
+    <Surface as="section" aria-labelledby={id}>
+      <SurfaceHead as="h2" title={title} titleId={id} />
+      <div className="px-xl py-lg">{children}</div>
     </Surface>
   );
 }

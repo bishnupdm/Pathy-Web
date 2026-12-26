@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 
-import { ApiError, apiData } from "@/lib/api-client";
-import { recallData } from "@/lib/last-answers";
+import { ApiError } from "@/lib/api-client";
+import { useApi } from "@/lib/use-api";
 import { useAuth } from "@/lib/auth-context";
 import { tabHref } from "@/features/operations/tabs";
 import { branchFilter, useBranch } from "@/lib/branch-context";
@@ -90,15 +90,14 @@ export default function DashboardPage() {
    */
   const { branchId } = useBranch();
 
-  const [summary, setSummary] = useState<DashboardSummary | null>(
-    () =>
-      recallData<DashboardSummary>("/api/v1/dashboard", {
-        date: today(),
-        branchId: branchFilter(branchId),
-      }) ?? null,
-  );
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(summary === null);
+  const {
+    data: summary,
+    error,
+    loading,
+  } = useApi<DashboardSummary>(canRead ? "/api/v1/dashboard" : null, {
+    query: { date: today(), branchId: branchFilter(branchId) },
+    keep: true,
+  });
 
   const persona = useMemo(() => derivePersona(can), [can]);
 
@@ -126,30 +125,6 @@ export default function DashboardPage() {
     if (user && !canRead && onward !== null) router.replace(onward);
   }, [user, canRead, onward, router]);
 
-  useEffect(() => {
-    if (!canRead) return;
-
-    const controller = new AbortController();
-
-    apiData<DashboardSummary>("/api/v1/dashboard", {
-      query: { date: today(), branchId: branchFilter(branchId) },
-      signal: controller.signal,
-    })
-      .then((data) => {
-        if (controller.signal.aborted) return;
-        setSummary(data);
-        setError(null);
-        setLoading(false);
-      })
-      .catch((caught: unknown) => {
-        if (controller.signal.aborted) return;
-        setError(caught instanceof ApiError ? caught.message : "Could not load the dashboard.");
-        setLoading(false);
-      });
-
-    return () => controller.abort();
-  }, [canRead, branchId]);
-
   // Nothing is rendered while the redirect above is in flight. When there
   // is nowhere to send them, this screen is the one that says so — an empty
   // membership is a thing an administrator has to fix, not a blank page.
@@ -164,10 +139,10 @@ export default function DashboardPage() {
 
   if (loading) return <DashboardSkeleton />;
 
-  if (error) {
+  if (error !== null) {
     return (
       <Alert tone="error" title="The dashboard could not be loaded">
-        {error}
+        {error instanceof ApiError ? error.message : "Could not load the dashboard."}
       </Alert>
     );
   }

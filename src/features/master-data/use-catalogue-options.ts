@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
 
-import { apiData } from "@/lib/api-client";
-import { recallData } from "@/lib/last-answers";
+import { useApi } from "@/lib/use-api";
 
 export interface CatalogueOption {
   value: string;
@@ -29,6 +28,8 @@ interface Row {
 }
 
 const ACTIVE = { status: "ACTIVE", pageSize: 100 };
+/** Set-up lists hardly change, and changing one here is seen at once anyway. */
+const FRESH_MS = 60_000;
 
 const toOptions = (rows: readonly Row[]): CatalogueOption[] =>
   rows.map((row) => ({
@@ -68,34 +69,12 @@ export function useCatalogueOptionsState(resource: string): {
   /** True until the request has answered, successfully or not. */
   loading: boolean;
 } {
-  const [kept] = useState(() => recallData<Row[]>(`/api/v1/${resource}`, ACTIVE));
-  const [options, setOptions] = useState<CatalogueOption[]>(() => toOptions(kept ?? []));
-  const [loadedFor, setLoadedFor] = useState<string | null>(kept ? resource : null);
-
-  useEffect(() => {
-    const controller = new AbortController();
-
-    apiData<Row[]>(`/api/v1/${resource}`, {
-      query: ACTIVE,
-      signal: controller.signal,
-    })
-      .then((rows) => {
-        if (controller.signal.aborted) return;
-        setOptions(toOptions(rows));
-        setLoadedFor(resource);
-      })
-      .catch(() => {
-        if (controller.signal.aborted) return;
-        setOptions([]);
-        // A failure has answered too: the screen should say there is
-        // nothing rather than spin for ever.
-        setLoadedFor(resource);
-      });
-
-    return () => controller.abort();
-  }, [resource]);
-
-  // Compared against the resource in force, so switching resource is a
-  // loading state again rather than the previous one's answer.
-  return { options, loading: loadedFor !== resource };
+  const { data, error, loading } = useApi<Row[]>(`/api/v1/${resource}`, {
+    query: ACTIVE,
+    freshFor: FRESH_MS,
+  });
+  // A failure has answered too: the screen should say there is nothing rather
+  // than spin for ever.
+  const options = useMemo(() => (error === null ? toOptions(data ?? []) : []), [data, error]);
+  return { options, loading };
 }

@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ChevronDown } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 
 /**
  * A dropdown menu — docs/DESIGN.md §58.
@@ -207,11 +207,14 @@ export function MenuSeparator() {
 export function MenuItem({
   onSelect,
   disabled,
+  checked,
   tone = "default",
   children,
 }: {
   onSelect: () => void;
   disabled?: boolean;
+  /** For one of a set of choices: whether it is the current one. */
+  checked?: boolean;
   tone?: "default" | "danger";
   children: ReactNode;
 }) {
@@ -220,7 +223,8 @@ export function MenuItem({
   return (
     <button
       type="button"
-      role="menuitem"
+      role={checked === undefined ? "menuitem" : "menuitemradio"}
+      aria-checked={checked}
       data-menu-item
       disabled={disabled}
       onClick={() => {
@@ -263,5 +267,20 @@ export function MenuLink({ href, children }: { href: string; children: ReactNode
     >
       {children}
     </Link>
+  );
+}
+
+/**
+ * The selected marker.
+ *
+ * A fixed-width slot whether or not it is ticked, so the labels line up —
+ * and `aria-hidden`, because the menu item's selected state is what a screen
+ * reader should hear, not a tick character.
+ */
+export function MenuTick({ selected }: { selected: boolean }) {
+  return (
+    <span aria-hidden="true" className="flex w-4 shrink-0 justify-center">
+      {selected ? <Check className="size-4 text-primary" /> : null}
+    </span>
   );
 }

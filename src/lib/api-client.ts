@@ -6,7 +6,7 @@ import {
   serverSilent,
   setHealthCheck,
 } from "./connection";
-import { forgetAnswers, remember } from "./last-answers";
+import { answersChanged, forgetAnswers } from "./query-client";
 
 /** Error envelope from the API (docs/API.md §4). */
 export interface ApiErrorBody {
@@ -363,10 +363,8 @@ export async function apiRequest<T>(
     );
   }
 
-  const result = (payload ?? { data: null }) as ApiResult<T>;
-  if (method === "GET") remember(path, options.query, result);
-  else forgetAnswers();
-  return result;
+  if (method !== "GET") answersChanged();
+  return (payload ?? { data: null }) as ApiResult<T>;
 }
 
 function parsed(text: string): unknown {

@@ -195,24 +195,20 @@ describe("a weak connection", () => {
 });
 
 describe("the last answers", () => {
-  it("are kept for the same question, and dropped by a save or a sign-out", async () => {
+  it("are dropped by a save and by a sign-out, and not by a read", async () => {
     const { apiData, setAccessToken } = await fresh();
-    const { recallData } = await import("./last-answers");
-    answers["/x"] = [() => reply(200, { data: "old" })];
-    const ask = () => apiData("/x", { query: { page: 1, search: "" } });
+    const { queryClient } = await import("./query-client");
+    const kept = () => queryClient.getQueryData(["/bill"]);
+    answers["/x"] = [() => reply(200, { data: 1 })];
 
-    await ask();
-    expect(recallData("/x", { page: 1 })).toBe("old");
-    expect(recallData("/x", { page: 2 })).toBeUndefined();
+    queryClient.setQueryData(["/bill"], "old");
+    await apiData("/x");
+    expect(kept()).toBe("old");
     await apiData("/x", { method: "PATCH", body: {} });
-    expect(recallData("/x", { page: 1 })).toBeUndefined();
+    expect(kept()).toBeUndefined();
 
-    await ask();
+    queryClient.setQueryData(["/bill"], "old");
     setAccessToken(null);
-    expect(recallData("/x", { page: 1 })).toBeUndefined();
-
-    await ask();
-    vi.setSystemTime(Date.now() + 6 * 60_000);
-    expect(recallData("/x", { page: 1 })).toBeUndefined();
+    expect(kept()).toBeUndefined();
   });
 });

@@ -117,13 +117,17 @@ export default function LabAccountPage() {
 function LoadingCard() {
   return (
     <SkeletonRegion label="Loading your laboratory's details">
-      <Surface padding="md" className="flex flex-col gap-xl">
-        <Skeleton className="h-6 w-48" />
-        <Skeleton className="h-16 w-full" />
-        <div className="grid gap-xl tablet:grid-cols-2 desktop:grid-cols-3">
-          {Array.from({ length: 6 }, (_, index) => (
-            <Skeleton key={index} className="h-10 w-full" />
-          ))}
+      <Surface className="overflow-hidden">
+        <div className="flex min-h-[57px] items-center border-b border-border bg-card-header px-xl py-md">
+          <Skeleton className="h-6 w-48" />
+        </div>
+        <div className="flex flex-col gap-xl px-xl py-lg">
+          <Skeleton className="h-16 w-full" />
+          <div className="grid gap-xl tablet:grid-cols-2 desktop:grid-cols-3">
+            {Array.from({ length: 6 }, (_, index) => (
+              <Skeleton key={index} className="h-10 w-full" />
+            ))}
+          </div>
         </div>
       </Surface>
     </SkeletonRegion>

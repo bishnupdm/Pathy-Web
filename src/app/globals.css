@@ -27,12 +27,23 @@
  * ------------------------------------------------------------------------- */
 
 @theme {
+  /* --- Theme colours (DESIGN.md §5.1) -------------------------------------
+   * The colours a person can choose in the header. Each is the `primary` and
+   * the `sidebar` of its palette; green is the default, and the rest of the
+   * others' values are under `[data-theme]` below. */
+  --color-theme-green: #173f3a;
+  --color-theme-blue: #1d4e89;
+  --color-theme-navy: #1f3158;
+  --color-theme-purple: #4b3480;
+  --color-theme-plum: #6a2a4b;
+  --color-theme-graphite: #333d49;
+
   /* --- Brand (DESIGN.md §5) ----------------------------------------------
    * primary        11.61:1 on surface · 10.74:1 on canvas
    * primary-hover   9.00:1 (white on it)
    * primary-pressed 14.54:1 (white on it)
    * primary-soft    primary on it = 9.30:1 */
-  --color-primary: #173f3a;
+  --color-primary: var(--color-theme-green);
   --color-primary-hover: #1f514a;
   --color-primary-pressed: #0f2e2a;
   --color-primary-soft: #dde9e2;
@@ -47,6 +58,15 @@
   --color-canvas: #f4f6fb;
   --color-surface: #ffffff;
   --color-surface-subtle: #eff1ec;
+
+  /* The band at the head of a card, and the quieter one over a table's columns.
+   * Both follow the theme. `ink-muted` is 4.14:1 on the first, so text there is
+   * `primary` or `ink-secondary` (5.36:1 at its lowest). */
+  --color-card-header: var(--color-primary-soft);
+  --color-table-header: color-mix(in srgb, var(--color-primary-soft) 50%, var(--color-surface));
+
+  /* Loading blocks. See-through, so they show on a card and on both bands. */
+  --color-skeleton: color-mix(in srgb, var(--color-primary) 12%, transparent);
 
   /* --- Text ---------------------------------------------------------------
    * ink           11.60:1 on surface · 10.73:1 on canvas
@@ -136,7 +156,7 @@
    * not `sidebar-deep`: the browser chrome sits above the head of the rail.
    *
    * This is not dark mode (DESIGN.md §83). */
-  --color-sidebar: #173f3a;
+  --color-sidebar: var(--color-theme-green);
   --color-sidebar-deep: #0a211e;
   --color-sidebar-ink: #ffffff;
   --color-sidebar-ink-muted: #9fb6ad;
@@ -399,6 +419,99 @@
 }
 
 /* ---------------------------------------------------------------------------
+ * Theme colours — DESIGN.md §5.1
+ *
+ * The brand, the rail and the greys move. A colour that says something about a
+ * record (verified, rejected, owed) is the same in every theme. Each palette keeps the floors stated in
+ * `@theme` (lowest across the five: white on primary 8.39:1, white on hover
+ * 6.67:1, primary on primary-soft 6.84:1, muted ink on the rail 4.99:1,
+ * accent on surface 3.66:1).
+ * ------------------------------------------------------------------------- */
+
+@layer base {
+  /* The greys. The default ones lean green, which only looks neutral beside
+   * green, so every other theme shares these instead.
+   *
+   *   ink 12.03:1 · secondary 6.87:1 · muted 5.46:1, 4.92:1 on surface-subtle
+   *   border-strong 3.63:1 on surface · 3.36:1 on canvas · 3.27:1 on subtle */
+  [data-theme] {
+    --color-surface-subtle: color-mix(in srgb, var(--color-primary) 6%, var(--color-surface));
+    --color-border: color-mix(in srgb, var(--color-primary) 13%, var(--color-surface));
+    --color-border-strong: #7e8795;
+    --color-ink: #2f3742;
+    --color-ink-secondary: #525b68;
+    --color-ink-muted: #626a77;
+    --color-ink-disabled: #7a818c;
+    --color-status-neutral-bg: var(--color-surface-subtle);
+    --color-status-neutral-fg: var(--color-ink-secondary);
+    --color-status-pending-bg: var(--color-surface-subtle);
+    --color-status-pending-fg: var(--color-ink-secondary);
+    /* Blue with the same orange: 5.1:1 on white. */
+    --color-chart-1: #2f6fb5;
+  }
+
+  [data-theme="blue"] {
+    --color-primary: var(--color-theme-blue);
+    --color-primary-hover: #265d9f;
+    --color-primary-pressed: #143a68;
+    --color-primary-soft: #dfe9f5;
+    --color-accent: #6486ae;
+    --color-sidebar: var(--color-theme-blue);
+    --color-sidebar-deep: #0c2747;
+    --color-sidebar-ink-muted: #b4cae3;
+    --color-sidebar-border: #2c619f;
+  }
+
+  [data-theme="navy"] {
+    --color-primary: var(--color-theme-navy);
+    --color-primary-hover: #2a406f;
+    --color-primary-pressed: #152341;
+    --color-primary-soft: #e0e5f0;
+    --color-accent: #6f82a8;
+    --color-sidebar: var(--color-theme-navy);
+    --color-sidebar-deep: #0d1629;
+    --color-sidebar-ink-muted: #a3b1cd;
+    --color-sidebar-border: #2e4472;
+  }
+
+  [data-theme="purple"] {
+    --color-primary: var(--color-theme-purple);
+    --color-primary-hover: #5b4297;
+    --color-primary-pressed: #38265f;
+    --color-primary-soft: #e9e4f5;
+    --color-accent: #8a78b8;
+    --color-sidebar: var(--color-theme-purple);
+    --color-sidebar-deep: #20153a;
+    --color-sidebar-ink-muted: #c0b4dd;
+    --color-sidebar-border: #5e4697;
+  }
+
+  [data-theme="plum"] {
+    --color-primary: var(--color-theme-plum);
+    --color-primary-hover: #7e365b;
+    --color-primary-pressed: #4f1e37;
+    --color-primary-soft: #f3e3ea;
+    --color-accent: #ab7089;
+    --color-sidebar: var(--color-theme-plum);
+    --color-sidebar-deep: #2e101f;
+    --color-sidebar-ink-muted: #d9b3c4;
+    --color-sidebar-border: #7f3b5e;
+  }
+
+  [data-theme="graphite"] {
+    --color-primary: var(--color-theme-graphite);
+    --color-primary-hover: #424e5c;
+    --color-primary-pressed: #242c35;
+    --color-primary-soft: #e5e8ec;
+    --color-accent: #7a8796;
+    --color-sidebar: var(--color-theme-graphite);
+    --color-sidebar-deep: #151a20;
+    --color-sidebar-ink-muted: #aab4c0;
+    --color-sidebar-border: #47535f;
+  }
+}
+
+/* ---------------------------------------------------------------------------
  * Base layer
  * ------------------------------------------------------------------------- */
 
@@ -479,8 +592,10 @@
    * and turned down. It re-points the brand tokens for one subtree, so the
    * button, the focus ring and the panel move together and no component
    * names a colour. White is 11.50:1 on `primary` and 9.89:1 on the head of
-   * the panel, which is its lowest: the fade only deepens. */
-  .sign-in-palette {
+   * the panel, which is its lowest: the fade only deepens.
+   *
+   * Only while the theme is the default green: a chosen one is worn here too. */
+  :root:not([data-theme]) .sign-in-palette {
     --color-primary: #0b4229;
     --color-primary-hover: #11573a;
     --color-primary-pressed: #062a19;
@@ -494,6 +609,9 @@
     --color-ink-secondary: #4b5a53;
     --color-ink-disabled: #6b7771;
     --color-border-strong: #87938d;
+  }
+
+  .sign-in-palette {
     --text-label: 14px;
   }
 
@@ -564,11 +682,11 @@
     position: relative;
     overflow: hidden;
     background-color: var(--color-surface);
-    box-shadow: 0 1px 2px rgba(10, 33, 30, 0.35);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--color-sidebar-deep) 35%, transparent);
   }
 
   .quick-action:hover {
-    box-shadow: 0 2px 6px rgba(10, 33, 30, 0.4);
+    box-shadow: 0 2px 6px color-mix(in srgb, var(--color-sidebar-deep) 40%, transparent);
   }
 
   /* The hover shine: one diagonal highlight sweeping left to right, not a
@@ -602,10 +720,10 @@
     background: linear-gradient(
       100deg,
       transparent 32%,
-      rgba(23, 63, 58, 0.1) 42%,
+      color-mix(in srgb, var(--color-primary) 10%, transparent) 42%,
       rgba(255, 255, 255, 0.95) 49%,
       rgba(255, 255, 255, 0.95) 51%,
-      rgba(23, 63, 58, 0.1) 58%,
+      color-mix(in srgb, var(--color-primary) 10%, transparent) 58%,
       transparent 68%
     );
     transform: translateX(-130%);
@@ -619,7 +737,7 @@
 
   .quick-action:active {
     background-color: var(--color-surface-subtle);
-    box-shadow: 0 1px 1px rgba(10, 33, 30, 0.45);
+    box-shadow: 0 1px 1px color-mix(in srgb, var(--color-sidebar-deep) 45%, transparent);
   }
 
   .quick-action:focus-visible {

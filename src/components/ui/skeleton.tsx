@@ -8,7 +8,7 @@
  * ## It is announced, not merely drawn
  *
  * Every skeleton region carries `aria-busy` and a polite live region, so the
- * state change reaches somebody who cannot see the grey blocks
+ * state change reaches somebody who cannot see the blocks
  * (docs/UI_IMPLEMENTATION_PLAN.md §J.2 #9). The visible blocks are
  * `aria-hidden`: a screen reader reading out twelve empty rectangles is
  * worse than silence.
@@ -20,7 +20,7 @@ export function Skeleton({ className = "" }: { className?: string }) {
   return (
     <span
       aria-hidden="true"
-      className={`block animate-pulse rounded-sm bg-surface-subtle ${className}`}
+      className={`block animate-pulse rounded-sm bg-skeleton ${className}`}
     />
   );
 }
@@ -68,7 +68,7 @@ export function TableSkeleton({
       label={label}
       className="overflow-hidden rounded-xl border border-border bg-surface"
     >
-      <div className="flex gap-lg border-b border-border bg-surface-subtle px-lg py-md">
+      <div className="flex gap-lg border-b border-border bg-table-header px-lg py-md">
         {Array.from({ length: columns }, (_, index) => (
           <Skeleton key={index} className="h-3 flex-1" />
         ))}

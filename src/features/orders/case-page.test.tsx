@@ -81,21 +81,23 @@ vi.mock("@/lib/api-client", () => {
   class ApiError extends Error {
     status = 500;
   }
+  const answer = (path: string, method?: string) => {
+    api.calls.push(`${method ?? "GET"} ${path}`);
+    const part = path.includes("/invoices")
+      ? "bills"
+      : path.endsWith("/report")
+        ? "report"
+        : path.endsWith("/samples")
+          ? "samples"
+          : "order";
+    if (api.fails.has(part)) return Promise.reject(new ApiError("down"));
+    return Promise.resolve(method ? { id: "i-9" } : api[part]);
+  };
   return {
     ApiError,
     apiBlob: () => Promise.resolve(new Blob()),
-    apiData: (path: string, options?: { method?: string }) => {
-      api.calls.push(`${options?.method ?? "GET"} ${path}`);
-      const part = path.includes("/invoices")
-        ? "bills"
-        : path.endsWith("/report")
-          ? "report"
-          : path.endsWith("/samples")
-            ? "samples"
-            : "order";
-      if (api.fails.has(part)) return Promise.reject(new ApiError("down"));
-      return Promise.resolve(options?.method ? { id: "i-9" } : api[part]);
-    },
+    apiData: (path: string, options?: { method?: string }) => answer(path, options?.method),
+    apiRequest: async (path: string) => ({ data: await answer(path) }),
   };
 });
 

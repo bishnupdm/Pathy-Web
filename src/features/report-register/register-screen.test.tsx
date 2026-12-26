@@ -80,7 +80,20 @@ vi.mock("@/lib/api-client", () => {
   class ApiError extends Error {}
   return {
     ApiError,
-    apiRequest: (_path: string, options: { query: Record<string, unknown> }) => {
+    apiRequest: (path: string, options: { query: Record<string, unknown> }) => {
+      if (path.endsWith("/summary")) {
+        api.summaries.push(options.query);
+        return Promise.resolve({
+          data: {
+            from: "",
+            to: "",
+            total: 1,
+            counts: { NEW: 1, IN_PROGRESS: 0, FINAL: 0, SIGNED_OFF: 0, AMENDED: 0 },
+            delivered: 0,
+            released: 0,
+          },
+        });
+      }
       api.lists.push(options.query);
       return api.fails
         ? Promise.reject(new ApiError("The server is unavailable."))
@@ -89,18 +102,7 @@ vi.mock("@/lib/api-client", () => {
             meta: { page: 1, pageSize: 25, total: api.rows.length },
           });
     },
-    apiData: (path: string, options?: { query?: Record<string, unknown> }) => {
-      if (!path.endsWith("/summary")) return Promise.resolve([]);
-      api.summaries.push(options?.query ?? {});
-      return Promise.resolve({
-        from: "",
-        to: "",
-        total: 1,
-        counts: { NEW: 1, IN_PROGRESS: 0, FINAL: 0, SIGNED_OFF: 0, AMENDED: 0 },
-        delivered: 0,
-        released: 0,
-      });
-    },
+    apiData: () => Promise.resolve([]),
   };
 });
 

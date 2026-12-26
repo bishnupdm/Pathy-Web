@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 
 import { AuthProvider } from "@/lib/auth-context";
+import { THEME_SCRIPT } from "@/lib/theme-script";
 import { appConfig } from "@/config/app";
 
 import "./globals.css";
@@ -41,7 +42,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   // One of the three literals that cannot live in `globals.css` (DESIGN.md
-  // §93). Must track `--color-primary`; the others are in `app/manifest.ts`.
+  // §93). Must track `--color-theme-green`; the others are in `app/manifest.ts`.
   themeColor: "#173f3a",
   width: "device-width",
   initialScale: 1,
@@ -52,7 +53,11 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${inter.variable} h-full`}>
+    // The script below sets `data-theme` before React takes over the page.
+    <html lang="en" className={`${inter.variable} h-full`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="min-h-full">
         <AuthProvider>{children}</AuthProvider>
       </body>

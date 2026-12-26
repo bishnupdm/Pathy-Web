@@ -22,14 +22,15 @@ export function DashboardSkeleton() {
 
       <div className="grid gap-lg desktop:grid-cols-2">
         {Array.from({ length: 2 }, (_, panel) => (
-          <div
-            key={panel}
-            className="flex flex-col gap-lg rounded-xl border border-border bg-surface p-xl"
-          >
-            <Skeleton className="h-5 w-[200px]" />
-            {Array.from({ length: 4 }, (_, row) => (
-              <Skeleton key={row} className="h-8" />
-            ))}
+          <div key={panel} className="overflow-hidden rounded-xl border border-border bg-surface">
+            <div className="border-b border-border bg-card-header px-xl py-md">
+              <Skeleton className="h-5 w-[200px]" />
+            </div>
+            <div className="flex flex-col gap-lg p-xl">
+              {Array.from({ length: 4 }, (_, row) => (
+                <Skeleton key={row} className="h-8" />
+              ))}
+            </div>
           </div>
         ))}
       </div>

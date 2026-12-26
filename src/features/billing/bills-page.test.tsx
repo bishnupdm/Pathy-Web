@@ -76,18 +76,21 @@ vi.mock("@/lib/api-client", () => {
   class ApiError extends Error {}
   return {
     ApiError,
-    apiRequest: () =>
-      api.fails
+    apiRequest: (path: string) => {
+      if (path.endsWith("/summary")) {
+        api.summaries += 1;
+        return Promise.resolve({
+          data: { count: 2, billed: "1600.00", received: "1100.00", due: "500.00" },
+        });
+      }
+      return api.fails
         ? Promise.reject(new ApiError("The server is unavailable."))
         : Promise.resolve({
             data: api.rows,
             meta: { page: 1, pageSize: 25, total: api.rows.length },
-          }),
+          });
+    },
     apiData: (path: string, options?: { body?: unknown }) => {
-      if (path.endsWith("/summary")) {
-        api.summaries += 1;
-        return Promise.resolve({ count: 2, billed: "1600.00", received: "1100.00", due: "500.00" });
-      }
       api.posted.push({ path, body: options?.body });
       return Promise.resolve({ id: "pay-1", paymentNumber: "RCP-2026-000001", amount: "500.00" });
     },

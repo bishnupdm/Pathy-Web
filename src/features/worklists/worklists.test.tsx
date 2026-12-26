@@ -402,6 +402,7 @@ describe("awaiting generation", () => {
       data: [order("o-1", "ORD-2026-00982")],
       meta: { total: 1 },
     };
+    answers.current["/api/v1/orders/o-1/report"] = null;
     await renderReports();
 
     await waitFor(() => {
