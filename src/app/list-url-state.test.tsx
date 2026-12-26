@@ -31,7 +31,8 @@ vi.mock("@/lib/api-client", () => ({
     requests.push(query === "" ? path : `${path}?${query}`);
     return Promise.resolve({ data: [], meta: { page: 1, pageSize: 25, total: 0 } });
   },
-  apiData: () => Promise.resolve([]),
+  apiData: (path: string) =>
+    Promise.resolve(path.endsWith("/orders/summary") ? { total: 0, counts: {} } : []),
   apiBlob: () => Promise.resolve(new Blob()),
 }));
 

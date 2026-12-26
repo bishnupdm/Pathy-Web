@@ -1,3 +1,4 @@
+import type { InvoiceStatus } from "@/features/billing/types";
 import type { Patient } from "@/features/patients/types";
 
 /** Which discipline a test reports in — re-exported from the result feature. */
@@ -126,6 +127,21 @@ export interface OrderSummary {
     doctor?: { id: string; name: string } | null;
   } | null;
   branch?: { id: string; name: string } | null;
+}
+
+/** A row of `GET /api/v1/orders`: the order, plus what the cases list says of it. */
+export interface CaseRow extends OrderSummary {
+  tests: { name: string }[];
+  /** Tests still standing, and how many of them are reported. */
+  lines: { total: number; reported: number };
+  /** The standing bill. Null is "not billed"; absent is "you may not see". */
+  bill?: { id: string; status: InvoiceStatus; balanceAmount: string } | null;
+}
+
+/** `GET /api/v1/orders/summary`: how many cases are at each status. */
+export interface CaseSummary {
+  total: number;
+  counts: Record<OrderStatus, number>;
 }
 
 /** The shape `GET /api/v1/orders/:id` returns: a summary plus its lines. */

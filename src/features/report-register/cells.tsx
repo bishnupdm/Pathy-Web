@@ -3,8 +3,8 @@ import { STAGE_LABEL, STAGE_TONE } from "./types";
 import type { RegisterRow } from "./types";
 
 /**
- * What a registration is for and how far it has got, as the reports list and
- * a patient's history both show it.
+ * What a registration is for and how far it has got, as the reports list, the
+ * cases list and a patient's history show it.
  */
 type StageRow = Pick<RegisterRow, "stage" | "report">;
 
@@ -14,7 +14,11 @@ type StageRow = Pick<RegisterRow, "stage" | "report">;
  * The full list is on the title. The bar repeats the figure beside it and is
  * hidden from assistive technology.
  */
-export function TestsCell({ row }: { row: Pick<RegisterRow, "items" | "lines"> }) {
+export function TestsCell({
+  row,
+}: {
+  row: { items: readonly { name: string }[]; lines: RegisterRow["lines"] };
+}) {
   const names = row.items.map((item) => item.name).join(", ");
   const { reported, total } = row.lines;
 
@@ -28,20 +32,22 @@ export function TestsCell({ row }: { row: Pick<RegisterRow, "items" | "lines"> }
       <span className="truncate text-small text-ink" title={names}>
         {names}
       </span>
-      <span className="flex items-center gap-sm text-caption whitespace-nowrap text-ink-muted">
-        <span
-          aria-hidden="true"
-          className="h-1 w-10 overflow-hidden min-[1280px]:w-16 rounded-pill bg-border"
-        >
+      {total === 0 ? null : (
+        <span className="flex items-center gap-sm text-caption whitespace-nowrap text-ink-muted">
           <span
-            className="block h-full rounded-pill bg-status-completed-fg"
-            style={{ width: `${String(total === 0 ? 0 : (reported / total) * 100)}%` }}
-          />
+            aria-hidden="true"
+            className="h-1 w-10 overflow-hidden min-[1280px]:w-16 rounded-pill bg-border"
+          >
+            <span
+              className="block h-full rounded-pill bg-status-completed-fg"
+              style={{ width: `${String((reported / total) * 100)}%` }}
+            />
+          </span>
+          <span data-numeric>
+            {reported}/{total} reported
+          </span>
         </span>
-        <span data-numeric>
-          {reported}/{total} reported
-        </span>
-      </span>
+      )}
     </span>
   );
 }

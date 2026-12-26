@@ -7,6 +7,7 @@ import { ApiError, apiData } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
 import { tabHref } from "@/features/operations/tabs";
 import { branchFilter, useBranch } from "@/lib/branch-context";
+import { todayIso } from "@/lib/format";
 import { formatMoney } from "@/lib/money";
 import { landingPath } from "@/components/shell/landing";
 import { Alert } from "@/components/ui/alert";
@@ -187,7 +188,8 @@ export default function DashboardPage() {
             label: "Cases today",
             value: String(orders.today),
             support: `${String(orders.active)} still in progress`,
-            href: "/orders",
+            // The list opens on a week, and this figure is one day.
+            href: `/orders?from=${todayIso()}&to=${todayIso()}`,
           },
         ]
       : []),
@@ -308,7 +310,8 @@ export default function DashboardPage() {
             title: "Urgent and STAT cases",
             empty: "No urgent cases are open.",
             trailingLabel: "Waiting",
-            viewAllHref: "/orders",
+            // Any date: an urgent case left from last week is still urgent.
+            viewAllHref: "/orders?sort=URGENT&from=&to=",
             rows: orders.urgent.map((order) => ({
               key: order.id,
               href: `/orders/${order.id}`,

@@ -37,8 +37,8 @@ import { Pagination } from "@/components/ui/pagination";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import { Tabs } from "@/components/ui/tabs";
 import { SortSelect } from "@/components/ui/sort-select";
-import { StatusBadge } from "@/components/status-badge";
 import { useCatalogueOptions } from "@/features/master-data/use-catalogue-options";
+import { PRIORITY_EDGE, PriorityBadge } from "@/features/orders/priority";
 import { PRIORITY_LABEL } from "@/features/orders/types";
 import { PatientHoverLink } from "@/features/patients/patient-link";
 import { ageSex } from "@/features/patients/types";
@@ -473,17 +473,10 @@ export function RegisterScreen() {
               // treats a falsy href as "this row does not navigate".
               rowHref={(row) => entryTarget(row) ?? ""}
               density="compact"
-              // A second reading of what the row already says in words
-              // (docs/DESIGN.md §6). A shadow, because a border on the row
-              // pushes the header out of line with it.
               rowClassName={(row) =>
                 row.stage === "AMENDED"
                   ? "[&>td:first-child]:shadow-[inset_3px_0_0_var(--color-error)]"
-                  : row.priority === "STAT"
-                    ? "[&>td:first-child]:shadow-[inset_3px_0_0_var(--color-warning)]"
-                    : row.priority === "URGENT"
-                      ? "[&>td:first-child]:shadow-[inset_3px_0_0_var(--color-warning-fill)]"
-                      : ""
+                  : PRIORITY_EDGE[row.priority]
               }
               caption="Reporting register"
               loading={list.loading}
@@ -547,13 +540,7 @@ function RegCell({ row, showBranch }: { row: RegisterRow; showBranch: boolean })
               {row.branch.code}
             </span>
           ) : null}
-          {/* A badge on every row would make the urgent ones invisible. Said in
-          words, never by tint alone (docs/DESIGN.md §6). */}
-          {row.priority === "ROUTINE" ? null : (
-            <StatusBadge tone="verification" size="sm">
-              {PRIORITY_LABEL[row.priority]}
-            </StatusBadge>
-          )}
+          <PriorityBadge priority={row.priority} />
         </span>
       ) : null}
     </span>
