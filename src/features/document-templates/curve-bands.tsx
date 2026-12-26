@@ -20,7 +20,7 @@ import {
   curveInk,
   withAlpha,
 } from "./curve-geometry";
-import type { ChromeFooter, ChromeHeader, DocumentChrome } from "./types";
+import type { ChromeFooter, ChromeHeader, DocumentChrome, ContactGlyph } from "./types";
 
 /**
  * The designed letterhead, drawn in the browser
@@ -41,6 +41,16 @@ import type { ChromeFooter, ChromeHeader, DocumentChrome } from "./types";
  * screens exactly as it did before.
  */
 
+const CONTACT_ORDER: ContactGlyph[] = ["PHONE", "EMAIL", "PLACE", "WEB"];
+
+/** What an unfilled contact detail says while editing. Never printed. */
+export const CONTACT_PROMPTS: Record<ContactGlyph, string> = {
+  PHONE: "Add a phone number",
+  EMAIL: "Add an email",
+  PLACE: "Add an address",
+  WEB: "Add a website",
+};
+
 export function CurveHeader({
   chrome,
   header,
@@ -53,7 +63,11 @@ export function CurveHeader({
   style: CSSProperties;
 }) {
   const ink = curveInk(chrome.palette);
-  const rows = contactRows(header);
+  const filled = contactRows(header);
+  const rows = [
+    ...filled,
+    ...(edit?.emptyContacts ?? []).map((glyph) => ({ glyph, value: "" })),
+  ].sort((a, b) => CONTACT_ORDER.indexOf(a.glyph) - CONTACT_ORDER.indexOf(b.glyph));
 
   return (
     <Selectable
@@ -176,7 +190,7 @@ export function CurveHeader({
             color: chrome.palette.text,
           }}
         >
-          {rows.map((row, index) => (
+          {rows.map((row) => (
             <li key={row.glyph} style={{ display: "flex", alignItems: "center", gap: "2mm" }}>
               <svg
                 viewBox="0 0 24 24"
@@ -191,8 +205,9 @@ export function CurveHeader({
                 />
               </svg>
               <EditableText
-                field={`branding.contact.${String(index)}`}
+                field={`branding.contact.${row.glyph}`}
                 value={row.value}
+                placeholder={CONTACT_PROMPTS[row.glyph]}
                 edit={edit}
               />
             </li>

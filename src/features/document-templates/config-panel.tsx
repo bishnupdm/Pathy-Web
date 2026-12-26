@@ -107,6 +107,7 @@ export function ConfigPanel({
   signatoryBranchId,
   onTemplate,
   onBranding,
+  prepareImage,
   onImageChanged,
 }: {
   documentType: DocumentType;
@@ -119,6 +120,8 @@ export function ConfigPanel({
   signatoryBranchId: string | null;
   onTemplate: (changes: Partial<DocumentTemplate>) => void;
   onBranding: (changes: Partial<Branding>) => void;
+  /** Gives a branch its own template first, when it has none. */
+  prepareImage: () => Promise<void>;
   onImageChanged: (updated: unknown) => void;
 }) {
   const bodyFields = BODY_FIELDS[documentType];
@@ -232,6 +235,15 @@ export function ConfigPanel({
             }}
           />
           <ColorWell
+            label="Accent colour"
+            value={branding.accentColor}
+            fallback={template.theme === "CURVE" ? "#17b3a3" : "#16181d"}
+            disabled={!editable}
+            onChange={(value) => {
+              onBranding({ accentColor: value });
+            }}
+          />
+          <ColorWell
             label="Body text"
             value={branding.textColor}
             fallback="#16181d"
@@ -275,6 +287,21 @@ export function ConfigPanel({
           }}
         />
 
+        {template.headerMode === "BUILT" ? (
+          <ChoiceRow
+            label="Design"
+            value={template.theme}
+            disabled={!editable}
+            options={[
+              { value: "CURVE", label: "Designed" },
+              { value: "CLASSIC", label: "Plain" },
+            ]}
+            onChange={(value) => {
+              onTemplate({ theme: value });
+            }}
+          />
+        ) : null}
+
         {template.headerMode === "UPLOAD" || template.headerFileId !== null ? (
           <ImageUpload
             label="Header design"
@@ -282,6 +309,7 @@ export function ConfigPanel({
             path={`/api/v1/document-templates/${documentType}/image${scopeQuery === "" ? "?" : `${scopeQuery}&`}band=HEADER`}
             present={template.headerFileId !== null}
             disabled={!editable}
+            prepare={prepareImage}
             onChanged={onImageChanged}
           />
         ) : null}
@@ -294,6 +322,7 @@ export function ConfigPanel({
               path={`/api/v1/document-templates/${documentType}/image${scopeQuery === "" ? "?" : `${scopeQuery}&`}band=PAGE`}
               present={template.pageImageFileId !== null}
               disabled={!editable}
+              prepare={prepareImage}
               onChanged={onImageChanged}
             />
 
@@ -346,7 +375,7 @@ export function ConfigPanel({
                   onTemplate({ headerFit: value });
                 }}
               />
-            ) : (
+            ) : template.theme === "CURVE" ? null : (
               <ChoiceRow
                 label="Arrangement"
                 value={template.headerLayout}
@@ -463,6 +492,7 @@ export function ConfigPanel({
             path={`/api/v1/document-templates/${documentType}/image${scopeQuery === "" ? "?" : `${scopeQuery}&`}band=FOOTER`}
             present={template.footerFileId !== null}
             disabled={!editable}
+            prepare={prepareImage}
             onChanged={onImageChanged}
           />
         ) : null}

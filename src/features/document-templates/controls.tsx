@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useState } from "react";
 import type { ReactNode } from "react";
 
 /**
@@ -64,6 +64,10 @@ export function Toggle({
  * competitor's screen this was measured against asks for the same thing in
  * centimetres; millimetres are the finer of the two and the one every
  * stylesheet in this project is already written in.
+ *
+ * What is being typed is held here until it is a size the page can take.
+ * Correcting it per keystroke turned "25" into 35 wherever the smallest
+ * size is 3: the "2" became a 3 before the "5" arrived.
  */
 export function Millimetres({
   label,
@@ -81,6 +85,8 @@ export function Millimetres({
   onChange: (value: number) => void;
 }) {
   const id = useId();
+  /** What is in the box while somebody types. Null shows the value. */
+  const [typed, setTyped] = useState<string | null>(null);
 
   return (
     <div className="flex items-center justify-between gap-md py-xs">
@@ -95,13 +101,19 @@ export function Millimetres({
           step={0.5}
           min={min}
           max={max}
-          value={value}
+          value={typed ?? value}
           disabled={disabled}
           onChange={(event) => {
-            const next = Number(event.target.value);
-            // A cleared field reads as NaN; holding the current value keeps
-            // the preview from collapsing while somebody retypes a number.
-            if (!Number.isNaN(next)) onChange(clamp(next, min, max));
+            setTyped(event.target.value);
+            const next = measurement(event.target.value);
+            if (next !== null && next === clamp(next, min, max)) onChange(next);
+          }}
+          onBlur={() => {
+            // A size outside the limits becomes the nearest one allowed; an
+            // emptied box goes back to the size it had.
+            const next = typed === null ? null : measurement(typed);
+            if (next !== null && clamp(next, min, max) !== value) onChange(clamp(next, min, max));
+            setTyped(null);
           }}
           className="h-8 w-20 rounded-md border border-border-strong bg-surface px-sm text-right text-small text-ink tabular-nums"
         />
@@ -135,12 +147,18 @@ export function ColorWell({
 }) {
   const id = useId();
   const shown = value ?? fallback;
+  /** What is in the box while it is not a colour yet. */
+  const [typed, setTyped] = useState<string | null>(null);
 
   return (
     <div className="flex items-center justify-between gap-md py-xs">
       <label htmlFor={id} className="min-w-0 text-small text-ink">
         {label}
-        {value === null ? <span className="block text-caption text-ink-muted">Default</span> : null}
+        {typed !== null ? (
+          <span className="block text-caption text-error">Use a code like {fallback}</span>
+        ) : value === null ? (
+          <span className="block text-caption text-ink-muted">Default</span>
+        ) : null}
       </label>
       <span className="flex shrink-0 items-center gap-xs">
         <input
@@ -149,19 +167,28 @@ export function ColorWell({
           value={shown}
           disabled={disabled}
           onChange={(event) => {
+            setTyped(null);
             onChange(event.target.value.toLowerCase());
           }}
           className="size-8 cursor-pointer rounded-md border border-border-strong bg-surface p-[2px]"
         />
         <input
           type="text"
-          value={value ?? ""}
+          value={typed ?? value ?? ""}
+          aria-invalid={typed !== null}
           placeholder={fallback}
           disabled={disabled}
           spellCheck={false}
           onChange={(event) => {
             const next = event.target.value.trim().toLowerCase();
-            onChange(next === "" ? null : next);
+            const color = next === "" ? null : hexColor(next);
+            // Only a whole colour goes further. Half of one drew nothing and
+            // was refused on Save.
+            setTyped(next !== "" && color === null ? event.target.value : null);
+            if (next === "" || color !== null) onChange(color);
+          }}
+          onBlur={() => {
+            setTyped(null);
           }}
           aria-label={`${label} hex value`}
           className="h-8 w-24 rounded-md border border-border-strong bg-surface px-sm text-small text-ink tabular-nums"
@@ -255,7 +282,10 @@ export function ChoiceRow<T extends string>({
                 event.currentTarget.querySelector("input")?.focus({ preventScroll: true });
               }}
               className={
-                "cursor-pointer rounded-md border px-sm py-[5px] text-caption transition-colors duration-fast " +
+                // `relative` keeps the hidden radio inside its chip. Without it
+                // the radio sits far down the page, and moving to it with the
+                // arrow keys scrolled the whole application out of view.
+                "relative cursor-pointer rounded-md border px-sm py-[5px] text-caption transition-colors duration-fast " +
                 (selected
                   ? "border-primary bg-primary-soft text-primary"
                   : "border-border-strong bg-surface text-ink-secondary hover:bg-surface-subtle") +
@@ -280,6 +310,19 @@ export function ChoiceRow<T extends string>({
       </div>
     </div>
   );
+}
+
+/** `#17b3a3`, with or without the `#`. Null for anything else. */
+function hexColor(text: string): string | null {
+  const digits = text.replace(/^#/, "");
+  return /^[0-9a-f]{6}$/.test(digits) ? `#${digits}` : null;
+}
+
+/** `Number("")` is 0, which is a size; an empty box is not. */
+function measurement(text: string): number | null {
+  if (text.trim() === "") return null;
+  const value = Number(text);
+  return Number.isNaN(value) ? null : value;
 }
 
 function clamp(value: number, min: number, max: number): number {

@@ -2,8 +2,10 @@
 
 import { useCallback, useMemo, useState } from "react";
 
+import { CONTACT_FIELDS, claimEntries, contactEntries } from "./apply-draft";
+import type { DraftResolution } from "./apply-draft";
 import type { ChromeEdit } from "./editable";
-import type { Branding, DocumentTemplate } from "./types";
+import type { Branding, ContactGlyph, DocumentTemplate } from "./types";
 
 /**
  * Turning a click on the document into a change to the model
@@ -17,15 +19,15 @@ import type { Branding, DocumentTemplate } from "./types";
  * that key writes to. One table, in one place — which is also what makes
  * the inspector and the inline editor agree about what a click selects.
  *
- * ## The contact rows are resolved, not indexed
+ * ## Rows are named, not counted
  *
  * `ChromeHeader.contact` arrives already filtered: a laboratory with no
- * email has three rows, not four with a gap. So row 1 is not "email" — it
- * is whatever survived the filter. Rebuilding the same order from the
- * branding and the template's toggles is what lets a click on the second
- * row write to the field actually under it. Reading the index as a fixed
- * position is the bug this exists to avoid, and it would silently move a
- * laboratory's address into its email.
+ * email has three rows, not four with a gap. So a contact row is named by
+ * its kind, and a claim by the list it was drawn from. `contactEntries` and `claimEntries` in
+ * `apply-draft.ts` build the rows on the page and say which field each came
+ * from, so an edit writes to the field actually under it.
+ * Do not rebuild either list here: a second copy is how an edit lands in
+ * the wrong column.
  */
 
 /** A field the inspector knows how to describe. */
@@ -56,40 +58,72 @@ export interface DocumentEditor extends ChromeEdit {
 export function useEditor({
   branding,
   template,
+  resolution,
   onBranding,
   onTemplate,
+  onOpen,
 }: {
   branding: Branding | null;
   template: DocumentTemplate | null;
+  /** Which values the branch supplies. Null until the preview arrives. */
+  resolution: DraftResolution | null;
   onBranding: (changes: Partial<Branding>) => void;
   onTemplate: (changes: Partial<DocumentTemplate>) => void;
+  /** A band's settings were opened. */
+  onOpen: () => void;
 }): DocumentEditor {
   const [selected, setSelected] = useState<string | null>(null);
+  /** The band whose settings are open. */
+  const [band, setBand] = useState<string | null>(null);
+
+  /** The contact rows printed, each saying whether the branch owns it. */
+  const contacts = useMemo(
+    () =>
+      branding === null || template === null || resolution === null
+        ? []
+        : contactEntries(resolution, branding, template),
+    [branding, resolution, template],
+  );
+
+  /** Contact rows the template shows and nobody has filled in. */
+  const emptyContacts = useMemo<ContactGlyph[]>(() => {
+    if (template === null || resolution === null || !template.headerShowContact) return [];
+
+    return CONTACT_KINDS.filter(
+      (kind) =>
+        !contacts.some((row) => row.kind === kind) &&
+        (kind !== "PLACE" || template.headerShowAddress) &&
+        (kind !== "WEB" || template.headerShowWebsite),
+    );
+  }, [contacts, resolution, template]);
+
+  /** What each claim writes to: those printed, then the empty badge slots. */
+  const badgeFields = useMemo<(keyof DocumentTemplate | null)[]>(() => {
+    if (template === null || resolution === null) return [];
+
+    const printed = claimEntries(resolution, template).map((entry) => entry.field);
+    if (printed.length >= BADGE_COLUMNS.length) return printed;
+    return [...printed, ...BADGE_COLUMNS.filter((column) => !printed.includes(column))];
+  }, [resolution, template]);
 
   /**
-   * The branding fields behind the header's contact rows, in print order.
+   * Whether the branch supplied what is printed there.
    *
-   * Exactly the order and the filtering `DocumentTemplatesService.snapshotOf`
-   * applies, because the rows on screen came from it. If that order changes
-   * there, it changes here — the two are a pair, and a comment at each end
-   * is cheaper than a defect that moves one laboratory's address into
-   * another field.
+   * Such a value is not this screen's to change. Letting it be typed over
+   * wrote one branch's telephone number into the whole laboratory's
+   * branding, and changed nothing on the page.
    */
-  const contactFields = useMemo<(keyof Branding)[]>(() => {
-    if (branding === null || template === null) return [];
-
-    const candidates: [keyof Branding, boolean][] = [
-      ["phone", branding.phone !== null && branding.phone !== ""],
-      ["email", branding.email !== null && branding.email !== ""],
-      ["address", branding.address !== null && branding.address !== ""],
-      [
-        "website",
-        template.headerShowWebsite && branding.website !== null && branding.website !== "",
-      ],
-    ];
-
-    return candidates.filter(([, present]) => present).map(([field]) => field);
-  }, [branding, template]);
+  const locked = useCallback(
+    (field: string) => {
+      if (field === "branding.name") return (resolution?.branch.legalName ?? null) !== null;
+      if (field.startsWith(CONTACT)) {
+        return contacts.some((row) => row.field === null && `${CONTACT}${row.kind}` === field);
+      }
+      if (field.startsWith(BADGE)) return badgeFields[indexOf(field, BADGE)] === null;
+      return false;
+    },
+    [badgeFields, contacts, resolution],
+  );
 
   const setText = useCallback(
     (field: string, value: string) => {
@@ -104,21 +138,17 @@ export function useEditor({
         return;
       }
 
-      if (field.startsWith("branding.contact.")) {
-        const index = Number(field.slice("branding.contact.".length));
-        const target = contactFields[index];
-        // A row whose field cannot be resolved is left alone rather than
-        // written to a guess. It can only happen if the chrome and the
-        // branding are momentarily out of step — mid-save, say — and
-        // writing the wrong column would be far worse than dropping an edit.
-        if (target !== undefined) onBranding({ [target]: next } as Partial<Branding>);
+      if (field.startsWith(CONTACT)) {
+        const kind = CONTACT_KINDS.find((each) => `${CONTACT}${each}` === field);
+        if (kind !== undefined && !locked(field)) {
+          onBranding({ [CONTACT_FIELDS[kind]]: next } as Partial<Branding>);
+        }
         return;
       }
 
-      if (field.startsWith("footer.badge.")) {
-        const index = Number(field.slice("footer.badge.".length));
-        const column = BADGE_COLUMNS[index];
-        if (column !== undefined) onTemplate({ [column]: next } as Partial<DocumentTemplate>);
+      if (field.startsWith(BADGE)) {
+        const column = badgeFields[indexOf(field, BADGE)] ?? null;
+        if (column !== null) onTemplate({ [column]: next } as Partial<DocumentTemplate>);
         return;
       }
 
@@ -126,19 +156,46 @@ export function useEditor({
         onTemplate({ footerDisclaimerText: next });
       }
     },
-    [contactFields, onBranding, onTemplate],
+    [badgeFields, locked, onBranding, onTemplate],
   );
 
-  const select = useCallback((field: string | null) => {
-    setSelected(field);
-  }, []);
+  /*
+   * Clicking a band opens its settings. Clicking text inside one does not
+   * open them, and does not close them either: the panel coming and going
+   * moves the page sideways under the pointer.
+   */
+  const select = useCallback(
+    (field: string | null) => {
+      setSelected(field);
+      if (field === null) {
+        setBand(null);
+      } else if (field in INSPECTORS) {
+        setBand(field);
+        onOpen();
+      } else {
+        const owner = field.startsWith("footer.") ? "footer" : "header";
+        setBand((open) => (open === null ? null : owner));
+      }
+    },
+    [onOpen],
+  );
 
   return {
     selected,
     select,
     setText,
-    target: selected === null ? null : (INSPECTORS[selected] ?? null),
+    locked,
+    emptyContacts,
+    target: band === null ? null : (INSPECTORS[band] ?? null),
   };
+}
+
+const CONTACT = "branding.contact.";
+const CONTACT_KINDS: ContactGlyph[] = ["PHONE", "EMAIL", "PLACE", "WEB"];
+const BADGE = "footer.badge.";
+
+function indexOf(field: string, prefix: string): number {
+  return Number(field.slice(prefix.length));
 }
 
 /**

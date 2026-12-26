@@ -54,7 +54,7 @@ export function PreviewPane({
   chrome,
   document,
   refreshing,
-  unsaved,
+  compact,
   edit,
 }: {
   documentType: DocumentType;
@@ -64,17 +64,9 @@ export function PreviewPane({
   refreshing: boolean;
   /** Editing, when the workspace is in edit mode. */
   edit?: ChromeEdit;
-  /**
-   * There are edits this drawing does not include.
-   *
-   * Deliberately a different state from `refreshing`, and worded
-   * differently: "updating…" promises the page is about to catch up, and
-   * nothing this screen does will make it, because the preview is drawn
-   * from what the server has and the edits are not saved yet.
-   */
-  unsaved: boolean;
+  /** Settings are open below this on a small screen, so room is short. */
+  compact: boolean;
 }) {
-  const stale = refreshing || unsaved;
   const tray = useRef<HTMLDivElement>(null);
   /** An explicit zoom, or null to keep fitting the tray. */
   const [zoom, setZoom] = useState<number | null>(null);
@@ -123,6 +115,19 @@ export function PreviewPane({
 
   const scale = zoom ?? fit;
 
+  /** Bands whose contents do not fit the height they were given. */
+  const [crowded, setCrowded] = useState<string[]>([]);
+
+  useLayoutEffect(() => {
+    const element = tray.current;
+    if (element === null) return;
+
+    const next = [...element.querySelectorAll<HTMLElement>("[data-doc-band]")]
+      .filter(overflows)
+      .map((band) => band.dataset.docBand ?? "");
+    setCrowded((current) => (current.join() === next.join() ? current : next));
+  }, [chrome, edit, scale]);
+
   /** The stop nearest the current scale, so `Fit` can be stepped away from. */
   const index = Math.max(
     0,
@@ -134,17 +139,19 @@ export function PreviewPane({
   };
 
   return (
-    <section className="flex min-h-0 min-w-0 flex-col" aria-label="Document preview">
-      <div className="flex items-center justify-between gap-md border-b border-border px-lg py-sm">
+    <section className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label="Document preview">
+      <div
+        className={`${compact ? "hidden desktop:flex" : "flex"} items-center justify-between gap-md border-b border-border px-lg py-sm`}
+      >
         <div className="flex min-w-0 items-baseline gap-sm">
           <span className="text-label text-ink">Preview</span>
           <span className="truncate text-caption text-ink-muted">
-            {chrome.page.size} · sample data ·{" "}
+            {chrome.page.size} · sample data
             {/* A full-bleed letterhead is clipped to a page on screen, so
                 the pane says which page this is rather than letting a
                 reader think the rest of the report went missing. */}
-            {chrome.pageImage === null ? "" : "page 1 · "}
-            {unsaved ? "unsaved changes not shown" : refreshing ? "updating…" : "up to date"}
+            {chrome.pageImage === null ? "" : " · page 1"}
+            {refreshing ? " · updating…" : ""}
           </span>
         </div>
 
@@ -179,6 +186,17 @@ export function PreviewPane({
         </div>
       </div>
 
+      {crowded.length === 0 ? null : (
+        <p
+          role="status"
+          className="border-b border-border bg-warning-soft px-lg py-sm text-caption text-warning"
+        >
+          The {crowded.join(" and the ")} {crowded.length === 1 ? "is" : "are"} too short for what
+          is in {crowded.length === 1 ? "it" : "them"}, so it will print over the rest of the page.
+          Make the band taller, or show less in it.
+        </p>
+      )}
+
       <div
         ref={tray}
         // `contain: content` — layout, paint and style. The tray has a
@@ -186,16 +204,12 @@ export function PreviewPane({
         // carry containment; `.template-paper` cannot size itself and so
         // cannot contain its own scaled child.
         className="[contain:content] min-h-0 flex-1 overflow-auto bg-canvas px-lg py-lg"
-        // `aria-busy` rather than replacing the sheet with a spinner: the
-        // document on screen is still a true rendering of the last saved
-        // state, and blanking it on every keystroke would make the preview
-        // flicker through every edit.
-        aria-busy={stale}
+        aria-busy={refreshing}
       >
         <div className="flex justify-center">
           <div
             className="template-paper"
-            style={{ "--template-fit": scale, opacity: stale ? 0.75 : 1 } as CSSProperties}
+            style={{ "--template-fit": scale, opacity: refreshing ? 0.75 : 1 } as CSSProperties}
           >
             {documentType === "REPORT" ? (
               <ReportSheet document={document as ReportDocument} chrome={chrome} edit={edit} />
@@ -209,4 +223,28 @@ export function PreviewPane({
       </div>
     </section>
   );
+}
+
+/**
+ * Whether a band's printed contents are taller than the band.
+ *
+ * Measured on a copy with the "Add a…" prompts taken out, because those are
+ * on the page only while it is being edited.
+ */
+function overflows(band: HTMLElement): boolean {
+  const copy = band.cloneNode(true) as HTMLElement;
+  for (const prompt of copy.querySelectorAll("[data-doc-empty]")) {
+    (prompt.closest("li") ?? prompt).remove();
+  }
+  copy.style.visibility = "hidden";
+  band.after(copy);
+
+  const box = copy.getBoundingClientRect();
+  const spills = [...copy.children].some((child) => {
+    if (window.getComputedStyle(child).position === "absolute") return false;
+    const rect = child.getBoundingClientRect();
+    return rect.height > 0 && (rect.top < box.top - 1 || rect.bottom > box.bottom + 1);
+  });
+  copy.remove();
+  return spills;
 }

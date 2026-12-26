@@ -1,4 +1,4 @@
-import type { ChromeFooter, ChromeHeader, ChromePalette } from "./types";
+import type { ChromeFooter, ChromeHeader, ChromePalette, ContactGlyph } from "./types";
 
 /**
  * The designed letterhead's geometry — **a verbatim mirror** of the
@@ -77,8 +77,6 @@ export const CURVE_FOOTER_SWEEP = "M0,100 L100,100 L100,42 C70,60 32,66 0,56 Z";
  * because an icon list with a missing glyph reads as a bullet that failed
  * to load.
  */
-export type ContactGlyph = "PHONE" | "EMAIL" | "PLACE" | "WEB";
-
 export interface ContactRow {
   glyph: ContactGlyph;
   value: string;
@@ -91,12 +89,14 @@ export interface ContactRow {
  * configured and the template shows, in that order — so this walks the
  * glyphs alongside it rather than re-deciding what is present. A laboratory
  * with no website gets three rows and three glyphs, never four with a gap.
+ * `contactKinds` says which is which; position is only the fallback, for a
+ * version stored before it existed.
  */
 export function contactRows(header: ChromeHeader): ContactRow[] {
   const glyphs: ContactGlyph[] = ["PHONE", "EMAIL", "PLACE", "WEB"];
 
   return header.contact.map((value, index) => ({
-    glyph: glyphs[index] ?? "WEB",
+    glyph: header.contactKinds?.[index] ?? glyphs[index] ?? "WEB",
     value,
   }));
 }

@@ -1,7 +1,9 @@
 import type {
   Branding,
   ChromePalette,
+  ContactGlyph,
   DocumentChrome,
+  DocumentFont,
   DocumentTemplate,
   DocumentTheme,
 } from "./types";
@@ -22,6 +24,35 @@ export interface DraftResolution {
     footerText: string | null;
   };
   fallback: Record<DocumentTheme, ChromePalette>;
+  /** What each typeface is drawn in. */
+  fontStacks?: Record<DocumentFont, string>;
+  /** Images the laboratory has and the saved template is not printing. */
+  artwork?: Artwork;
+}
+
+interface Artwork {
+  logo: string | null;
+  secondaryLogo: string | null;
+  /** A branch's own letterhead, which a built header still honours. */
+  letterhead: string | null;
+  header: string | null;
+  footer: string | null;
+  page: string | null;
+}
+
+/** Every image there is: those in the saved chrome, and those it left out. */
+function artworkOf(chrome: DocumentChrome, spare: Artwork | undefined): Artwork {
+  const { header, footer } = chrome;
+  const uploaded = header?.mode === "UPLOAD";
+
+  return {
+    logo: header?.logo ?? spare?.logo ?? null,
+    secondaryLogo: header?.secondaryLogo ?? spare?.secondaryLogo ?? null,
+    letterhead: (uploaded ? null : header?.image) ?? spare?.letterhead ?? null,
+    header: (uploaded ? header.image : null) ?? spare?.header ?? null,
+    footer: footer?.image ?? spare?.footer ?? null,
+    page: chrome.pageImage ?? spare?.page ?? null,
+  };
 }
 
 /**
@@ -74,32 +105,16 @@ export function applyDraft(
     accent: emptyToNull(branding.accentColor) ?? fallback.accent,
   };
 
-  // Phone, email, address, website — the order the server filters them in,
-  // with the branch beating the laboratory on the first three and the
-  // website being the laboratory's alone.
-  const contact = [
-    branch.phone ?? emptyToNull(branding.phone),
-    branch.email ?? emptyToNull(branding.email),
-    template.headerShowAddress ? (branch.address ?? emptyToNull(branding.address)) : null,
-    template.headerShowWebsite ? emptyToNull(branding.website) : null,
-  ].filter((part): part is string => part !== null);
+  const artwork = artworkOf(chrome, resolution.artwork);
+  const rows = contactEntries(resolution, branding, template);
+  const contact = rows.map((entry) => entry.value);
+  // The plain head sets the address on a line of its own.
+  const headerRows = template.headerShowContact
+    ? rows.filter((row) => template.theme === "CURVE" || row.kind !== "PLACE")
+    : [];
+  const lines = claimEntries(resolution, template).map((entry) => entry.value);
 
-  // Accreditation, certification, motto, registration, the branch's
-  // standing note. **This order is contract** — the badge strip draws the
-  // first three and the editor writes back to the column at each position.
-  const lines = [
-    emptyToNull(template.footerAccreditationText),
-    emptyToNull(template.footerCertificationText),
-    emptyToNull(template.footerThankYouText),
-    emptyToNull(template.footerRegistrationText) ??
-      (branch.accreditationNumber === null ? null : `Accreditation ${branch.accreditationNumber}`),
-    template.footerMode === "BUILT" ? branch.footerText : null,
-  ].filter((line): line is string => line !== null);
-
-  // A whole-page letterhead is bytes, which an edit cannot change — it
-  // arrives through its own upload response. What an edit *can* do is
-  // switch the mode away from it, and then the bands come back.
-  const pageImage = template.headerMode === "FULL_PAGE" ? chrome.pageImage : null;
+  const pageImage = template.headerMode === "FULL_PAGE" ? artwork.page : null;
 
   return {
     ...chrome,
@@ -113,12 +128,12 @@ export function applyDraft(
       marginLeftMm: template.marginLeftMm,
     },
     palette,
+    fontStack: resolution.fontStacks?.[branding.fontFamily] ?? chrome.fontStack,
     title: emptyToNull(template.title),
     header:
-      template.headerMode === "NONE" || chrome.header === null
+      template.headerMode === "NONE"
         ? null
         : {
-            ...chrome.header,
             mode: template.headerMode,
             theme: template.theme,
             heightMm: template.headerHeightMm,
@@ -129,19 +144,23 @@ export function applyDraft(
             rule: template.headerRule,
             name,
             tagline: template.headerShowTagline ? emptyToNull(branding.tagline) : null,
-            contact: template.headerShowContact ? contact : [],
-            // The images stay as the server inlined them: an edit cannot
-            // change bytes, and a replaced one arrives through its own
-            // upload response.
-            logo: template.headerShowLogo ? chrome.header.logo : null,
-            secondaryLogo: template.headerShowLogo ? chrome.header.secondaryLogo : null,
+            contact: headerRows.map((row) => row.value),
+            contactKinds: headerRows.map((row) => row.kind),
+            address: template.headerShowAddress
+              ? (branch.address ?? emptyToNull(branding.address))
+              : null,
+            // An edit cannot change an image, only choose which one shows. A
+            // replaced one arrives through its own upload response.
+            image: template.headerMode === "UPLOAD" ? artwork.header : artwork.letterhead,
+            logo: template.headerShowLogo ? artwork.logo : null,
+            secondaryLogo: template.headerShowLogo ? artwork.secondaryLogo : null,
             registrationNumber: emptyToNull(branding.registrationNumber),
           },
     footer:
-      template.footerMode === "NONE" || chrome.footer === null
+      template.footerMode === "NONE"
         ? null
         : {
-            ...chrome.footer,
+            image: template.footerMode === "UPLOAD" ? artwork.footer : null,
             mode: template.footerMode,
             theme: template.theme,
             heightMm: template.footerHeightMm,
@@ -177,6 +196,89 @@ export function applyDraft(
       disclaimer: emptyToNull(template.disclaimer),
     },
   };
+}
+
+/**
+ * One printed string, and the field an edit to it writes to.
+ *
+ * `field` is null when the **branch** supplied the value: this screen edits
+ * the laboratory's, so there is nothing here for that edit to write to.
+ */
+export interface DraftEntry<Row> {
+  field: keyof Row | null;
+  value: string;
+}
+
+/**
+ * Phone, email, address, website — the order the server filters them in,
+ * with the branch beating the laboratory on the first three and the website
+ * being the laboratory's alone.
+ *
+ * `use-editor.ts` reads the same list to decide which rows the branch
+ * owns. Rows are named by kind, never by position: position once let typing
+ * over a website change the address.
+ */
+export function contactEntries(
+  { branch }: DraftResolution,
+  branding: Branding,
+  template: DocumentTemplate,
+): ContactEntry[] {
+  const offered: { kind: ContactGlyph; branch: string | null; shown: boolean }[] = [
+    { kind: "PHONE", branch: branch.phone, shown: true },
+    { kind: "EMAIL", branch: branch.email, shown: true },
+    { kind: "PLACE", branch: branch.address, shown: template.headerShowAddress },
+    { kind: "WEB", branch: null, shown: template.headerShowWebsite },
+  ];
+
+  return offered.flatMap((row): ContactEntry[] => {
+    if (!row.shown) return [];
+    if (row.branch !== null) return [{ kind: row.kind, field: null, value: row.branch }];
+
+    const field = CONTACT_FIELDS[row.kind];
+    const value = emptyToNull(branding[field]);
+    return value === null ? [] : [{ kind: row.kind, field, value }];
+  });
+}
+
+/** The branding column behind each kind of contact row. */
+export const CONTACT_FIELDS = {
+  PHONE: "phone",
+  EMAIL: "email",
+  PLACE: "address",
+  WEB: "website",
+} as const satisfies Record<ContactGlyph, keyof Branding>;
+
+export interface ContactEntry extends DraftEntry<Branding> {
+  kind: ContactGlyph;
+}
+
+/**
+ * Accreditation, certification, motto, registration, the branch's standing
+ * note. **This order is contract** — the badge strip draws the first three
+ * that are present, and the editor writes back through `field`.
+ */
+export function claimEntries(
+  { branch }: DraftResolution,
+  template: DocumentTemplate,
+): DraftEntry<DocumentTemplate>[] {
+  return present<DocumentTemplate>([
+    { field: "footerAccreditationText", value: emptyToNull(template.footerAccreditationText) },
+    { field: "footerCertificationText", value: emptyToNull(template.footerCertificationText) },
+    { field: "footerThankYouText", value: emptyToNull(template.footerThankYouText) },
+    emptyToNull(template.footerRegistrationText) === null && branch.accreditationNumber !== null
+      ? { field: null, value: `Accreditation ${branch.accreditationNumber}` }
+      : { field: "footerRegistrationText", value: emptyToNull(template.footerRegistrationText) },
+    { field: null, value: template.footerMode === "BUILT" ? branch.footerText : null },
+  ]);
+}
+
+interface Candidate<Row> {
+  field: keyof Row | null;
+  value: string | null;
+}
+
+function present<Row>(candidates: Candidate<Row>[]): DraftEntry<Row>[] {
+  return candidates.filter((entry): entry is DraftEntry<Row> => entry.value !== null);
 }
 
 /**

@@ -158,6 +158,8 @@ export interface ChromePage {
   marginLeftMm: number;
 }
 
+export type ContactGlyph = "PHONE" | "EMAIL" | "PLACE" | "WEB";
+
 export interface ChromeHeader {
   mode: ChromeMode;
   theme: DocumentTheme;
@@ -174,6 +176,8 @@ export interface ChromeHeader {
   name: string;
   tagline: string | null;
   contact: readonly string[];
+  /** What each `contact` entry is. Absent from older stored versions. */
+  contactKinds?: readonly ContactGlyph[];
   address: string | null;
   registrationNumber: string | null;
 }

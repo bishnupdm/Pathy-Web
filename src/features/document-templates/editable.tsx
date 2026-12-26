@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import type { CSSProperties, ReactNode } from "react";
 
 import { keepScroll } from "./keep-scroll";
+import type { ContactGlyph } from "./types";
 
 /**
  * Editing the document itself
@@ -44,6 +45,10 @@ export interface ChromeEdit {
   select: (field: string | null) => void;
   /** Commit a text change. Called on blur, not on every keystroke. */
   setText: (field: string, value: string) => void;
+  /** True for a value this screen shows but does not own — a branch's. */
+  locked?: (field: string) => boolean;
+  /** Contact details nobody has given, offered on the page to fill in. */
+  emptyContacts?: readonly ContactGlyph[];
 }
 
 /**
@@ -81,9 +86,24 @@ export function EditableText({
     if (element.textContent !== value) element.textContent = value;
   }, [value]);
 
-  if (edit === undefined) {
+  // And after any other render, unless somebody is typing in it. A claim
+  // typed into the last empty slot moves to the slot it prints in, and the
+  // slot it was typed into has to go back to empty.
+  useEffect(() => {
+    const element = ref.current;
+    if (element === null || element === document.activeElement) return;
+    if (element.textContent !== value) element.textContent = value;
+  });
+
+  const locked = edit?.locked?.(field) === true;
+
+  if (edit === undefined || locked) {
     return (
-      <Tag className={className} style={style}>
+      <Tag
+        className={className}
+        style={style}
+        title={locked ? "Set on the branch, so it cannot be changed here." : undefined}
+      >
         {value}
       </Tag>
     );
@@ -115,7 +135,9 @@ export function EditableText({
         edit.select(field);
       }}
       onBlur={(event) => {
-        edit.setText(field, (event.currentTarget.textContent ?? "").trim());
+        // Clicking in and out again is not an edit.
+        const next = (event.currentTarget.textContent ?? "").trim();
+        if (next !== value.trim()) edit.setText(field, next);
       }}
       onPaste={(event) => {
         // Flattened here rather than sanitised later: the only thing that
@@ -153,7 +175,10 @@ export function EditableText({
           event.preventDefault();
           event.currentTarget.blur();
         }
-        if (event.key === "Escape") event.currentTarget.blur();
+        if (event.key === "Escape") {
+          event.currentTarget.textContent = value;
+          event.currentTarget.blur();
+        }
       }}
       // The placeholder is an editing affordance, so it is drawn by CSS
       // from `data-doc-empty` and never becomes part of the text.
@@ -203,6 +228,7 @@ export function Selectable({
   return (
     <div
       className={`${className ?? ""} doc-selectable`}
+      data-doc-band={field}
       data-doc-selected={selected ? "" : undefined}
       role="button"
       tabIndex={0}
@@ -213,11 +239,14 @@ export function Selectable({
         keepScroll(event.currentTarget);
       }}
       onClick={(event) => {
-        // Only when the click was on the region itself, so selecting the
-        // band does not steal a click meant for the text inside it.
-        if (event.target === event.currentTarget) edit.select(field);
+        // Anywhere on the band, its logo and artwork included, except text
+        // that can be typed over: that click was meant for the text.
+        if ((event.target as Element).closest("[contenteditable]") === null) edit.select(field);
       }}
       onKeyDown={(event) => {
+        // Only the band's own keys. Text inside it is typed with the same
+        // ones, and taking the space bar here made a space impossible to type.
+        if (event.target !== event.currentTarget) return;
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
           edit.select(field);

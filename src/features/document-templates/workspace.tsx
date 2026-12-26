@@ -1,22 +1,23 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { PanelLeftClose, PanelLeftOpen, RotateCcw } from "lucide-react";
 
 import { useAuth } from "@/lib/auth-context";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { IconButton } from "@/components/ui/icon-button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { SelectField } from "@/components/ui/field";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DetailSkeleton } from "@/components/ui/skeleton";
 import { ConfigPanel } from "./config-panel";
 import { Inspector } from "./inspector";
 import { PreviewPane } from "./preview-pane";
 import { PreviewPdfButton } from "./preview-pdf-button";
 import { DOCUMENT_LABELS, DOCUMENT_TYPES } from "./types";
-import type { DocumentType } from "./types";
+import type { DocumentTemplate, DocumentType } from "./types";
 import { useEditor } from "./use-editor";
+import { useLeaveGuard } from "./use-leave-guard";
 import { useWorkspace } from "./use-workspace";
 
 /**
@@ -69,12 +70,31 @@ export function DocumentTemplatesWorkspace() {
   const workspace = useWorkspace(documentType, branchId);
   const editable = can("tenant:manage");
 
+  const closePanel = useCallback(() => {
+    setPanelOpen(false);
+  }, []);
+
   const editor = useEditor({
     branding: workspace.branding,
     template: workspace.template,
+    resolution: workspace.preview?.resolution ?? null,
     onBranding: workspace.editBranding,
     onTemplate: workspace.editTemplate,
+    onOpen: closePanel,
   });
+
+  const [confirmingReset, setConfirmingReset] = useState(false);
+  const leaving = useLeaveGuard(workspace.dirty);
+
+  /** Show another document or branch, asking first if edits would be lost. */
+  const switchTo = (show: () => void) => {
+    if (workspace.saving) return;
+    leaving.guard(() => {
+      workspace.discard();
+      editor.select(null);
+      show();
+    });
+  };
 
   const scopeQuery = branchId === null ? "" : `?branchId=${encodeURIComponent(branchId)}`;
 
@@ -96,6 +116,8 @@ export function DocumentTemplatesWorkspace() {
   }
 
   const { branding, template, preview, loading, refreshing, error, dirty, saving } = workspace;
+  const missing = template === null ? null : missingArtwork(template);
+  const inherits = branchId !== null && template !== null && !template.isOverride;
 
   return (
     <div className="flex flex-col gap-lg">
@@ -103,32 +125,41 @@ export function DocumentTemplatesWorkspace() {
         <div className="flex flex-col gap-xs">
           <h1 className="text-page-title text-ink">Document templates</h1>
           <p className="text-small text-ink-secondary">
-            Click anything on the page to change it. Changes apply to documents issued from now on —
-            anything already issued keeps the template it was issued under.
+            {editable
+              ? "Click the header, the footer or the text in them to change it. Everything else is under All settings. "
+              : ""}
+            Documents already issued keep the design they were issued with.
           </p>
         </div>
 
         <div className="flex flex-wrap items-end gap-md">
-          <SegmentedControl
-            label="Document"
-            value={documentType}
-            segments={DOCUMENT_TYPES.map((type) => ({
-              value: type,
-              label: DOCUMENT_LABELS[type].label,
-            }))}
-            onChange={(value) => {
-              setDocumentType(value);
-              editor.select(null);
-            }}
-          />
+          <div className="relative max-w-full overflow-x-auto">
+            <SegmentedControl
+              label="Document"
+              value={documentType}
+              segments={DOCUMENT_TYPES.map((type) => ({
+                value: type,
+                label: DOCUMENT_LABELS[type].label,
+              }))}
+              onChange={(value) => {
+                if (value === documentType) return;
+                switchTo(() => {
+                  setDocumentType(value);
+                });
+              }}
+            />
+          </div>
 
           {branches.length > 1 ? (
             <SelectField
               label="Applies to"
               value={branchId ?? ""}
               onChange={(event) => {
-                setBranchId(event.target.value === "" ? null : event.target.value);
-                editor.select(null);
+                const next = event.target.value === "" ? null : event.target.value;
+                if (next === branchId) return;
+                switchTo(() => {
+                  setBranchId(next);
+                });
               }}
             >
               <option value="">Whole laboratory</option>
@@ -155,14 +186,21 @@ export function DocumentTemplatesWorkspace() {
         </Alert>
       )}
 
-      {branchId !== null && template !== null && !template.isOverride ? (
+      {inherits ? (
         <Alert tone="info" title="This branch uses the laboratory default">
           Nothing is configured for this branch, so it prints the laboratory&rsquo;s template.
-          Saving here will create an override that only this branch uses.
+          Change the layout and save, and this branch gets a template of its own. The name, logo and
+          colours are shared by every branch.
         </Alert>
       ) : null}
 
-      {loading || template === null || branding === null ? (
+      {workspace.failed && (loading || preview === null) ? (
+        <div>
+          <Button type="button" variant="secondary" onClick={workspace.reload}>
+            Try again
+          </Button>
+        </div>
+      ) : loading || template === null || branding === null ? (
         <DetailSkeleton label="Loading this template" />
       ) : (
         // Two columns from 1024px up, stacked below it. A panel beside an
@@ -188,8 +226,9 @@ export function DocumentTemplatesWorkspace() {
           {panelOpen ? (
             <div
               className={
-                "flex max-h-[45%] shrink-0 flex-col border-b border-border " +
-                "desktop:max-h-none desktop:w-[380px] desktop:border-b-0 desktop:border-r"
+                // Below the document on a small screen, beside it on a wide one.
+                "order-last flex h-[45%] shrink-0 flex-col border-t border-border " +
+                "desktop:order-none desktop:h-auto desktop:w-[380px] desktop:border-t-0 desktop:border-r"
               }
             >
               <div className="min-h-0 flex-1 overflow-y-auto">
@@ -202,6 +241,7 @@ export function DocumentTemplatesWorkspace() {
                   signatoryBranchId={signatoryBranchId}
                   onTemplate={workspace.editTemplate}
                   onBranding={workspace.editBranding}
+                  prepareImage={workspace.ensureOverride}
                   onImageChanged={workspace.mergeUpload}
                 />
               </div>
@@ -213,11 +253,13 @@ export function DocumentTemplatesWorkspace() {
                 the drawing is in, and the two actions. Pinned here rather
                 than at the foot of a column, because the column it used to
                 sit in is now closed by default. */}
-            <div className="flex items-center justify-between gap-md border-b border-border px-lg py-sm">
+            <div className="flex flex-wrap items-center justify-between gap-x-md gap-y-xs border-b border-border px-lg py-sm">
               <div className="flex min-w-0 items-center gap-sm">
-                <IconButton
-                  label={panelOpen ? "Hide all settings" : "Show all settings"}
+                <Button
+                  type="button"
+                  variant="ghost"
                   size="sm"
+                  aria-expanded={panelOpen}
                   icon={
                     panelOpen ? (
                       <PanelLeftClose aria-hidden="true" className="size-4" />
@@ -226,9 +268,14 @@ export function DocumentTemplatesWorkspace() {
                     )
                   }
                   onClick={() => {
+                    // One set of settings at a time: with both open the
+                    // document between them is too narrow to judge.
+                    editor.select(null);
                     setPanelOpen((open) => !open);
                   }}
-                />
+                >
+                  {panelOpen ? "Hide settings" : "All settings"}
+                </Button>
                 <span className="truncate text-caption text-ink-muted">
                   {dirty
                     ? "Unsaved changes"
@@ -243,8 +290,10 @@ export function DocumentTemplatesWorkspace() {
                   variant="ghost"
                   size="sm"
                   icon={<RotateCcw aria-hidden="true" className="size-4" />}
-                  disabled={!editable || saving}
-                  onClick={() => void workspace.reset()}
+                  disabled={!editable || saving || inherits}
+                  onClick={() => {
+                    setConfirmingReset(true);
+                  }}
                 >
                   Reset
                 </Button>
@@ -254,13 +303,22 @@ export function DocumentTemplatesWorkspace() {
                   size="sm"
                   loading={saving}
                   loadingLabel="Saving…"
-                  disabled={!editable || !dirty}
+                  disabled={!editable || !dirty || missing !== null}
                   onClick={() => void workspace.save()}
                 >
                   Save
                 </Button>
               </div>
             </div>
+
+            {missing === null ? null : (
+              <p
+                role="status"
+                className="border-b border-border bg-warning-soft px-lg py-sm text-caption text-warning"
+              >
+                {missing}
+              </p>
+            )}
 
             {preview === null ? (
               <div className="flex flex-1 items-center justify-center bg-canvas">
@@ -272,7 +330,7 @@ export function DocumentTemplatesWorkspace() {
                 chrome={preview.chrome}
                 document={preview.document}
                 refreshing={refreshing}
-                unsaved={dirty}
+                compact={panelOpen || editor.target !== null}
                 edit={editable ? editor : undefined}
               />
             )}
@@ -291,11 +349,61 @@ export function DocumentTemplatesWorkspace() {
               scopeQuery={scopeQuery}
               onTemplate={workspace.editTemplate}
               onBranding={workspace.editBranding}
+              prepareImage={workspace.ensureOverride}
               onImageChanged={workspace.mergeUpload}
             />
           ) : null}
         </div>
       )}
+
+      <ConfirmDialog
+        open={confirmingReset}
+        title={branchId === null ? "Reset this template?" : "Go back to the laboratory’s template?"}
+        consequence={
+          branchId === null
+            ? "This puts back the built-in layout and removes any header, footer or full-page artwork from this document. Your laboratory’s saved name, logo and colours stay. Unsaved changes are lost. Documents already issued do not change."
+            : "This branch will print the laboratory’s template instead of its own. Unsaved changes are lost. Documents already issued do not change."
+        }
+        confirmLabel={branchId === null ? "Reset template" : "Use the laboratory’s template"}
+        tone="destructive"
+        busy={saving}
+        busyLabel="Resetting…"
+        onConfirm={() => {
+          void workspace.reset().then(() => {
+            setConfirmingReset(false);
+          });
+        }}
+        onClose={() => {
+          setConfirmingReset(false);
+        }}
+      />
+
+      <ConfirmDialog
+        open={leaving.asking}
+        title="Discard unsaved changes?"
+        consequence="Changes you have not saved on this template will be lost."
+        confirmLabel="Discard changes"
+        cancelLabel="Keep editing"
+        tone="destructive"
+        onConfirm={leaving.confirm}
+        onClose={leaving.cancel}
+      />
     </div>
   );
+}
+
+/** What has to be uploaded before the server will take these settings. */
+function missingArtwork(template: DocumentTemplate): string | null {
+  const needs =
+    template.headerMode === "UPLOAD" && template.headerFileId === null
+      ? "a header image"
+      : template.headerMode === "FULL_PAGE" && template.pageImageFileId === null
+        ? "a full-page letterhead"
+        : template.footerMode === "UPLOAD" && template.footerFileId === null
+          ? "a footer image"
+          : null;
+
+  return needs === null
+    ? null
+    : `Upload ${needs} under All settings before saving, or choose another option there.`;
 }

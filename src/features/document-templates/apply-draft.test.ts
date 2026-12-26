@@ -212,6 +212,44 @@ describe("the rest of the draft", () => {
     expect(draw({}, { footerMode: "NONE" }).footer).toBeNull();
   });
 
+  it("prints the address once on the plain head", () => {
+    const given = { address: "1 Road", phone: "+91 1" };
+    expect(draw(given, { theme: "CLASSIC" }).header?.contact).toEqual(["+91 1"]);
+    expect(draw(given, { theme: "CLASSIC" }).header?.address).toBe("1 Road");
+    expect(draw(given).header?.contact).toEqual(["+91 1", "1 Road"]);
+  });
+
+  it("says what each contact row is", () => {
+    expect(draw({ address: "1 Road", website: "x.test" }).header?.contactKinds).toEqual([
+      "PLACE",
+      "WEB",
+    ]);
+  });
+
+  it("draws what the saved template was hiding", () => {
+    const hidden = {
+      ...resolution,
+      fontStacks: { GEORGIA: "Georgia, serif" } as DraftResolution["fontStacks"],
+      artwork: {
+        logo: "data:logo",
+        secondaryLogo: null,
+        letterhead: null,
+        header: "data:header",
+        footer: null,
+        page: null,
+      },
+    };
+    const saved = { ...chrome, header: null } as DocumentChrome;
+    const shown = applyDraft(saved, hidden, branding({ fontFamily: "GEORGIA" }), template());
+
+    expect(shown.header?.logo).toBe("data:logo");
+    expect(shown.header?.image).toBeNull();
+    expect(shown.fontStack).toBe("Georgia, serif");
+    expect(
+      applyDraft(saved, hidden, branding(), template({ headerMode: "UPLOAD" })).header?.image,
+    ).toBe("data:header");
+  });
+
   it("keeps the images the server inlined", () => {
     // An edit cannot change bytes; a replaced image arrives through its
     // own upload response.

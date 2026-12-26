@@ -38,6 +38,7 @@ export function Inspector({
   scopeQuery,
   onTemplate,
   onBranding,
+  prepareImage,
   onImageChanged,
 }: {
   editor: DocumentEditor;
@@ -48,6 +49,8 @@ export function Inspector({
   scopeQuery: string;
   onTemplate: (changes: Partial<DocumentTemplate>) => void;
   onBranding: (changes: Partial<Branding>) => void;
+  /** Gives a branch its own template first, when it has none. */
+  prepareImage: () => Promise<void>;
   onImageChanged: (updated: unknown) => void;
 }) {
   const target = editor.target;
@@ -60,7 +63,7 @@ export function Inspector({
 
   return (
     <aside
-      className="flex w-[300px] shrink-0 flex-col border-l border-border bg-surface"
+      className="flex h-[45%] shrink-0 flex-col border-t border-border bg-surface desktop:h-auto desktop:w-[300px] desktop:border-t-0 desktop:border-l"
       aria-label={`${target.title} settings`}
     >
       <div className="flex items-start justify-between gap-md border-b border-border px-lg py-md">
@@ -87,6 +90,7 @@ export function Inspector({
             imagePath={imagePath}
             onTemplate={onTemplate}
             onBranding={onBranding}
+            prepareImage={prepareImage}
             onImageChanged={onImageChanged}
           />
         ) : (
@@ -95,6 +99,7 @@ export function Inspector({
             editable={editable}
             imagePath={imagePath}
             onTemplate={onTemplate}
+            prepareImage={prepareImage}
             onImageChanged={onImageChanged}
           />
         )}
@@ -110,6 +115,7 @@ function HeaderControls({
   imagePath,
   onTemplate,
   onBranding,
+  prepareImage,
   onImageChanged,
 }: {
   template: DocumentTemplate;
@@ -118,27 +124,33 @@ function HeaderControls({
   imagePath: string;
   onTemplate: (changes: Partial<DocumentTemplate>) => void;
   onBranding: (changes: Partial<Branding>) => void;
+  /** Gives a branch its own template first, when it has none. */
+  prepareImage: () => Promise<void>;
   onImageChanged: (updated: unknown) => void;
 }) {
   const designed = template.theme === "CURVE";
+  const built = template.headerMode === "BUILT";
 
   return (
     <>
-      <ChoiceRow
-        label="Design"
-        value={template.theme}
-        disabled={!editable}
-        options={[
-          { value: "CURVE", label: "Designed" },
-          { value: "CLASSIC", label: "Plain" },
-        ]}
-        onChange={(value) => {
-          onTemplate({ theme: value });
-        }}
-      />
+      {/* A header made of artwork has no design, ink or rows to set. */}
+      {built ? (
+        <ChoiceRow
+          label="Design"
+          value={template.theme}
+          disabled={!editable}
+          options={[
+            { value: "CURVE", label: "Designed" },
+            { value: "CLASSIC", label: "Plain" },
+          ]}
+          onChange={(value) => {
+            onTemplate({ theme: value });
+          }}
+        />
+      ) : null}
 
       <Millimetres
-        label="Band height"
+        label={template.headerMode === "FULL_PAGE" ? "Keep clear at the top" : "Band height"}
         value={template.headerHeightMm}
         disabled={!editable}
         onChange={(value) => {
@@ -146,70 +158,76 @@ function HeaderControls({
         }}
       />
 
-      {/* The two inks the design moves together. Changing the accent
+      {built ? (
+        <>
+          {/* The two inks the design moves together. Changing the accent
           recolours the curve, the icon discs and the badge rules at once —
           which is why it is a field of its own rather than a reuse of the
           muted text colour. */}
-      <ColorWell
-        label="Brand accent"
-        value={branding.accentColor}
-        fallback={designed ? "#17b3a3" : "#16181d"}
-        disabled={!editable}
-        onChange={(value) => {
-          onBranding({ accentColor: value });
-        }}
-      />
-      <ColorWell
-        label="Heading ink"
-        value={branding.primaryColor}
-        fallback={designed ? "#0f3c4c" : "#16181d"}
-        disabled={!editable}
-        onChange={(value) => {
-          onBranding({ primaryColor: value });
-        }}
-      />
+          <ColorWell
+            label="Brand accent"
+            value={branding.accentColor}
+            fallback={designed ? "#17b3a3" : "#16181d"}
+            disabled={!editable}
+            onChange={(value) => {
+              onBranding({ accentColor: value });
+            }}
+          />
+          <ColorWell
+            label="Heading ink"
+            value={branding.primaryColor}
+            fallback={designed ? "#0f3c4c" : "#16181d"}
+            disabled={!editable}
+            onChange={(value) => {
+              onBranding({ primaryColor: value });
+            }}
+          />
 
-      <Toggle
-        label="Logo"
-        checked={template.headerShowLogo}
-        disabled={!editable}
-        onChange={(value) => {
-          onTemplate({ headerShowLogo: value });
-        }}
-      />
-      <Toggle
-        label="Tagline"
-        checked={template.headerShowTagline}
-        disabled={!editable}
-        onChange={(value) => {
-          onTemplate({ headerShowTagline: value });
-        }}
-      />
-      <Toggle
-        label="Address row"
-        checked={template.headerShowAddress}
-        disabled={!editable}
-        onChange={(value) => {
-          onTemplate({ headerShowAddress: value });
-        }}
-      />
-      <Toggle
-        label="Website row"
-        checked={template.headerShowWebsite}
-        disabled={!editable}
-        onChange={(value) => {
-          onTemplate({ headerShowWebsite: value });
-        }}
-      />
-      <Toggle
-        label="Repeat on every page"
-        hint="Reserves the band in the page margin, so no text runs under it."
-        checked={template.headerRepeat}
-        disabled={!editable}
-        onChange={(value) => {
-          onTemplate({ headerRepeat: value });
-        }}
-      />
+          <Toggle
+            label="Logo"
+            checked={template.headerShowLogo}
+            disabled={!editable}
+            onChange={(value) => {
+              onTemplate({ headerShowLogo: value });
+            }}
+          />
+          <Toggle
+            label="Tagline"
+            checked={template.headerShowTagline}
+            disabled={!editable}
+            onChange={(value) => {
+              onTemplate({ headerShowTagline: value });
+            }}
+          />
+          <Toggle
+            label="Address row"
+            checked={template.headerShowAddress}
+            disabled={!editable}
+            onChange={(value) => {
+              onTemplate({ headerShowAddress: value });
+            }}
+          />
+          <Toggle
+            label="Website row"
+            checked={template.headerShowWebsite}
+            disabled={!editable}
+            onChange={(value) => {
+              onTemplate({ headerShowWebsite: value });
+            }}
+          />
+        </>
+      ) : null}
+      {template.headerMode === "FULL_PAGE" ? null : (
+        <Toggle
+          label="Repeat on every page"
+          hint="Reserves the band in the page margin, so no text runs under it."
+          checked={template.headerRepeat}
+          disabled={!editable}
+          onChange={(value) => {
+            onTemplate({ headerRepeat: value });
+          }}
+        />
+      )}
 
       <div className="mt-lg flex flex-col gap-lg">
         <ImageUpload
@@ -218,6 +236,7 @@ function HeaderControls({
           path={imagePath}
           present={template.headerFileId !== null}
           disabled={!editable}
+          prepare={prepareImage}
           onChanged={onImageChanged}
         />
 
@@ -231,6 +250,7 @@ function HeaderControls({
           path={imagePath.replace("band=HEADER", "band=PAGE")}
           present={template.pageImageFileId !== null}
           disabled={!editable}
+          prepare={prepareImage}
           onChanged={onImageChanged}
         />
       </div>
@@ -243,12 +263,15 @@ function FooterControls({
   editable,
   imagePath,
   onTemplate,
+  prepareImage,
   onImageChanged,
 }: {
   template: DocumentTemplate;
   editable: boolean;
   imagePath: string;
   onTemplate: (changes: Partial<DocumentTemplate>) => void;
+  /** Gives a branch its own template first, when it has none. */
+  prepareImage: () => Promise<void>;
   onImageChanged: (updated: unknown) => void;
 }) {
   return (
@@ -308,6 +331,7 @@ function FooterControls({
           path={imagePath}
           present={template.footerFileId !== null}
           disabled={!editable}
+          prepare={prepareImage}
           onChanged={onImageChanged}
         />
       </div>

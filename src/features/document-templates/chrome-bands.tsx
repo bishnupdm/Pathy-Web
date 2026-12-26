@@ -1,6 +1,9 @@
+import { Fragment } from "react";
 import type { CSSProperties, ReactNode } from "react";
 
-import { CurveFooter, CurveHeader, CurveWatermark } from "./curve-bands";
+import { CONTACT_PROMPTS, CurveFooter, CurveHeader, CurveWatermark } from "./curve-bands";
+import { contactRows } from "./curve-geometry";
+import { EditableText, Selectable } from "./editable";
 import type { ChromeEdit } from "./editable";
 import type { DocumentChrome } from "./types";
 
@@ -184,10 +187,6 @@ export const PAGE_NUMBER_STRIP_MM = 7;
 export function ChromeHead({ chrome, edit }: { chrome: DocumentChrome; edit?: ChromeEdit }) {
   const header = chrome.header;
   if (header === null) return null;
-  // The page's own artwork is the head — a band over it would be two
-  // heads on one page.
-  if (chrome.pageImage !== null) return null;
-
   const style: CSSProperties = {
     position: "absolute",
     top: `${chrome.page.marginTopMm.toFixed(1)}mm`,
@@ -202,6 +201,12 @@ export function ChromeHead({ chrome, edit }: { chrome: DocumentChrome; edit?: Ch
     borderBottom: header.rule ? "0.5mm solid var(--doc-primary)" : undefined,
   };
 
+  // The page's own artwork is the head — a band over it would be two
+  // heads on one page. While editing, its place can still be clicked.
+  if (chrome.pageImage !== null) {
+    return <Band as="header" edit={edit} style={{ ...style, borderBottom: undefined }} />;
+  }
+
   // The designed theme owns the whole band. Uploaded artwork still beats
   // it, because a laboratory that supplied its own head has already
   // decided what its paper says there.
@@ -214,7 +219,7 @@ export function ChromeHead({ chrome, edit }: { chrome: DocumentChrome; edit?: Ch
   // resolves into `image`.
   if (header.image !== null) {
     return (
-      <header className="doc-band" style={style}>
+      <Band as="header" edit={edit} style={style}>
         {/* A bare `<img>`, not `next/image`: this is a data URI the server
             already inlined, so there is nothing to fetch or resize. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -228,7 +233,7 @@ export function ChromeHead({ chrome, edit }: { chrome: DocumentChrome; edit?: Ch
             objectPosition: `${align(header.align)} center`,
           }}
         />
-      </header>
+      </Band>
     );
   }
 
@@ -250,7 +255,12 @@ export function ChromeHead({ chrome, edit }: { chrome: DocumentChrome; edit?: Ch
 
   const identity = (
     <div style={{ minWidth: 0 }}>
-      <p
+      <EditableText
+        as="p"
+        field="branding.name"
+        value={header.name}
+        placeholder="Laboratory name"
+        edit={edit}
         style={{
           margin: 0,
           fontSize: "15pt",
@@ -258,26 +268,53 @@ export function ChromeHead({ chrome, edit }: { chrome: DocumentChrome; edit?: Ch
           color: "var(--doc-primary)",
           lineHeight: 1.15,
         }}
-      >
-        {header.name}
-      </p>
-      {header.tagline === null ? null : (
-        <p
+      />
+      {header.tagline === null && edit === undefined ? null : (
+        <EditableText
+          as="p"
+          field="branding.tagline"
+          value={header.tagline ?? ""}
+          placeholder="Add a tagline"
+          edit={edit}
           style={{ margin: 0, fontSize: "8pt", fontStyle: "italic", color: "var(--doc-secondary)" }}
-        >
-          {header.tagline}
-        </p>
+        />
       )}
       {header.address === null ? null : (
-        <p style={{ margin: 0, fontSize: "8pt", color: "var(--doc-secondary)" }}>
-          {oneLine(header.address)}
-        </p>
+        <EditableText
+          as="p"
+          field="branding.contact.PLACE"
+          value={oneLine(header.address)}
+          edit={edit}
+          style={{ margin: 0, fontSize: "8pt", color: "var(--doc-secondary)" }}
+        />
       )}
       {header.contact.length === 0 ? null : (
         <p style={{ margin: 0, fontSize: "8pt", color: "var(--doc-secondary)" }}>
-          {header.contact.join(" · ")}
+          {edit === undefined
+            ? header.contact.join(" · ")
+            : contactRows(header).map((row, index) => (
+                <Fragment key={row.glyph}>
+                  {index === 0 ? null : " · "}
+                  <EditableText
+                    field={`branding.contact.${row.glyph}`}
+                    value={row.value}
+                    edit={edit}
+                  />
+                </Fragment>
+              ))}
         </p>
       )}
+      {edit?.emptyContacts?.map((glyph) => (
+        <EditableText
+          key={glyph}
+          as="p"
+          field={`branding.contact.${glyph}`}
+          value=""
+          placeholder={CONTACT_PROMPTS[glyph]}
+          edit={edit}
+          style={{ margin: 0, fontSize: "8pt", color: "var(--doc-secondary)" }}
+        />
+      ))}
       {header.registrationNumber === null ? null : (
         <p style={{ margin: 0, fontSize: "8pt", color: "var(--doc-secondary)" }}>
           Reg. {header.registrationNumber}
@@ -290,7 +327,7 @@ export function ChromeHead({ chrome, edit }: { chrome: DocumentChrome; edit?: Ch
   // this arrangement stacks where the other two row.
   if (header.layout === "LOGO_CENTER") {
     return (
-      <header className="doc-band" style={{ ...style, justifyContent: "center" }}>
+      <Band as="header" edit={edit} style={{ ...style, justifyContent: "center" }}>
         <div
           style={{
             display: "flex",
@@ -303,12 +340,12 @@ export function ChromeHead({ chrome, edit }: { chrome: DocumentChrome; edit?: Ch
           {marks}
           {identity}
         </div>
-      </header>
+      </Band>
     );
   }
 
   return (
-    <header className="doc-band" style={style}>
+    <Band as="header" edit={edit} style={style}>
       {header.layout === "LOGO_RIGHT" ? (
         <>
           {identity}
@@ -320,15 +357,13 @@ export function ChromeHead({ chrome, edit }: { chrome: DocumentChrome; edit?: Ch
           {identity}
         </>
       )}
-    </header>
+    </Band>
   );
 }
 
 export function ChromeFoot({ chrome, edit }: { chrome: DocumentChrome; edit?: ChromeEdit }) {
   const footer = chrome.footer;
   if (footer === null) return null;
-  if (chrome.pageImage !== null) return null;
-
   const numbers = footer.showPageNumbers ? PAGE_NUMBER_STRIP_MM : 0;
 
   const style: CSSProperties = {
@@ -350,6 +385,10 @@ export function ChromeFoot({ chrome, edit }: { chrome: DocumentChrome; edit?: Ch
     borderTop: footer.rule ? "0.3mm solid var(--doc-rule)" : undefined,
   };
 
+  if (chrome.pageImage !== null) {
+    return <Band as="footer" edit={edit} style={{ ...style, borderTop: undefined }} />;
+  }
+
   if (footer.theme === "CURVE" && !(footer.mode === "UPLOAD" && footer.image !== null)) {
     return (
       <>
@@ -361,7 +400,7 @@ export function ChromeFoot({ chrome, edit }: { chrome: DocumentChrome; edit?: Ch
 
   if (footer.mode === "UPLOAD" && footer.image !== null) {
     return (
-      <footer className="doc-band" style={style}>
+      <Band as="footer" edit={edit} style={style}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={footer.image}
@@ -373,7 +412,7 @@ export function ChromeFoot({ chrome, edit }: { chrome: DocumentChrome; edit?: Ch
             objectPosition: `${align(footer.align)} center`,
           }}
         />
-      </footer>
+      </Band>
     );
   }
 
@@ -382,28 +421,81 @@ export function ChromeFoot({ chrome, edit }: { chrome: DocumentChrome; edit?: Ch
   const hasContent =
     footer.lines.length > 0 || footer.contact.length > 0 || footer.disclaimer !== null;
 
-  if (!hasContent && numbers === 0) return null;
+  if (!hasContent && numbers === 0 && edit === undefined) return null;
 
   return (
     <>
-      {hasContent ? (
-        <footer className="doc-band" style={style}>
-          {footer.lines.map((line) => (
-            <p key={line} style={{ margin: 0, fontWeight: 600, color: "var(--doc-primary)" }}>
-              {line}
-            </p>
+      {hasContent || edit !== undefined ? (
+        <Band as="footer" edit={edit} style={style}>
+          {/* One empty line to type into while a claim is still free. */}
+          {(edit === undefined || footer.lines.length >= 3
+            ? footer.lines
+            : [...footer.lines, ""]
+          ).map((line, index) => (
+            <EditableText
+              key={index}
+              as="p"
+              field={`footer.badge.${String(index)}`}
+              value={line}
+              placeholder="Add accreditation"
+              edit={edit}
+              style={{ margin: 0, fontWeight: 600, color: "var(--doc-primary)" }}
+            />
           ))}
           {footer.contact.length === 0 ? null : (
             <p style={{ margin: 0 }}>{footer.contact.join(" · ")}</p>
           )}
           {footer.disclaimer === null ? null : (
-            <p style={{ margin: 0, fontSize: "7pt", fontStyle: "italic" }}>{footer.disclaimer}</p>
+            <EditableText
+              as="p"
+              field="footer.disclaimer"
+              value={footer.disclaimer}
+              edit={edit}
+              style={{ margin: 0, fontSize: "7pt", fontStyle: "italic" }}
+            />
           )}
-        </footer>
+        </Band>
       ) : null}
 
       {numbers === 0 ? null : <PageNumberStrip chrome={chrome} />}
     </>
+  );
+}
+
+/**
+ * The box a plain band is drawn in: the document's own element, or, in the
+ * editor, a region that opens its settings when clicked.
+ */
+function Band({
+  as: Tag,
+  edit,
+  style,
+  children,
+}: {
+  as: "header" | "footer";
+  edit?: ChromeEdit;
+  style: CSSProperties;
+  children?: ReactNode;
+}) {
+  if (edit !== undefined) {
+    return (
+      <Selectable
+        field={Tag}
+        label={Tag === "header" ? "Header band" : "Footer band"}
+        edit={edit}
+        className="doc-band"
+        style={style}
+      >
+        {children}
+      </Selectable>
+    );
+  }
+  if (children === undefined) return null;
+
+  return (
+    <Tag className="doc-band" style={style}>
+      {children}
+    </Tag>
   );
 }
 
@@ -673,15 +765,15 @@ export function ChromeMarginGuides({
 }
 
 /**
- * What a guide is, in the terms the panel beside it is set in.
+ * What a guide is, in the unit and the number the settings use.
  *
  * The band is the number the laboratory typed; the rest is the page margin
  * it sits inside, plus any page-number strip. Naming only the sum made the
- * two disagree on screen — the control said 1.50 and the sheet said 2.70.
+ * two disagree on screen, and so did stating it in centimetres.
  */
 function reserveLabel(band: string, bandMm: number, restMm: number): string {
-  if (restMm <= 0) return `${band} ${toCm(bandMm)} cm`;
-  return `${band} ${toCm(bandMm)} + margin ${toCm(restMm)} = ${toCm(bandMm + restMm)} cm`;
+  if (restMm <= 0) return `${band} ${mm(bandMm)} mm`;
+  return `${band} ${mm(bandMm)} + margin ${mm(restMm)} = ${mm(bandMm + restMm)} mm`;
 }
 
 /** The labelled line on the first page, where a reader looks for it. */
@@ -731,7 +823,7 @@ function Marker({
   );
 }
 
-/** Millimetres as the centimetres a letterhead screen states. */
-function toCm(mm: number): string {
-  return (mm / 10).toFixed(2);
+/** A size as somebody would type it: 38, or 26.5. */
+function mm(value: number): string {
+  return String(Math.round(value * 10) / 10);
 }

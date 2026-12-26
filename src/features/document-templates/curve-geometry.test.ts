@@ -61,6 +61,14 @@ describe("contact rows", () => {
     ).toEqual(["PHONE", "EMAIL", "PLACE", "WEB"]);
   });
 
+  it("keeps each row's own glyph when one before it is missing", () => {
+    const rows = contactRows({
+      contact: ["12 Road", "x.test"],
+      contactKinds: ["PLACE", "WEB"],
+    } as unknown as ChromeHeader);
+    expect(rows.map((row) => row.glyph)).toEqual(["PLACE", "WEB"]);
+  });
+
   it("never leaves a gap when a laboratory has configured fewer", () => {
     // The rows arrive already filtered, so three facts are three rows with
     // three glyphs — never four with one blank.

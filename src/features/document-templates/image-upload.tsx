@@ -32,6 +32,7 @@ export function ImageUpload({
   path,
   present,
   disabled = false,
+  prepare,
   onChanged,
 }: {
   label: string;
@@ -40,6 +41,8 @@ export function ImageUpload({
   path: string;
   present: boolean;
   disabled?: boolean;
+  /** Run before the image is sent or removed. Throwing stops it. */
+  prepare?: () => Promise<void>;
   /**
    * Called with the row the server answered with.
    *
@@ -69,6 +72,7 @@ export function ImageUpload({
     try {
       const body = new FormData();
       body.append("file", file);
+      await prepare?.();
       const { data } = await apiRequest<unknown>(path, { method: "POST", body });
       onChanged(data);
     } catch (caught: unknown) {
@@ -85,6 +89,7 @@ export function ImageUpload({
     setError(null);
 
     try {
+      await prepare?.();
       const { data } = await apiRequest<unknown>(path, { method: "DELETE" });
       onChanged(data);
     } catch (caught: unknown) {
@@ -95,7 +100,7 @@ export function ImageUpload({
   }
 
   return (
-    <div className="flex flex-col gap-sm">
+    <div className="relative flex flex-col gap-sm">
       <div className="flex items-baseline justify-between gap-md">
         <span className="text-label text-ink">{label}</span>
         <span className="text-caption text-ink-muted">PNG, JPEG or WebP · max 2 MB</span>

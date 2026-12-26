@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ApiError, apiData } from "@/lib/api-client";
 import type { BillDocument } from "@/features/billing/bill-document";
@@ -28,6 +28,8 @@ export interface Workspace {
   /** True while a preview is being re-fetched for an edit already applied. */
   refreshing: boolean;
   error: string | null;
+  /** True when that error left nothing to show, so trying again is all there is. */
+  failed: boolean;
   /** Set once a change has been made and not yet saved. */
   dirty: boolean;
   saving: boolean;
@@ -35,6 +37,10 @@ export interface Workspace {
   editBranding: (changes: Partial<Branding>) => void;
   /** Merge the file ids an upload returned, keeping unsaved edits. */
   mergeUpload: (updated: unknown) => void;
+  /** Give this branch its own template, when it is still using the default. */
+  ensureOverride: () => Promise<void>;
+  /** Forget unsaved edits, before showing another document or branch. */
+  discard: () => void;
   save: () => Promise<void>;
   reset: () => Promise<void>;
   reload: () => void;
@@ -86,7 +92,16 @@ export function useWorkspace(documentType: DocumentType, branchId: string | null
   const [drawn, setDrawn] = useState<{ key: string; preview: Preview } | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [dirty, setDirty] = useState(false);
+  const [templateDirty, setTemplateDirty] = useState(false);
+  const [brandingDirty, setBrandingDirty] = useState(false);
+  /** Loading, or drawing, failed and there is nothing to show instead. */
+  const [failed, setFailed] = useState(false);
+  /*
+   * Counts edits. A save, and the read that follows it, both take a moment,
+   * and somebody may go on typing through it. If this has moved since either
+   * began, what is on screen is newer than what came back and is kept.
+   */
+  const edits = useRef(0);
   const [token, setToken] = useState(0);
   /*
    * Bumped when an upload changes bytes, and watched by the preview only.
@@ -105,6 +120,8 @@ export function useWorkspace(documentType: DocumentType, branchId: string | null
   );
 
   const reload = useCallback(() => {
+    setFailed(false);
+    setError(null);
     setToken((value) => value + 1);
   }, []);
 
@@ -117,6 +134,7 @@ export function useWorkspace(documentType: DocumentType, branchId: string | null
 
   useEffect(() => {
     const controller = new AbortController();
+    const startedAt = edits.current;
 
     Promise.all([
       apiData<Branding>("/api/v1/branding", { signal: controller.signal }),
@@ -125,13 +143,15 @@ export function useWorkspace(documentType: DocumentType, branchId: string | null
       }),
     ])
       .then(([branding, template]) => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || edits.current !== startedAt) return;
         setLoaded({ key, branding, template });
-        setDirty(false);
+        setTemplateDirty(false);
+        setBrandingDirty(false);
         setError(null);
       })
       .catch((caught: unknown) => {
         if (controller.signal.aborted) return;
+        setFailed(true);
         setError(message(caught, "Could not load this template."));
       });
 
@@ -165,6 +185,7 @@ export function useWorkspace(documentType: DocumentType, branchId: string | null
         if (controller.signal.aborted) return;
         // A failed preview is not a failed screen: the configuration is
         // still readable and still saveable.
+        setFailed(true);
         setError(message(caught, "Could not draw the preview."));
       });
 
@@ -221,7 +242,8 @@ export function useWorkspace(documentType: DocumentType, branchId: string | null
     setLoaded((current) =>
       current === null ? current : { ...current, template: { ...current.template, ...changes } },
     );
-    setDirty(true);
+    edits.current += 1;
+    setTemplateDirty(true);
   }, []);
 
   /**
@@ -270,39 +292,91 @@ export function useWorkspace(documentType: DocumentType, branchId: string | null
     setLoaded((current) =>
       current === null ? current : { ...current, branding: { ...current.branding, ...changes } },
     );
-    setDirty(true);
+    edits.current += 1;
+    setBrandingDirty(true);
+  }, []);
+
+  const discard = useCallback(() => {
+    setLoaded(null);
+    setTemplateDirty(false);
+    setBrandingDirty(false);
+    setFailed(false);
+    setError(null);
   }, []);
 
   // --- save ---------------------------------------------------------------
 
+  const inherits = branchId !== null && loaded !== null && !loaded.template.isOverride;
+
+  /*
+   * The server refuses to change a branch's template until the branch has
+   * one, and creating it is a request of its own (docs/API.md §22). It
+   * starts as a copy of the default, so the edits on screen still apply.
+   */
+  const ensureOverride = useCallback(async () => {
+    if (!inherits) return;
+
+    await apiData<DocumentTemplate>(`/api/v1/document-templates/${documentType}/override${scope}`, {
+      method: "POST",
+    });
+
+    setLoaded((current) =>
+      current === null
+        ? current
+        : { ...current, template: { ...current.template, isOverride: true } },
+    );
+  }, [documentType, inherits, scope]);
+
   const save = useCallback(async () => {
     if (loaded === null) return;
 
+    const startedAt = edits.current;
     setSaving(true);
     setError(null);
 
     try {
-      // Branding first: the template's snapshot folds the branding in, so a
-      // template saved before its branding would freeze a version naming
-      // the old logo beside the new layout.
-      await apiData<Branding>("/api/v1/branding", {
-        method: "PUT",
-        body: brandingBody(loaded.branding),
-      });
+      // Before anything is written, so a refusal here changes nothing.
+      if (templateDirty) await ensureOverride();
 
-      await apiData<DocumentTemplate>(`/api/v1/document-templates/${documentType}${scope}`, {
-        method: "PUT",
-        body: templateBody(loaded.template),
-      });
+      // Branding before the template: the template's snapshot folds the
+      // branding in, so a template saved first would freeze a version naming
+      // the old logo beside the new layout. Only when it was edited — it is
+      // the whole laboratory's.
+      if (brandingDirty) {
+        await apiData<Branding>("/api/v1/branding", {
+          method: "PUT",
+          body: brandingBody(loaded.branding),
+        });
+        if (edits.current === startedAt) setBrandingDirty(false);
+      }
 
-      setDirty(false);
-      reload();
+      if (templateDirty || !inherits) {
+        await apiData<DocumentTemplate>(`/api/v1/document-templates/${documentType}${scope}`, {
+          method: "PUT",
+          body: templateBody(loaded.template),
+        });
+      } else {
+        // Only the branding changed, on a branch that uses the default. The
+        // default still needs a new version, because that is what a new bill
+        // is stamped with; the branch must not gain a template nobody asked
+        // for. An empty body writes the version and changes nothing.
+        await apiData<DocumentTemplate>(`/api/v1/document-templates/${documentType}`, {
+          method: "PUT",
+          body: {},
+        });
+      }
+
+      // Anything typed since is still to be saved.
+      if (edits.current === startedAt) {
+        setTemplateDirty(false);
+        reload();
+      }
     } catch (caught: unknown) {
       setError(message(caught, "Could not save this template."));
     } finally {
       setSaving(false);
     }
-  }, [documentType, loaded, reload, scope]);
+  }, [brandingDirty, documentType, ensureOverride, inherits, loaded, reload, scope, templateDirty]);
 
   const reset = useCallback(async () => {
     setSaving(true);
@@ -312,14 +386,14 @@ export function useWorkspace(documentType: DocumentType, branchId: string | null
       await apiData<DocumentTemplate>(`/api/v1/document-templates/${documentType}/reset${scope}`, {
         method: "POST",
       });
-      setDirty(false);
+      discard();
       reload();
     } catch (caught: unknown) {
       setError(message(caught, "Could not reset this template."));
     } finally {
       setSaving(false);
     }
-  }, [documentType, reload, scope]);
+  }, [discard, documentType, reload, scope]);
 
   return {
     branding: loading ? null : (loaded?.branding ?? null),
@@ -339,11 +413,14 @@ export function useWorkspace(documentType: DocumentType, branchId: string | null
     loading,
     refreshing,
     error,
-    dirty,
+    failed,
+    dirty: !loading && (templateDirty || brandingDirty),
     saving,
     editTemplate,
     editBranding,
     mergeUpload,
+    ensureOverride,
+    discard,
     save,
     reset,
     reload,
