@@ -110,11 +110,14 @@ export function applyDraft(
   const contact = rows.map((entry) => entry.value);
   // The plain head sets the address on a line of its own.
   const headerRows = template.headerShowContact
-    ? rows.filter((row) => template.theme === "CURVE" || row.kind !== "PLACE")
+    ? rows.filter((row) => template.theme !== "CLASSIC" || row.kind !== "PLACE")
     : [];
   const lines = claimEntries(resolution, template).map((entry) => entry.value);
 
-  const pageImage = template.headerMode === "FULL_PAGE" ? artwork.page : null;
+  // A letterhead's space runs from the paper's edge, so it takes the place of
+  // the top and bottom margins as well as the bands.
+  const letterhead = template.headerMode === "FULL_PAGE";
+  const pageImage = letterhead ? artwork.page : null;
 
   return {
     ...chrome,
@@ -122,9 +125,9 @@ export function applyDraft(
     theme: template.theme,
     page: {
       size: template.pageSize,
-      marginTopMm: template.marginTopMm,
+      marginTopMm: letterhead ? 0 : template.marginTopMm,
       marginRightMm: template.marginRightMm,
-      marginBottomMm: template.marginBottomMm,
+      marginBottomMm: letterhead ? 0 : template.marginBottomMm,
       marginLeftMm: template.marginLeftMm,
     },
     palette,
@@ -136,7 +139,7 @@ export function applyDraft(
         : {
             mode: template.headerMode,
             theme: template.theme,
-            heightMm: template.headerHeightMm,
+            heightMm: letterhead ? template.letterheadTopMm : template.headerHeightMm,
             align: template.headerAlign,
             layout: template.headerLayout,
             fit: template.headerFit,
@@ -157,18 +160,19 @@ export function applyDraft(
             registrationNumber: emptyToNull(branding.registrationNumber),
           },
     footer:
-      template.footerMode === "NONE"
+      template.footerMode === "NONE" && !letterhead
         ? null
         : {
             image: template.footerMode === "UPLOAD" ? artwork.footer : null,
             mode: template.footerMode,
             theme: template.theme,
-            heightMm: template.footerHeightMm,
+            heightMm: letterhead ? template.letterheadBottomMm : template.footerHeightMm,
             align: template.footerAlign,
             fit: template.footerFit,
             repeat: template.footerRepeat,
             rule: template.footerRule,
             showPageNumbers: template.footerShowPageNumbers,
+            numbersOnLetterhead: letterhead,
             contact: template.footerShowContact ? contact : [],
             lines,
             disclaimer: emptyToNull(template.footerDisclaimerText),

@@ -19,21 +19,21 @@ export type Alignment = "LEFT" | "CENTER" | "RIGHT";
 export type HeaderLayout = "LOGO_LEFT" | "LOGO_CENTER" | "LOGO_RIGHT";
 export type PageSize = "A4" | "A5";
 /** How a `BUILT` band is composed — a layout, never a palette. */
-export type DocumentTheme = "CLASSIC" | "CURVE";
+export type DocumentTheme = "CLASSIC" | "CURVE" | "BOLD" | "ELEGANT";
 export type DocumentFont = "HELVETICA" | "ARIAL" | "TIMES" | "GEORGIA" | "SYSTEM";
 
 /** What each document type is called on screen, and what it is for. */
 export const DOCUMENT_LABELS: Record<DocumentType, { label: string; blurb: string }> = {
   REPORT: {
-    label: "Pathology report",
+    label: "Report",
     blurb: "The clinical document a patient and their doctor read.",
   },
   INVOICE: {
-    label: "Invoice / Bill",
+    label: "Bill",
     blurb: "What was charged, what was paid and what is still owing.",
   },
   RECEIPT: {
-    label: "Payment receipt",
+    label: "Receipt",
     blurb: "Acknowledges one payment against a bill.",
   },
 };
@@ -86,6 +86,11 @@ export interface DocumentTemplate {
   headerFileId: string | null;
   /** The whole-page letterhead, for `FULL_PAGE`. */
   pageImageFileId: string | null;
+  /** Clear space from the paper's edge, under `FULL_PAGE` only. */
+  letterheadTopMm: number;
+  letterheadBottomMm: number;
+  /** The header to go back to when the letterhead is switched off. */
+  designHeaderMode: Exclude<ChromeMode, "FULL_PAGE">;
   headerHeightMm: number;
   headerFit: ImageFit;
   headerAlign: Alignment;
@@ -193,6 +198,8 @@ export interface ChromeFooter {
   image: string | null;
   contact: readonly string[];
   showPageNumbers: boolean;
+  /** Absent from versions stored before a letterhead could carry them. */
+  numbersOnLetterhead?: boolean;
   /** Only the lines the laboratory wrote. Never a seeded claim. */
   lines: readonly string[];
   disclaimer: string | null;

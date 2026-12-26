@@ -146,7 +146,9 @@ export function PreviewPane({
         <div className="flex min-w-0 items-baseline gap-sm">
           <span className="text-label text-ink">Preview</span>
           <span className="truncate text-caption text-ink-muted">
-            {chrome.page.size} · sample data
+            {edit === undefined
+              ? "Sample patient"
+              : "Sample patient · click the header or footer to change it"}
             {/* A full-bleed letterhead is clipped to a page on screen, so
                 the pane says which page this is rather than letting a
                 reader think the rest of the report went missing. */}
@@ -203,7 +205,7 @@ export function PreviewPane({
         // bounded box from the flex column, so this is the element that can
         // carry containment; `.template-paper` cannot size itself and so
         // cannot contain its own scaled child.
-        className="[contain:content] min-h-0 flex-1 overflow-auto bg-canvas px-lg py-lg"
+        className="slim-scroll [contain:content] min-h-0 flex-1 overflow-auto bg-canvas px-lg py-lg"
         aria-busy={refreshing}
       >
         <div className="flex justify-center">

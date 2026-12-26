@@ -51,6 +51,14 @@ export const CONTACT_PROMPTS: Record<ContactGlyph, string> = {
   WEB: "Add a website",
 };
 
+/** The rows on the page, with the ones still to fill in while editing. */
+export function contactRowsOffered(header: ChromeHeader, edit: ChromeEdit | undefined) {
+  return [
+    ...contactRows(header),
+    ...(edit?.emptyContacts ?? []).map((glyph) => ({ glyph, value: "" })),
+  ].sort((a, b) => CONTACT_ORDER.indexOf(a.glyph) - CONTACT_ORDER.indexOf(b.glyph));
+}
+
 export function CurveHeader({
   chrome,
   header,
@@ -63,11 +71,7 @@ export function CurveHeader({
   style: CSSProperties;
 }) {
   const ink = curveInk(chrome.palette);
-  const filled = contactRows(header);
-  const rows = [
-    ...filled,
-    ...(edit?.emptyContacts ?? []).map((glyph) => ({ glyph, value: "" })),
-  ].sort((a, b) => CONTACT_ORDER.indexOf(a.glyph) - CONTACT_ORDER.indexOf(b.glyph));
+  const rows = contactRowsOffered(header, edit);
 
   return (
     <Selectable
@@ -355,7 +359,7 @@ export function CurveFooter({
                   as="b"
                   field={`footer.badge.${String(index)}`}
                   value={[badge.lines[0], badge.lines[1]].filter(Boolean).join(" ")}
-                  placeholder="Add accreditation"
+                  placeholder="Add a line"
                   edit={edit}
                   style={{
                     display: "block",

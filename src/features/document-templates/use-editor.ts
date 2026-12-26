@@ -40,13 +40,13 @@ export interface InspectorTarget {
 const INSPECTORS: Record<string, InspectorTarget> = {
   header: {
     field: "header",
-    title: "Header band",
-    description: "What prints across the top of every page.",
+    title: "Header",
+    description: "The top of the page",
   },
   footer: {
     field: "footer",
-    title: "Footer band",
-    description: "The accreditation strip and the base beneath it.",
+    title: "Footer",
+    description: "The bottom of the page",
   },
 };
 
@@ -61,7 +61,6 @@ export function useEditor({
   resolution,
   onBranding,
   onTemplate,
-  onOpen,
 }: {
   branding: Branding | null;
   template: DocumentTemplate | null;
@@ -69,8 +68,6 @@ export function useEditor({
   resolution: DraftResolution | null;
   onBranding: (changes: Partial<Branding>) => void;
   onTemplate: (changes: Partial<DocumentTemplate>) => void;
-  /** A band's settings were opened. */
-  onOpen: () => void;
 }): DocumentEditor {
   const [selected, setSelected] = useState<string | null>(null);
   /** The band whose settings are open. */
@@ -164,21 +161,17 @@ export function useEditor({
    * open them, and does not close them either: the panel coming and going
    * moves the page sideways under the pointer.
    */
-  const select = useCallback(
-    (field: string | null) => {
-      setSelected(field);
-      if (field === null) {
-        setBand(null);
-      } else if (field in INSPECTORS) {
-        setBand(field);
-        onOpen();
-      } else {
-        const owner = field.startsWith("footer.") ? "footer" : "header";
-        setBand((open) => (open === null ? null : owner));
-      }
-    },
-    [onOpen],
-  );
+  const select = useCallback((field: string | null) => {
+    setSelected(field);
+    if (field === null) {
+      setBand(null);
+    } else if (field in INSPECTORS) {
+      setBand(field);
+    } else {
+      const owner = field.startsWith("footer.") ? "footer" : "header";
+      setBand((open) => (open === null ? null : owner));
+    }
+  }, []);
 
   return {
     selected,
@@ -186,6 +179,7 @@ export function useEditor({
     setText,
     locked,
     emptyContacts,
+    adjusting: band !== null,
     target: band === null ? null : (INSPECTORS[band] ?? null),
   };
 }

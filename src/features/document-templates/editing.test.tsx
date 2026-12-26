@@ -82,7 +82,6 @@ describe("what an edit on the page writes to", () => {
         resolution: resolution(r),
         onBranding,
         onTemplate,
-        onOpen: vi.fn(),
       }),
     );
     return { edit: result.current, onBranding, onTemplate };

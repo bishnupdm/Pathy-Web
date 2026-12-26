@@ -1,10 +1,27 @@
 "use client";
 
+import {
+  Building2,
+  FileImage,
+  FileText,
+  LayoutTemplate,
+  Image as ImageIcon,
+  ListChecks,
+  Palette,
+  PanelBottom,
+  PanelTop,
+  PenLine,
+} from "lucide-react";
+
 import { SelectField, TextAreaField, TextField } from "@/components/ui/field";
+import { emptyToNull, FooterControls, HeaderControls } from "./band-controls";
+import type { DraftResolution } from "./apply-draft";
+import { DesignChoice } from "./design-choice";
 import { ChoiceRow, ColorWell, Millimetres, Section, Toggle } from "./controls";
 import { ImageUpload } from "./image-upload";
+import { LetterheadControls, SetupChoice, usesLetterhead } from "./letterhead-controls";
 import { SignatoriesSection } from "./signatories-section";
-import type { Branding, DocumentTemplate, DocumentType } from "./types";
+import type { Branding, ChromePalette, DocumentTemplate, DocumentType } from "./types";
 
 /**
  * Everything a laboratory can decide about one document
@@ -12,7 +29,8 @@ import type { Branding, DocumentTemplate, DocumentType } from "./types";
  *
  * ## The order is the order somebody works in
  *
- * Branding first, because it is shared and because it is the thing a
+ * How the page is made first, because everything about a header and a footer
+ * depends on it (`SetupChoice`). Then branding, because it is shared and because it is the thing a
  * laboratory sets once; then the head, then the foot, then the body, then
  * the page. That is roughly top-to-bottom on the document, which is how
  * somebody looking at the preview beside it will hunt for a control.
@@ -70,22 +88,22 @@ const BODY_FIELDS: Record<DocumentType, readonly (keyof DocumentTemplate)[]> = {
 };
 
 const BODY_LABELS: Partial<Record<keyof DocumentTemplate, { label: string; hint?: string }>> = {
-  showBarcode: { label: "Barcode", hint: "Scannable, with the number printed beneath it." },
+  showBarcode: { label: "Barcode", hint: "With the number under it." },
   showReferringDoctor: { label: "Referring doctor" },
   showPatientContact: { label: "Patient phone number" },
   showTimeline: {
-    label: "The four stamps",
+    label: "Dates and times",
     hint: "Registered, collected, received and reported.",
   },
-  showSpecimen: { label: "Specimen barcode and collection time" },
-  showMethod: { label: "Method, under each test" },
-  showUnits: { label: "Units column" },
-  showReferenceRanges: { label: "Reference range column" },
+  showSpecimen: { label: "Sample number and collection time" },
+  showMethod: { label: "Test method" },
+  showUnits: { label: "Units" },
+  showReferenceRanges: { label: "Reference ranges" },
   showAbnormalFlags: {
-    label: "Abnormal markers",
-    hint: "Bold and labelled, never colour alone — this document is photocopied.",
+    label: "High and low markers",
+    hint: "Results outside the range are marked in bold.",
   },
-  showSignatures: { label: "Signature block" },
+  showSignatures: { label: "Signatures" },
   showPaymentHistory: { label: "List of payments received" },
   showAmountInWords: { label: "Amount in words" },
   showBalanceDue: { label: "Balance due" },
@@ -105,6 +123,7 @@ export function ConfigPanel({
   editable,
   scopeQuery,
   signatoryBranchId,
+  fallback,
   onTemplate,
   onBranding,
   prepareImage,
@@ -118,502 +137,176 @@ export function ConfigPanel({
   scopeQuery: string;
   /** The branch whose signatories this panel lists. Null while unresolved. */
   signatoryBranchId: string | null;
+  /** What each design prints in until a colour is chosen. Null while loading. */
+  fallback: DraftResolution["fallback"] | null;
   onTemplate: (changes: Partial<DocumentTemplate>) => void;
   onBranding: (changes: Partial<Branding>) => void;
   /** Gives a branch its own template first, when it has none. */
   prepareImage: () => Promise<void>;
   onImageChanged: (updated: unknown) => void;
 }) {
+  const letterhead = usesLetterhead(template);
+  const band = {
+    documentType,
+    template,
+    editable,
+    scopeQuery,
+    onTemplate,
+    prepareImage,
+    onImageChanged,
+  };
   const bodyFields = BODY_FIELDS[documentType];
   const note = NOTE_LABEL[documentType];
 
   return (
     <div className="flex flex-col">
-      <Section title="Laboratory branding" description="Shared by all three documents" defaultOpen>
-        <p className="mb-sm text-caption text-ink-muted">
-          These are the laboratory&rsquo;s, not this document&rsquo;s — changing one changes the
-          report, the bill and the receipt. A branch that has its own legal name, address or
-          accreditation number keeps printing those instead.
-        </p>
+      <div className="border-b border-border px-lg py-md">
+        <SetupChoice template={template} editable={editable} onTemplate={onTemplate} />
+      </div>
 
-        <TextField
-          label="Laboratory name"
-          value={branding.name ?? ""}
-          disabled={!editable}
-          onChange={(event) => {
-            onBranding({ name: emptyToNull(event.target.value) });
-          }}
-        />
-        <TextField
-          label="Tagline"
-          hint="A short line under the name — “Accurate results. Better care.”"
-          value={branding.tagline ?? ""}
-          disabled={!editable}
-          onChange={(event) => {
-            onBranding({ tagline: emptyToNull(event.target.value) });
-          }}
-        />
-        <TextAreaField
-          label="Address"
-          rows={2}
-          value={branding.address ?? ""}
-          disabled={!editable}
-          onChange={(event) => {
-            onBranding({ address: emptyToNull(event.target.value) });
-          }}
-        />
-        <TextField
-          label="Phone"
-          value={branding.phone ?? ""}
-          disabled={!editable}
-          onChange={(event) => {
-            onBranding({ phone: emptyToNull(event.target.value) });
-          }}
-        />
-        <TextField
-          label="Email"
-          value={branding.email ?? ""}
-          disabled={!editable}
-          onChange={(event) => {
-            onBranding({ email: emptyToNull(event.target.value) });
-          }}
-        />
-        <TextField
-          label="Website"
-          value={branding.website ?? ""}
-          disabled={!editable}
-          onChange={(event) => {
-            onBranding({ website: emptyToNull(event.target.value) });
-          }}
-        />
-        <TextField
-          label="Registration number"
-          hint="CIN, UDYAM, or whatever the law asks a laboratory to print."
-          value={branding.registrationNumber ?? ""}
-          disabled={!editable}
-          onChange={(event) => {
-            onBranding({ registrationNumber: emptyToNull(event.target.value) });
-          }}
-        />
-
-        <div className="mt-md flex flex-col gap-lg">
-          <ImageUpload
-            label="Logo"
-            hint="No logo yet. A square or wide mark reads best in a header band."
-            path="/api/v1/branding/logo?slot=PRIMARY"
-            present={branding.logoFileId !== null}
-            disabled={!editable}
-            onChanged={onImageChanged}
-          />
-          <ImageUpload
-            label="Second mark"
-            hint="Optional — an accreditation badge or a group logo."
-            path="/api/v1/branding/logo?slot=SECONDARY"
-            present={branding.secondaryLogoFileId !== null}
-            disabled={!editable}
-            onChanged={onImageChanged}
-          />
-        </div>
-
-        <div className="mt-md">
-          <ColorWell
-            label="Primary colour"
-            value={branding.primaryColor}
-            fallback="#16181d"
-            disabled={!editable}
-            onChange={(value) => {
-              onBranding({ primaryColor: value });
-            }}
-          />
-          <ColorWell
-            label="Secondary colour"
-            value={branding.secondaryColor}
-            fallback="#4a4f5a"
-            disabled={!editable}
-            onChange={(value) => {
-              onBranding({ secondaryColor: value });
-            }}
-          />
-          <ColorWell
-            label="Accent colour"
-            value={branding.accentColor}
-            fallback={template.theme === "CURVE" ? "#17b3a3" : "#16181d"}
-            disabled={!editable}
-            onChange={(value) => {
-              onBranding({ accentColor: value });
-            }}
-          />
-          <ColorWell
-            label="Body text"
-            value={branding.textColor}
-            fallback="#16181d"
-            disabled={!editable}
-            onChange={(value) => {
-              onBranding({ textColor: value });
-            }}
-          />
-        </div>
-
-        <SelectField
-          label="Typeface"
-          hint="Fonts already on the machine — a document never fetches one."
-          value={branding.fontFamily}
-          disabled={!editable}
-          onChange={(event) => {
-            onBranding({ fontFamily: event.target.value as Branding["fontFamily"] });
-          }}
-        >
-          <option value="HELVETICA">Helvetica</option>
-          <option value="ARIAL">Arial</option>
-          <option value="TIMES">Times</option>
-          <option value="GEORGIA">Georgia</option>
-          <option value="SYSTEM">System</option>
-        </SelectField>
-      </Section>
-
-      <Section title="Header" description="The band at the top of every page" defaultOpen>
-        <ChoiceRow
-          label="How the header is made"
-          value={template.headerMode}
-          disabled={!editable}
-          options={[
-            { value: "BUILT", label: "Built from branding" },
-            { value: "UPLOAD", label: "Uploaded design" },
-            { value: "FULL_PAGE", label: "Full-page letterhead" },
-            { value: "NONE", label: "None" },
-          ]}
-          onChange={(value) => {
-            onTemplate({ headerMode: value });
-          }}
-        />
-
-        {template.headerMode === "BUILT" ? (
-          <ChoiceRow
-            label="Design"
-            value={template.theme}
-            disabled={!editable}
-            options={[
-              { value: "CURVE", label: "Designed" },
-              { value: "CLASSIC", label: "Plain" },
-            ]}
-            onChange={(value) => {
-              onTemplate({ theme: value });
-            }}
-          />
-        ) : null}
-
-        {template.headerMode === "UPLOAD" || template.headerFileId !== null ? (
-          <ImageUpload
-            label="Header design"
-            hint="No header artwork yet."
-            path={`/api/v1/document-templates/${documentType}/image${scopeQuery === "" ? "?" : `${scopeQuery}&`}band=HEADER`}
-            present={template.headerFileId !== null}
-            disabled={!editable}
-            prepare={prepareImage}
-            onChanged={onImageChanged}
-          />
-        ) : null}
-
-        {template.headerMode === "FULL_PAGE" ? (
-          <>
-            <ImageUpload
-              label="Full-page letterhead"
-              hint="One A4 image — head, watermark and foot together."
-              path={`/api/v1/document-templates/${documentType}/image${scopeQuery === "" ? "?" : `${scopeQuery}&`}band=PAGE`}
-              present={template.pageImageFileId !== null}
-              disabled={!editable}
-              prepare={prepareImage}
-              onChanged={onImageChanged}
+      {letterhead ? (
+        <>
+          <Section
+            icon={<FileImage />}
+            title="Your letterhead"
+            description="Upload it, then fit the text to it"
+            defaultOpen
+          >
+            <LetterheadControls {...band} />
+          </Section>
+        </>
+      ) : (
+        <>
+          <Section
+            icon={<LayoutTemplate />}
+            title="Design"
+            description="How the header and footer look"
+            defaultOpen
+          >
+            <DesignChoice
+              template={template}
+              branding={branding}
+              fallback={fallback}
+              editable={editable}
+              onTemplate={onTemplate}
             />
+          </Section>
+          <Section icon={<Building2 />} title="Lab details" description="Name, address and contact">
+            <SharedNote />
 
-            <p className="mt-sm text-caption text-ink-muted">
-              The two heights below do not draw anything now — the artwork carries its own head and
-              foot. They say where the body may start and stop, so nothing is printed over them.
-            </p>
-
-            <Millimetres
-              label="Keep clear at the top"
-              value={template.headerHeightMm}
+            <TextField
+              label="Lab name"
+              value={branding.name ?? ""}
               disabled={!editable}
-              onChange={(value) => {
-                onTemplate({ headerHeightMm: value });
+              onChange={(event) => {
+                onBranding({ name: emptyToNull(event.target.value) });
               }}
             />
-            <Millimetres
-              label="Keep clear at the foot"
-              value={template.footerHeightMm}
+            <TextField
+              label="Tagline"
+              hint="A short line under the name"
+              value={branding.tagline ?? ""}
               disabled={!editable}
-              onChange={(value) => {
-                onTemplate({ footerHeightMm: value });
+              onChange={(event) => {
+                onBranding({ tagline: emptyToNull(event.target.value) });
               }}
             />
-          </>
-        ) : null}
-
-        {template.headerMode === "NONE" || template.headerMode === "FULL_PAGE" ? null : (
-          <>
-            <Millimetres
-              label="Header height"
-              value={template.headerHeightMm}
+            <TextAreaField
+              label="Address"
+              rows={2}
+              value={branding.address ?? ""}
               disabled={!editable}
-              onChange={(value) => {
-                onTemplate({ headerHeightMm: value });
+              onChange={(event) => {
+                onBranding({ address: emptyToNull(event.target.value) });
               }}
             />
+            <TextField
+              label="Phone"
+              value={branding.phone ?? ""}
+              disabled={!editable}
+              onChange={(event) => {
+                onBranding({ phone: emptyToNull(event.target.value) });
+              }}
+            />
+            <TextField
+              label="Email"
+              value={branding.email ?? ""}
+              disabled={!editable}
+              onChange={(event) => {
+                onBranding({ email: emptyToNull(event.target.value) });
+              }}
+            />
+            <TextField
+              label="Website"
+              value={branding.website ?? ""}
+              disabled={!editable}
+              onChange={(event) => {
+                onBranding({ website: emptyToNull(event.target.value) });
+              }}
+            />
+            <TextField
+              label="Registration number"
+              hint="Such as CIN or UDYAM"
+              value={branding.registrationNumber ?? ""}
+              disabled={!editable}
+              onChange={(event) => {
+                onBranding({ registrationNumber: emptyToNull(event.target.value) });
+              }}
+            />
+          </Section>
 
-            {template.headerMode === "UPLOAD" || template.headerFileId !== null ? (
-              <ChoiceRow
-                label="How the artwork fills the band"
-                value={template.headerFit}
+          <Section icon={<ImageIcon />} title="Logo" description="Your logo, and a second one">
+            <SharedNote />
+            <div className="flex flex-col gap-lg">
+              <ImageUpload
+                label="Logo"
+                hint="No logo yet."
+                path="/api/v1/branding/logo?slot=PRIMARY"
+                present={branding.logoFileId !== null}
                 disabled={!editable}
-                options={[
-                  { value: "CONTAIN", label: "Fit inside" },
-                  { value: "COVER", label: "Fill and crop" },
-                  { value: "FILL", label: "Stretch" },
-                ]}
-                onChange={(value) => {
-                  onTemplate({ headerFit: value });
-                }}
+                onChanged={onImageChanged}
               />
-            ) : template.theme === "CURVE" ? null : (
-              <ChoiceRow
-                label="Arrangement"
-                value={template.headerLayout}
+              <ImageUpload
+                label="Second logo"
+                hint="Optional, such as an accreditation badge."
+                path="/api/v1/branding/logo?slot=SECONDARY"
+                present={branding.secondaryLogoFileId !== null}
                 disabled={!editable}
-                options={[
-                  { value: "LOGO_LEFT", label: "Logo left" },
-                  { value: "LOGO_CENTER", label: "Logo centred" },
-                  { value: "LOGO_RIGHT", label: "Logo right" },
-                ]}
-                onChange={(value) => {
-                  onTemplate({ headerLayout: value });
-                }}
+                onChanged={onImageChanged}
               />
-            )}
+            </div>
+          </Section>
 
-            <ChoiceRow
-              label="Alignment"
-              value={template.headerAlign}
-              disabled={!editable}
-              options={[
-                { value: "LEFT", label: "Left" },
-                { value: "CENTER", label: "Centre" },
-                { value: "RIGHT", label: "Right" },
-              ]}
-              onChange={(value) => {
-                onTemplate({ headerAlign: value });
-              }}
-            />
+          <Section icon={<PanelTop />} title="Header" description="The top of the page">
+            <HeaderControls {...band} />
+          </Section>
+          <Section icon={<PanelBottom />} title="Footer" description="The bottom of the page">
+            <FooterControls {...band} />
+          </Section>
+        </>
+      )}
 
-            {template.headerMode === "BUILT" && template.headerFileId === null ? (
-              <div className="mt-xs">
-                <Toggle
-                  label="Logo"
-                  checked={template.headerShowLogo}
-                  disabled={!editable}
-                  onChange={(value) => {
-                    onTemplate({ headerShowLogo: value });
-                  }}
-                />
-                <Toggle
-                  label="Tagline"
-                  checked={template.headerShowTagline}
-                  disabled={!editable}
-                  onChange={(value) => {
-                    onTemplate({ headerShowTagline: value });
-                  }}
-                />
-                <Toggle
-                  label="Address"
-                  checked={template.headerShowAddress}
-                  disabled={!editable}
-                  onChange={(value) => {
-                    onTemplate({ headerShowAddress: value });
-                  }}
-                />
-                <Toggle
-                  label="Phone, email and website"
-                  checked={template.headerShowContact}
-                  disabled={!editable}
-                  onChange={(value) => {
-                    onTemplate({ headerShowContact: value });
-                  }}
-                />
-              </div>
-            ) : null}
-
-            <Toggle
-              label="Repeat on every page"
-              hint="Reserves the band in the page margin, so no text can run under it."
-              checked={template.headerRepeat}
-              disabled={!editable}
-              onChange={(value) => {
-                onTemplate({ headerRepeat: value });
-              }}
-            />
-            <Toggle
-              label="Rule under the header"
-              checked={template.headerRule}
-              disabled={!editable}
-              onChange={(value) => {
-                onTemplate({ headerRule: value });
-              }}
-            />
-          </>
-        )}
-      </Section>
-
-      <Section title="Footer" description="What the laboratory says at the foot">
-        {template.headerMode === "FULL_PAGE" ? (
-          <p className="text-caption text-ink-muted">
-            This document prints a full-page letterhead, which carries its own foot. These settings
-            come back if you switch the header to another design.
-          </p>
-        ) : null}
-
-        <ChoiceRow
-          label="How the footer is made"
-          value={template.footerMode}
-          disabled={!editable}
-          options={[
-            { value: "BUILT", label: "Built from text" },
-            { value: "UPLOAD", label: "Uploaded design" },
-            { value: "NONE", label: "None" },
-          ]}
-          onChange={(value) => {
-            onTemplate({ footerMode: value });
-          }}
+      <Section
+        icon={<Palette />}
+        title="Colours and font"
+        description="Used on all three documents"
+      >
+        <InkControls
+          inks={fallback?.[template.theme] ?? null}
+          branding={branding}
+          editable={editable}
+          onBranding={onBranding}
         />
-
-        {template.footerMode === "UPLOAD" || template.footerFileId !== null ? (
-          <ImageUpload
-            label="Footer design"
-            hint="No footer artwork yet."
-            path={`/api/v1/document-templates/${documentType}/image${scopeQuery === "" ? "?" : `${scopeQuery}&`}band=FOOTER`}
-            present={template.footerFileId !== null}
-            disabled={!editable}
-            prepare={prepareImage}
-            onChanged={onImageChanged}
-          />
-        ) : null}
-
-        {template.footerMode === "NONE" ? null : (
-          <>
-            <Millimetres
-              label="Footer height"
-              value={template.footerHeightMm}
-              disabled={!editable}
-              onChange={(value) => {
-                onTemplate({ footerHeightMm: value });
-              }}
-            />
-
-            {template.footerMode === "BUILT" ? (
-              <>
-                <p className="mt-sm text-caption text-ink-muted">
-                  Nothing below is printed unless you write it. This software will not claim an
-                  accreditation on a laboratory&rsquo;s behalf.
-                </p>
-                <TextField
-                  label="Accreditation"
-                  hint="Exactly as it should print — “NABL accredited, M-0000”."
-                  value={template.footerAccreditationText ?? ""}
-                  disabled={!editable}
-                  onChange={(event) => {
-                    onTemplate({ footerAccreditationText: emptyToNull(event.target.value) });
-                  }}
-                />
-                <TextField
-                  label="Certification"
-                  value={template.footerCertificationText ?? ""}
-                  disabled={!editable}
-                  onChange={(event) => {
-                    onTemplate({ footerCertificationText: emptyToNull(event.target.value) });
-                  }}
-                />
-                <TextField
-                  label="Registration"
-                  hint="Left empty, the branch's accreditation number prints here."
-                  value={template.footerRegistrationText ?? ""}
-                  disabled={!editable}
-                  onChange={(event) => {
-                    onTemplate({ footerRegistrationText: emptyToNull(event.target.value) });
-                  }}
-                />
-                <TextField
-                  label="Thank-you line"
-                  value={template.footerThankYouText ?? ""}
-                  disabled={!editable}
-                  onChange={(event) => {
-                    onTemplate({ footerThankYouText: emptyToNull(event.target.value) });
-                  }}
-                />
-                <TextAreaField
-                  label="Disclaimer"
-                  rows={2}
-                  value={template.footerDisclaimerText ?? ""}
-                  disabled={!editable}
-                  onChange={(event) => {
-                    onTemplate({ footerDisclaimerText: emptyToNull(event.target.value) });
-                  }}
-                />
-                <Toggle
-                  label="Phone, email and website"
-                  checked={template.footerShowContact}
-                  disabled={!editable}
-                  onChange={(value) => {
-                    onTemplate({ footerShowContact: value });
-                  }}
-                />
-              </>
-            ) : null}
-
-            <ChoiceRow
-              label="Alignment"
-              value={template.footerAlign}
-              disabled={!editable}
-              options={[
-                { value: "LEFT", label: "Left" },
-                { value: "CENTER", label: "Centre" },
-                { value: "RIGHT", label: "Right" },
-              ]}
-              onChange={(value) => {
-                onTemplate({ footerAlign: value });
-              }}
-            />
-            <Toggle
-              label="Repeat on every page"
-              checked={template.footerRepeat}
-              disabled={!editable}
-              onChange={(value) => {
-                onTemplate({ footerRepeat: value });
-              }}
-            />
-            <Toggle
-              label="Rule above the footer"
-              checked={template.footerRule}
-              disabled={!editable}
-              onChange={(value) => {
-                onTemplate({ footerRule: value });
-              }}
-            />
-            <Toggle
-              label="Page numbers"
-              hint="“Page 2 of 5”, in a strip reserved below the footer."
-              checked={template.footerShowPageNumbers}
-              disabled={!editable}
-              onChange={(value) => {
-                onTemplate({ footerShowPageNumbers: value });
-              }}
-            />
-          </>
-        )}
       </Section>
 
-      <Section title="Document body" description="What this document shows">
+      <Section
+        icon={<ListChecks />}
+        title="What to show"
+        description="Choose what is printed on the page"
+      >
         <TextField
           label="Title"
-          hint="Leave empty to keep the document's own heading."
+          hint="Leave empty to use the usual title."
           value={template.title ?? ""}
           disabled={!editable}
           onChange={(event) => {
@@ -641,9 +334,18 @@ export function ConfigPanel({
           })}
         </div>
 
+        <Toggle
+          label="Faint pattern behind the text"
+          checked={template.showBodyWatermark}
+          disabled={!editable}
+          onChange={(value) => {
+            onTemplate({ showBodyWatermark: value });
+          }}
+        />
+
         {documentType === "REPORT" && template.showSignatures ? (
           <Millimetres
-            label="Signature band height"
+            label="Space for signatures"
             value={template.signatureHeightMm}
             disabled={!editable}
             onChange={(value) => {
@@ -664,7 +366,7 @@ export function ConfigPanel({
         />
         <TextAreaField
           label="Disclaimer"
-          hint="Printed small, below the body."
+          hint="Printed small, at the end."
           rows={2}
           value={template.disclaimer ?? ""}
           disabled={!editable}
@@ -675,12 +377,16 @@ export function ConfigPanel({
       </Section>
 
       {documentType === "REPORT" ? (
-        <Section title="Signatories" description="Who may sign this branch's reports">
+        <Section
+          icon={<PenLine />}
+          title="Signatures"
+          description="Who signs this branch’s reports"
+        >
           <SignatoriesSection branchId={signatoryBranchId} editable={editable} />
         </Section>
       ) : null}
 
-      <Section title="Page" description="Paper size and margins">
+      <Section icon={<FileText />} title="Paper" description="Size and margins">
         <ChoiceRow
           label="Paper"
           value={template.pageSize}
@@ -693,16 +399,18 @@ export function ConfigPanel({
             onTemplate({ pageSize: value });
           }}
         />
-        <Millimetres
-          label="Top margin"
-          min={3}
-          max={40}
-          value={template.marginTopMm}
-          disabled={!editable}
-          onChange={(value) => {
-            onTemplate({ marginTopMm: value });
-          }}
-        />
+        {letterhead ? null : (
+          <Millimetres
+            label="Top margin"
+            min={3}
+            max={40}
+            value={template.marginTopMm}
+            disabled={!editable}
+            onChange={(value) => {
+              onTemplate({ marginTopMm: value });
+            }}
+          />
+        )}
         <Millimetres
           label="Right margin"
           min={3}
@@ -713,16 +421,18 @@ export function ConfigPanel({
             onTemplate({ marginRightMm: value });
           }}
         />
-        <Millimetres
-          label="Bottom margin"
-          min={3}
-          max={40}
-          value={template.marginBottomMm}
-          disabled={!editable}
-          onChange={(value) => {
-            onTemplate({ marginBottomMm: value });
-          }}
-        />
+        {letterhead ? null : (
+          <Millimetres
+            label="Bottom margin"
+            min={3}
+            max={40}
+            value={template.marginBottomMm}
+            disabled={!editable}
+            onChange={(value) => {
+              onTemplate({ marginBottomMm: value });
+            }}
+          />
+        )}
         <Millimetres
           label="Left margin"
           min={3}
@@ -746,8 +456,81 @@ export function ConfigPanel({
   );
 }
 
-/** An emptied field clears the value rather than storing a blank string. */
-function emptyToNull(value: string): string | null {
-  const trimmed = value.trim();
-  return trimmed === "" ? null : value;
+/** The inks and the typeface, which print whatever the page is made of. */
+function InkControls({
+  inks,
+  branding,
+  editable,
+  onBranding,
+}: {
+  inks: ChromePalette | null;
+  branding: Branding;
+  editable: boolean;
+  onBranding: (changes: Partial<Branding>) => void;
+}) {
+  return (
+    <>
+      <div className="mt-md">
+        <ColorWell
+          label="Main colour"
+          value={branding.primaryColor}
+          fallback={inks?.primary ?? "#16181d"}
+          disabled={!editable}
+          onChange={(value) => {
+            onBranding({ primaryColor: value });
+          }}
+        />
+        <ColorWell
+          label="Second colour"
+          value={branding.secondaryColor}
+          fallback={inks?.secondary ?? "#4a4f5a"}
+          disabled={!editable}
+          onChange={(value) => {
+            onBranding({ secondaryColor: value });
+          }}
+        />
+        <ColorWell
+          label="Accent colour"
+          value={branding.accentColor}
+          fallback={inks?.accent ?? "#16181d"}
+          disabled={!editable}
+          onChange={(value) => {
+            onBranding({ accentColor: value });
+          }}
+        />
+        <ColorWell
+          label="Text colour"
+          value={branding.textColor}
+          fallback={inks?.text ?? "#16181d"}
+          disabled={!editable}
+          onChange={(value) => {
+            onBranding({ textColor: value });
+          }}
+        />
+      </div>
+
+      <SelectField
+        label="Font"
+
+        value={branding.fontFamily}
+        disabled={!editable}
+        onChange={(event) => {
+          onBranding({ fontFamily: event.target.value as Branding["fontFamily"] });
+        }}
+      >
+        <option value="HELVETICA">Helvetica</option>
+        <option value="ARIAL">Arial</option>
+        <option value="TIMES">Times</option>
+        <option value="GEORGIA">Georgia</option>
+        <option value="SYSTEM">System</option>
+      </SelectField>
+    </>
+  );
+}
+
+/** Said where it matters: a shared value changed here changes all three. */
+function SharedNote() {
+  return (
+    <p className="text-caption text-ink-muted">Used on the report, the bill and the receipt.</p>
+  );
 }

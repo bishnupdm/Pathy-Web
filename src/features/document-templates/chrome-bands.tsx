@@ -3,6 +3,8 @@ import type { CSSProperties, ReactNode } from "react";
 
 import { CONTACT_PROMPTS, CurveFooter, CurveHeader, CurveWatermark } from "./curve-bands";
 import { contactRows } from "./curve-geometry";
+import { DesignFooter, DesignHeader } from "./design-bands";
+import { isDesign } from "./designs";
 import { EditableText, Selectable } from "./editable";
 import type { ChromeEdit } from "./editable";
 import type { DocumentChrome } from "./types";
@@ -87,12 +89,13 @@ export function chromeStyle(
      * through the artwork's own head and foot, which is worse than
      * showing less.
      *
-     * So the sheet is clipped to a page, and the pane says so. The PDF is
+     * So the sheet is clipped to a page, and the pane says so. `clip`, not
+     * `hidden`: a hidden box can still be scrolled, by focus landing in it. The PDF is
      * where every page is read, and it is correct there.
      */
     ...(chrome.pageImage === null
       ? { minHeight: size === "A4" ? "297mm" : "210mm" }
-      : { height: size === "A4" ? "297mm" : "210mm", overflow: "hidden" }),
+      : { height: size === "A4" ? "297mm" : "210mm", overflow: "clip" }),
     /*
      * Padding reserves the zones only where there is no page artwork.
      * With artwork `ChromeFrame` reserves them instead, because padding
@@ -202,9 +205,9 @@ export function ChromeHead({ chrome, edit }: { chrome: DocumentChrome; edit?: Ch
   };
 
   // The page's own artwork is the head — a band over it would be two
-  // heads on one page. While editing, its place can still be clicked.
-  if (chrome.pageImage !== null) {
-    return <Band as="header" edit={edit} style={{ ...style, borderBottom: undefined }} />;
+  // heads on one page. `ChromeMarginGuides` marks its place while editing.
+  if (chrome.pageImage !== null || awaitsLetterhead(chrome, edit)) {
+    return null;
   }
 
   // The designed theme owns the whole band. Uploaded artwork still beats
@@ -212,6 +215,18 @@ export function ChromeHead({ chrome, edit }: { chrome: DocumentChrome; edit?: Ch
   // decided what its paper says there.
   if (header.theme === "CURVE" && header.image === null) {
     return <CurveHeader chrome={chrome} header={header} edit={edit} style={style} />;
+  }
+
+  if (isDesign(header.theme) && header.image === null) {
+    return (
+      <DesignHeader
+        chrome={chrome}
+        header={header}
+        design={header.theme}
+        edit={edit}
+        style={style}
+      />
+    );
   }
 
   // An uploaded band is the whole band — and a `BUILT` head still honours a
@@ -385,14 +400,29 @@ export function ChromeFoot({ chrome, edit }: { chrome: DocumentChrome; edit?: Ch
     borderTop: footer.rule ? "0.3mm solid var(--doc-rule)" : undefined,
   };
 
-  if (chrome.pageImage !== null) {
-    return <Band as="footer" edit={edit} style={{ ...style, borderTop: undefined }} />;
+  if (chrome.pageImage !== null || awaitsLetterhead(chrome, edit)) {
+    return null;
   }
 
   if (footer.theme === "CURVE" && !(footer.mode === "UPLOAD" && footer.image !== null)) {
     return (
       <>
         <CurveFooter chrome={chrome} footer={footer} edit={edit} style={style} />
+        {numbers === 0 ? null : <PageNumberStrip chrome={chrome} />}
+      </>
+    );
+  }
+
+  if (isDesign(footer.theme) && !(footer.mode === "UPLOAD" && footer.image !== null)) {
+    return (
+      <>
+        <DesignFooter
+          chrome={chrome}
+          footer={footer}
+          design={footer.theme}
+          edit={edit}
+          style={style}
+        />
         {numbers === 0 ? null : <PageNumberStrip chrome={chrome} />}
       </>
     );
@@ -437,7 +467,7 @@ export function ChromeFoot({ chrome, edit }: { chrome: DocumentChrome; edit?: Ch
               as="p"
               field={`footer.badge.${String(index)}`}
               value={line}
-              placeholder="Add accreditation"
+              placeholder="Add a line"
               edit={edit}
               style={{ margin: 0, fontWeight: 600, color: "var(--doc-primary)" }}
             />
@@ -527,6 +557,11 @@ function oneLine(value: string): string {
   return value.replace(/\s*\n\s*/g, ", ").trim();
 }
 
+/** The letterhead is chosen and not uploaded: an empty page, not a design. */
+function awaitsLetterhead(chrome: DocumentChrome, edit: ChromeEdit | undefined): boolean {
+  return edit !== undefined && chrome.header?.mode === "FULL_PAGE" && chrome.pageImage === null;
+}
+
 /**
  * The strip the server reserves for "Page 1 of 3".
  *
@@ -535,13 +570,23 @@ function oneLine(value: string): string {
  * "Page 1 of 1" here would be a figure the preview invented; what the
  * strip shows is that the space is reserved and what will occupy it.
  */
-function PageNumberStrip({ chrome }: { chrome: DocumentChrome }) {
+function PageNumberStrip({
+  chrome,
+  aboveMm = 0,
+}: {
+  chrome: DocumentChrome;
+  /** A letterhead's foot, which the number prints above. */
+  aboveMm?: number;
+}) {
   return (
     <p
       aria-hidden="true"
+      className={aboveMm === 0 ? undefined : "doc-zone-mask"}
       style={{
         position: "absolute",
-        bottom: "2.5mm",
+        bottom: `${(aboveMm + 2.5).toFixed(1)}mm`,
+        // Over the mask that hides the body behind a letterhead's foot.
+        zIndex: 3,
         left: `${chrome.page.marginLeftMm.toFixed(1)}mm`,
         right: `${chrome.page.marginRightMm.toFixed(1)}mm`,
         margin: 0,
@@ -657,6 +702,12 @@ export function ChromePageImage({ chrome }: { chrome: DocumentChrome }) {
           zIndex: 2,
         }}
       />
+
+      {/* Here and not in `ChromeFoot`: that one sits in the frame, which
+          runs past the page with a long report. */}
+      {footer?.numbersOnLetterhead === true && numbers > 0 ? (
+        <PageNumberStrip chrome={chrome} aboveMm={footer.heightMm} />
+      ) : null}
     </>
   );
 }
@@ -697,7 +748,10 @@ export function ChromeMarginGuides({
   chrome: DocumentChrome;
   edit?: ChromeEdit;
 }) {
-  if (edit === undefined) return null;
+  // A designed page is shown clean, as it prints. Its lines come up while its
+  // header or footer is open; a letterhead cannot be fitted without them.
+  const letterhead = chrome.header?.mode === "FULL_PAGE";
+  if (edit === undefined || !(letterhead || edit.adjusting === true)) return null;
 
   const pageMm = chrome.page.size === "A4" ? 297 : 210;
 
@@ -722,13 +776,16 @@ export function ChromeMarginGuides({
 
   // Reserved at the head, clear through the body, reserved at the foot,
   // then a line where the page ends — one period, repeated down the sheet.
-  const keepClear = "rgba(220, 38, 38, 0.06)";
-  const rule = "rgba(220, 38, 38, 0.55)";
+  const keepClear = "rgba(37, 99, 235, 0.07)";
+  const rule = "rgba(37, 99, 235, 0.5)";
 
   return (
     <>
+      {/* Shaded for a letterhead only: a design runs on past its first page
+          here, and the next page's shading would fall across its results. */}
       <div
         aria-hidden="true"
+        hidden={!letterhead}
         style={{
           position: "absolute",
           inset: 0,
@@ -748,15 +805,35 @@ export function ChromeMarginGuides({
         }}
       />
 
+      {/* The two spaces a letterhead keeps, clickable like any band. */}
+      {letterhead ? (
+        <>
+          <Band
+            as="header"
+            edit={edit}
+            style={{ ...ZONE, top: 0, height: `${mm(headerBand)}mm` }}
+          />
+          <Band
+            as="footer"
+            edit={edit}
+            style={{ ...ZONE, bottom: 0, height: `${mm(footerBand)}mm` }}
+          />
+        </>
+      ) : null}
+
       <Marker
         offsetMm={top}
-        label={reserveLabel("Header", headerBand, top - headerBand)}
+        label={reserveLabel(letterhead ? "Top" : "Header", headerBand, top - headerBand)}
         side="top"
         chrome={chrome}
       />
       <Marker
         offsetMm={bottom}
-        label={reserveLabel("Footer", footerBand, bottom - footerBand)}
+        label={
+          letterhead
+            ? reserveLabel("Bottom", footerBand, numbers, "page number")
+            : reserveLabel("Footer", footerBand, bottom - footerBand)
+        }
         side="bottom"
         chrome={chrome}
       />
@@ -771,10 +848,13 @@ export function ChromeMarginGuides({
  * it sits inside, plus any page-number strip. Naming only the sum made the
  * two disagree on screen, and so did stating it in centimetres.
  */
-function reserveLabel(band: string, bandMm: number, restMm: number): string {
+function reserveLabel(band: string, bandMm: number, restMm: number, rest = "margin"): string {
   if (restMm <= 0) return `${band} ${mm(bandMm)} mm`;
-  return `${band} ${mm(bandMm)} + margin ${mm(restMm)} = ${mm(bandMm + restMm)} mm`;
+  return `${band} ${mm(bandMm)} + ${rest} ${mm(restMm)} = ${mm(bandMm + restMm)} mm`;
 }
+
+/** A letterhead's space, over the artwork that fills it. */
+const ZONE: CSSProperties = { position: "absolute", left: 0, right: 0, zIndex: 3 };
 
 /** The labelled line on the first page, where a reader looks for it. */
 function Marker({
@@ -800,7 +880,7 @@ function Marker({
         // Dashed, and in the one colour on this page that belongs to no
         // laboratory's palette — a guide must never read as part of the
         // document.
-        borderTop: "0.4mm dashed #dc2626",
+        borderTop: "0.4mm dashed #2563eb",
         zIndex: 4,
         pointerEvents: "none",
       }}
@@ -812,7 +892,7 @@ function Marker({
           left: `${chrome.page.marginLeftMm.toFixed(1)}mm`,
           fontSize: "7pt",
           fontWeight: 700,
-          color: "#dc2626",
+          color: "#2563eb",
           background: "rgba(255,255,255,0.85)",
           padding: "0 1mm",
         }}

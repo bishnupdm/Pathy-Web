@@ -198,13 +198,32 @@ export function ColorWell({
   );
 }
 
-/** One collapsible group of settings. */
+/** Settings most laboratories never touch, closed until asked for. */
+export function MoreOptions({ children }: { children: ReactNode }) {
+  return (
+    <details className="group/more mt-xs">
+      <summary className="cursor-pointer py-xs text-small text-primary hover:underline">
+        More options
+      </summary>
+      <div className="flex flex-col gap-xs border-l border-border pl-md">{children}</div>
+    </details>
+  );
+}
+
+/**
+ * One collapsible group of settings.
+ *
+ * They share a `name`, so opening one closes the last: a list of eight short
+ * titles can be read at a glance and eight open forms cannot.
+ */
 export function Section({
+  icon,
   title,
   description,
   children,
   defaultOpen = false,
 }: {
+  icon: ReactNode;
   title: string;
   description?: string;
   children: ReactNode;
@@ -212,11 +231,15 @@ export function Section({
 }) {
   return (
     <details
+      name="template-settings"
       open={defaultOpen}
       className="group border-b border-border last:border-b-0 [&_summary::-webkit-details-marker]:hidden"
     >
       <summary className="flex cursor-pointer list-none items-center justify-between gap-md px-lg py-md hover:bg-surface-subtle">
-        <span className="min-w-0">
+        <span aria-hidden="true" className="shrink-0 text-primary [&_svg]:size-5">
+          {icon}
+        </span>
+        <span className="min-w-0 flex-1">
           <span className="block text-label text-ink">{title}</span>
           {description === undefined ? null : (
             <span className="block text-caption text-ink-muted">{description}</span>
@@ -230,12 +253,12 @@ export function Section({
           <path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.6" />
         </svg>
       </summary>
-      <div className="flex flex-col gap-xs px-lg pb-lg">{children}</div>
+      <div className="flex flex-col gap-sm px-lg pt-xs pb-lg">{children}</div>
     </details>
   );
 }
 
-/** A row of mutually exclusive choices, laid out as chips. */
+/** Mutually exclusive choices: chips, or side-by-side cards when pictured. */
 export function ChoiceRow<T extends string>({
   label,
   value,
@@ -245,7 +268,7 @@ export function ChoiceRow<T extends string>({
 }: {
   label: string;
   value: T;
-  options: readonly { value: T; label: string }[];
+  options: readonly { value: T; label: string; description?: string; picture?: ReactNode }[];
   disabled?: boolean;
   onChange: (value: T) => void;
 }) {
@@ -254,7 +277,15 @@ export function ChoiceRow<T extends string>({
   return (
     <div className="flex flex-col gap-xs py-xs">
       <span className="text-small text-ink">{label}</span>
-      <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-xs">
+      <div
+        role="radiogroup"
+        aria-label={label}
+        className={
+          options.some((option) => option.picture !== undefined)
+            ? "grid grid-cols-2 gap-sm"
+            : "flex flex-wrap gap-xs"
+        }
+      >
         {options.map((option) => {
           const id = `${name}-${option.value}`;
           const selected = option.value === value;
@@ -285,7 +316,8 @@ export function ChoiceRow<T extends string>({
                 // `relative` keeps the hidden radio inside its chip. Without it
                 // the radio sits far down the page, and moving to it with the
                 // arrow keys scrolled the whole application out of view.
-                "relative cursor-pointer rounded-md border px-sm py-[5px] text-caption transition-colors duration-fast " +
+                "relative cursor-pointer rounded-md border text-caption transition-colors duration-fast " +
+                (option.picture === undefined ? "px-sm py-[5px] " : "p-md ") +
                 (selected
                   ? "border-primary bg-primary-soft text-primary"
                   : "border-border-strong bg-surface text-ink-secondary hover:bg-surface-subtle") +
@@ -303,7 +335,26 @@ export function ChoiceRow<T extends string>({
                   onChange(option.value);
                 }}
               />
-              {option.label}
+              {option.picture === undefined ? (
+                option.label
+              ) : (
+                <>
+                  {/* Room is short under the page on a small screen, so a choice its
+                      words explain goes without. */}
+                  <span
+                    className={
+                      "mb-sm " +
+                      (option.description === undefined ? "block" : "hidden desktop:block")
+                    }
+                  >
+                    {option.picture}
+                  </span>
+                  <span className="block text-label">{option.label}</span>
+                  {option.description === undefined ? null : (
+                    <span className="block text-ink-secondary">{option.description}</span>
+                  )}
+                </>
+              )}
             </label>
           );
         })}

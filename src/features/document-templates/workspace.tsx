@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { PanelLeftClose, PanelLeftOpen, RotateCcw } from "lucide-react";
 
 import { useAuth } from "@/lib/auth-context";
@@ -12,6 +12,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DetailSkeleton } from "@/components/ui/skeleton";
 import { ConfigPanel } from "./config-panel";
 import { Inspector } from "./inspector";
+import { usesLetterhead } from "./letterhead-controls";
 import { PreviewPane } from "./preview-pane";
 import { PreviewPdfButton } from "./preview-pdf-button";
 import { DOCUMENT_LABELS, DOCUMENT_TYPES } from "./types";
@@ -35,12 +36,11 @@ import { useWorkspace } from "./use-workspace";
  *
  * - **The document**, which fills the window. Text is edited in place;
  *   every other element selects.
- * - **The inspector**, which appears only when something is selected and
- *   carries only that thing's settings.
- * - **The panel**, closed by default and one click away, for the settings
- *   no element on the page can carry — page size, margins, signatories,
- *   reset. It is also the route for anyone who cannot comfortably click a
- *   40mm band on a sheet scaled to 65%.
+ * - **The panel**, open to begin with, with every setting. It is also the
+ *   route for anyone who cannot comfortably click a 40mm band on a sheet
+ *   scaled to 65%.
+ * - **The inspector**, which takes the panel's place while a band is
+ *   selected and carries only that band's settings.
  *
  * ## It is one screen for three documents
  *
@@ -55,7 +55,7 @@ export function DocumentTemplatesWorkspace() {
   const [documentType, setDocumentType] = useState<DocumentType>("REPORT");
   // `null` is the laboratory default. A branch is chosen only to override.
   const [branchId, setBranchId] = useState<string | null>(null);
-  const [panelOpen, setPanelOpen] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(true);
 
   /*
    * The page is locked to the viewport by `globals.css`, so a scroll
@@ -70,17 +70,12 @@ export function DocumentTemplatesWorkspace() {
   const workspace = useWorkspace(documentType, branchId);
   const editable = can("tenant:manage");
 
-  const closePanel = useCallback(() => {
-    setPanelOpen(false);
-  }, []);
-
   const editor = useEditor({
     branding: workspace.branding,
     template: workspace.template,
     resolution: workspace.preview?.resolution ?? null,
     onBranding: workspace.editBranding,
     onTemplate: workspace.editTemplate,
-    onOpen: closePanel,
   });
 
   const [confirmingReset, setConfirmingReset] = useState(false);
@@ -116,6 +111,8 @@ export function DocumentTemplatesWorkspace() {
   }
 
   const { branding, template, preview, loading, refreshing, error, dirty, saving } = workspace;
+  /** The full list is what is on screen, not one band's settings. */
+  const showingAll = panelOpen && editor.target === null;
   const missing = template === null ? null : missingArtwork(template);
   const inherits = branchId !== null && template !== null && !template.isOverride;
 
@@ -125,14 +122,12 @@ export function DocumentTemplatesWorkspace() {
         <div className="flex flex-col gap-xs">
           <h1 className="text-page-title text-ink">Document templates</h1>
           <p className="text-small text-ink-secondary">
-            {editable
-              ? "Click the header, the footer or the text in them to change it. Everything else is under All settings. "
-              : ""}
-            Documents already issued keep the design they were issued with.
+            Choose how your reports, bills and receipts look. Ones you already gave out do not
+            change.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-end gap-md">
+        <div className="flex max-w-full min-w-0 flex-wrap items-end gap-md">
           <div className="relative max-w-full overflow-x-auto">
             <SegmentedControl
               label="Document"
@@ -223,7 +218,21 @@ export function DocumentTemplatesWorkspace() {
             "h-[min(calc(100dvh-11rem),max(560px,calc(100dvh-15rem)))] desktop:flex-row"
           }
         >
-          {panelOpen ? (
+          {/* A selected band's settings take the panel's place, at the same
+              width, so the document does not move under the pointer. Closing
+              them brings the panel back. */}
+          {editable && editor.target !== null ? (
+            <Inspector
+              editor={editor}
+              documentType={documentType}
+              template={template}
+              editable={editable}
+              scopeQuery={scopeQuery}
+              onTemplate={workspace.editTemplate}
+              prepareImage={workspace.ensureOverride}
+              onImageChanged={workspace.mergeUpload}
+            />
+          ) : panelOpen ? (
             <div
               className={
                 // Below the document on a small screen, beside it on a wide one.
@@ -231,7 +240,7 @@ export function DocumentTemplatesWorkspace() {
                 "desktop:order-none desktop:h-auto desktop:w-[380px] desktop:border-t-0 desktop:border-r"
               }
             >
-              <div className="min-h-0 flex-1 overflow-y-auto">
+              <div className="slim-scroll min-h-0 flex-1 overflow-y-auto">
                 <ConfigPanel
                   documentType={documentType}
                   template={template}
@@ -239,6 +248,7 @@ export function DocumentTemplatesWorkspace() {
                   editable={editable}
                   scopeQuery={scopeQuery}
                   signatoryBranchId={signatoryBranchId}
+                  fallback={preview?.resolution.fallback ?? null}
                   onTemplate={workspace.editTemplate}
                   onBranding={workspace.editBranding}
                   prepareImage={workspace.ensureOverride}
@@ -259,27 +269,23 @@ export function DocumentTemplatesWorkspace() {
                   type="button"
                   variant="ghost"
                   size="sm"
-                  aria-expanded={panelOpen}
+                  aria-expanded={showingAll}
                   icon={
-                    panelOpen ? (
+                    showingAll ? (
                       <PanelLeftClose aria-hidden="true" className="size-4" />
                     ) : (
                       <PanelLeftOpen aria-hidden="true" className="size-4" />
                     )
                   }
                   onClick={() => {
-                    // One set of settings at a time: with both open the
-                    // document between them is too narrow to judge.
                     editor.select(null);
-                    setPanelOpen((open) => !open);
+                    setPanelOpen(!showingAll);
                   }}
                 >
-                  {panelOpen ? "Hide settings" : "All settings"}
+                  {showingAll ? "Hide settings" : "All settings"}
                 </Button>
                 <span className="truncate text-caption text-ink-muted">
-                  {dirty
-                    ? "Unsaved changes"
-                    : `Version ${String(template.currentVersionNumber ?? 1)}`}
+                  {dirty ? "Unsaved changes" : "All changes saved"}
                 </span>
               </div>
 
@@ -335,24 +341,6 @@ export function DocumentTemplatesWorkspace() {
               />
             )}
           </div>
-
-          {/* Only while something is selected, and only beside the document
-              rather than over it — a popover anchored to a band would
-              cover the band being adjusted. */}
-          {editable ? (
-            <Inspector
-              editor={editor}
-              documentType={documentType}
-              template={template}
-              branding={branding}
-              editable={editable}
-              scopeQuery={scopeQuery}
-              onTemplate={workspace.editTemplate}
-              onBranding={workspace.editBranding}
-              prepareImage={workspace.ensureOverride}
-              onImageChanged={workspace.mergeUpload}
-            />
-          ) : null}
         </div>
       )}
 
@@ -394,14 +382,16 @@ export function DocumentTemplatesWorkspace() {
 
 /** What has to be uploaded before the server will take these settings. */
 function missingArtwork(template: DocumentTemplate): string | null {
+  if (usesLetterhead(template) && template.pageImageFileId === null) {
+    return "Upload your letterhead to save, or choose “Design it here”.";
+  }
+
   const needs =
     template.headerMode === "UPLOAD" && template.headerFileId === null
       ? "a header image"
-      : template.headerMode === "FULL_PAGE" && template.pageImageFileId === null
-        ? "a full-page letterhead"
-        : template.footerMode === "UPLOAD" && template.footerFileId === null
-          ? "a footer image"
-          : null;
+      : template.footerMode === "UPLOAD" && template.footerFileId === null
+        ? "a footer image"
+        : null;
 
   return needs === null
     ? null

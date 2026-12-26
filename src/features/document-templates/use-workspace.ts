@@ -278,6 +278,9 @@ export function useWorkspace(documentType: DocumentType, branchId: string | null
       // BUILT, which the server decided — so it is read back with the ids
       // rather than guessed at here.
       if (typeof row.headerMode === "string") template.headerMode = row.headerMode;
+      if (typeof row.designHeaderMode === "string") {
+        template.designHeaderMode = row.designHeaderMode;
+      }
       if (typeof row.footerMode === "string") template.footerMode = row.footerMode;
 
       return { ...current, template, branding };

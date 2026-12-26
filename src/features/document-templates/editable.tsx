@@ -41,6 +41,8 @@ import type { ContactGlyph } from "./types";
 export interface ChromeEdit {
   /** The field the inspector is currently open on, if any. */
   selected: string | null;
+  /** The header's or footer's settings are open, so its lines are drawn. */
+  adjusting?: boolean;
   /** Open the inspector on a field — or close it with `null`. */
   select: (field: string | null) => void;
   /** Commit a text change. Called on blur, not on every keystroke. */

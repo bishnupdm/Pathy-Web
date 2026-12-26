@@ -35,6 +35,8 @@ const resolution: DraftResolution = {
   fallback: {
     CLASSIC: { primary: "#16181d", secondary: "#4a4f5a", text: "#16181d", accent: "#16181d" },
     CURVE: { primary: "#0f3c4c", secondary: "#4a4f5a", text: "#16181d", accent: "#17b3a3" },
+    BOLD: { primary: "#1d3557", secondary: "#4a4f5a", text: "#16181d", accent: "#f2a03d" },
+    ELEGANT: { primary: "#5a1e3c", secondary: "#4a4f5a", text: "#16181d", accent: "#b8935a" },
   },
 };
 
@@ -67,6 +69,9 @@ const template = (over: Partial<DocumentTemplate> = {}): DocumentTemplate =>
     marginBottomMm: 12,
     marginLeftMm: 12,
     headerMode: "BUILT",
+    letterheadTopMm: 50,
+    letterheadBottomMm: 38,
+    designHeaderMode: "BUILT",
     headerHeightMm: 38,
     headerFit: "CONTAIN",
     headerAlign: "CENTER",

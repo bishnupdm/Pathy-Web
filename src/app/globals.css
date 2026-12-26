@@ -744,6 +744,40 @@
     outline-color: var(--color-primary);
   }
 
+  /* A slim, rounded scrollbar for a panel on a light page. The system one is
+   * wide and grey, and two sit side by side on Document templates. Space for
+   * it is kept, so opening a section does not shift what is beside it.
+   *
+   * Chrome ignores the `::-webkit` rules once `scrollbar-width` is set, and
+   * only they can round it, so Firefox alone gets the standard property. */
+  .slim-scroll {
+    scrollbar-gutter: stable;
+  }
+  .slim-scroll::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  .slim-scroll::-webkit-scrollbar-track,
+  .slim-scroll::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  .slim-scroll::-webkit-scrollbar-thumb {
+    background-color: var(--color-border);
+    background-clip: padding-box;
+    border: 3px solid transparent;
+    border-radius: 9999px;
+  }
+  .slim-scroll:hover::-webkit-scrollbar-thumb {
+    background-color: var(--color-border-strong);
+    background-clip: padding-box;
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    .slim-scroll {
+      scrollbar-width: thin;
+      scrollbar-color: var(--color-border-strong) transparent;
+    }
+  }
+
   /* The rail's own scrollbar (DESIGN.md §14) — the nav list in the rail and
    * in the off-canvas drawer it becomes below tablet, nowhere else. The OS
    * default is a pale track and thumb sized for a light page; against the
