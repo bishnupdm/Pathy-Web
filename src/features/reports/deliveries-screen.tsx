@@ -18,6 +18,7 @@ import { SearchInput } from "@/components/ui/search-input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton, SkeletonRegion } from "@/components/ui/skeleton";
 import { Surface } from "@/components/ui/surface";
+import { Select } from "@/components/ui/select";
 import { DeliveryRow } from "@/features/reports/delivery-panel";
 import {
   CHANNEL_LABEL,
@@ -190,7 +191,7 @@ export function DeliveriesScreen() {
         />
 
         <FilterField label="Status">
-          <select
+          <Select
             aria-label="Status"
             value={status}
             onChange={(event) => setFilters({ status: event.target.value as StatusFilter })}
@@ -202,11 +203,11 @@ export function DeliveriesScreen() {
               </option>
             ))}
             <option value="ALL">All</option>
-          </select>
+          </Select>
         </FilterField>
 
         <FilterField label="Channel">
-          <select
+          <Select
             aria-label="Channel"
             value={channel}
             onChange={(event) =>
@@ -220,7 +221,7 @@ export function DeliveriesScreen() {
                 {CHANNEL_LABEL[value]}
               </option>
             ))}
-          </select>
+          </Select>
         </FilterField>
       </FilterBar>
 

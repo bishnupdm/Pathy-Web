@@ -1844,21 +1844,31 @@ html:has(.app-shell) body {
 :is(
   input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]),
   select,
-  textarea
-):focus-visible {
+  textarea,
+  [role="combobox"]
+):is(:focus-visible, button[aria-expanded="true"]) {
   outline: 2px solid transparent;
   border-color: var(--color-primary);
 }
 
-.field-group:has(:is(input, select):focus-visible) {
+.field-group:has(
+  :is(input, select, [role="combobox"]):focus-visible,
+  button[role="combobox"][aria-expanded="true"]
+) {
   border-color: var(--color-primary);
 }
 
-.field-group.border-primary:has(:is(input, select):focus-visible) {
+.field-group.border-primary:has(
+    :is(input, select, [role="combobox"]):focus-visible,
+    button[role="combobox"][aria-expanded="true"]
+  ) {
   box-shadow: inset 0 0 0 1px var(--color-primary);
 }
 
-:is(input, select, textarea):is(.border-error, [aria-invalid="true"]):focus-visible {
+:is(input, select, textarea, [role="combobox"]):is(
+    .border-error,
+    [aria-invalid="true"]
+  ):focus-visible {
   border-color: var(--color-error);
   box-shadow: inset 0 0 0 1px var(--color-error);
 }

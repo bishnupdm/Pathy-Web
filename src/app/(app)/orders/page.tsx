@@ -18,6 +18,7 @@ import { FILTER_CONTROL, FilterBar, FilterChip, FilterField } from "@/components
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
 import { SearchInput } from "@/components/ui/search-input";
+import { Select } from "@/components/ui/select";
 import { StatusBadge } from "@/components/status-badge";
 import { patientName } from "@/features/patients/types";
 import { ORDER_LABEL, ORDER_PRIORITIES, ORDER_TONE, PRIORITY_LABEL } from "@/features/orders/types";
@@ -240,7 +241,7 @@ export default function OrdersPage() {
         }
       >
         <FilterField label="Status">
-          <select
+          <Select
             aria-label="Status"
             value={status}
             onChange={(event) => setFilters({ status: event.target.value as OrderStatus | "ALL" })}
@@ -251,11 +252,11 @@ export default function OrdersPage() {
             <option value="IN_PROGRESS">In progress</option>
             <option value="COMPLETED">Completed</option>
             <option value="CANCELLED">Cancelled</option>
-          </select>
+          </Select>
         </FilterField>
 
         <FilterField label="Priority">
-          <select
+          <Select
             aria-label="Priority"
             value={priority}
             onChange={(event) => setFilters({ priority: event.target.value as OrderPriority | "" })}
@@ -267,7 +268,7 @@ export default function OrdersPage() {
                 {PRIORITY_LABEL[value]}
               </option>
             ))}
-          </select>
+          </Select>
         </FilterField>
 
         <DateRange

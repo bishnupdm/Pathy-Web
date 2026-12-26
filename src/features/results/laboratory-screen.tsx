@@ -19,6 +19,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
 import { SearchInput } from "@/components/ui/search-input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Select } from "@/components/ui/select";
 import { StatusBadge } from "@/components/status-badge";
 import { PRIORITY_LABEL } from "@/features/orders/types";
 import { BreachMarker } from "@/features/results/breach-marker";
@@ -357,7 +358,7 @@ export function LaboratoryScreen() {
 
         {departments.length > 0 ? (
           <FilterField label="Department">
-            <select
+            <Select
               aria-label="Department"
               value={departmentId}
               onChange={(event) => setFilters({ departmentId: event.target.value })}
@@ -369,14 +370,14 @@ export function LaboratoryScreen() {
                   {department.label}
                 </option>
               ))}
-            </select>
+            </Select>
           </FilterField>
         ) : null}
 
         {/* Past target can be filtered **to**, never away: there is no
             option here that hides a breach from the default view. */}
         <FilterField label="Turnaround">
-          <select
+          <Select
             aria-label="Turnaround"
             value={breached}
             onChange={(event) => setFilters({ breached: event.target.value })}
@@ -385,7 +386,7 @@ export function LaboratoryScreen() {
             <option value="">All</option>
             <option value="true">Past target</option>
             <option value="false">Within target</option>
-          </select>
+          </Select>
         </FilterField>
       </FilterBar>
 

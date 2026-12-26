@@ -61,6 +61,8 @@ export function useRowCursor<T>({
       if (target instanceof HTMLElement) {
         if (target.isContentEditable || TYPING_TAGS.has(target.tagName)) return;
         if (event.key === "Enter" && target.closest("a,button")) return;
+        // Letters typed at a dropdown look for an option.
+        if (target.closest('[role="combobox"]')) return;
       }
 
       const keys = rows.map(rowKey);

@@ -1,8 +1,10 @@
 "use client";
 
 import { useId } from "react";
-import { ChevronDown, Search, X } from "lucide-react";
+import { Search, X } from "lucide-react";
 import type { ComponentPropsWithRef, ReactNode } from "react";
+import { Select } from "./select";
+import type { SelectProps } from "./select";
 
 /**
  * Filters as one white card of labelled boxes, each with its label set into
@@ -43,8 +45,8 @@ export function FilterCard({
   );
 }
 
-/** The box, and the label sitting in its border. */
-function Box({
+/** The box, and the label sitting in its border. For a control not below. */
+export function FilterBox({
   id,
   label,
   active,
@@ -86,7 +88,12 @@ export function FilterSearch({
   const id = useId();
 
   return (
-    <Box id={id} label={label} active={props.value !== ""} className="min-w-[200px] flex-[1.4]">
+    <FilterBox
+      id={id}
+      label={label}
+      active={props.value !== ""}
+      className="min-w-[200px] flex-[1.4]"
+    >
       <Search
         aria-hidden="true"
         className="pointer-events-none absolute top-1/2 left-md size-4 -translate-y-1/2 text-ink-muted"
@@ -107,13 +114,12 @@ export function FilterSearch({
           <X aria-hidden="true" className="size-4" />
         </button>
       )}
-    </Box>
+    </FilterBox>
   );
 }
 
 /**
- * A native `<select>` that fills its box, so all of it is the target and a
- * phone still opens its own picker.
+ * A `Select` that fills its box, so all of it is the target.
  */
 export function FilterSelect({
   label,
@@ -127,30 +133,21 @@ export function FilterSelect({
   icon: ReactNode;
   /** Whether it is narrowing the list. */
   active: boolean;
-  children: ReactNode;
-} & ComponentPropsWithRef<"select">) {
+} & Omit<SelectProps, "id" | "className">) {
   const id = useId();
 
   return (
-    <Box id={id} label={label} active={active} className="min-w-[166px] flex-1">
+    <FilterBox id={id} label={label} active={active} className="min-w-[166px] flex-1">
       <span
         aria-hidden="true"
         className="pointer-events-none absolute top-1/2 left-sm flex size-[26px] -translate-y-1/2 items-center justify-center rounded-pill bg-primary-soft text-primary"
       >
         {icon}
       </span>
-      <select
-        {...props}
-        id={id}
-        className={`${CONTROL} cursor-pointer appearance-none truncate pr-8 pl-[42px]`}
-      >
+      <Select {...props} id={id} className={`${CONTROL} pr-md pl-[42px]`}>
         {children}
-      </select>
-      <ChevronDown
-        aria-hidden="true"
-        className="pointer-events-none absolute top-1/2 right-md size-4 -translate-y-1/2 text-ink-muted"
-      />
-    </Box>
+      </Select>
+    </FilterBox>
   );
 }
 
@@ -163,8 +160,8 @@ export function FilterDate({
   const id = useId();
 
   return (
-    <Box id={id} label={label} active={value !== ""} className="min-w-[140px] flex-1">
+    <FilterBox id={id} label={label} active={value !== ""} className="min-w-[140px] flex-1">
       <input {...props} id={id} type="date" value={value} className={`${CONTROL} px-sm`} />
-    </Box>
+    </FilterBox>
   );
 }

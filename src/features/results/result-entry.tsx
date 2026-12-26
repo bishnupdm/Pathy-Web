@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { CONTROL_BASE, controlBorder } from "@/components/ui/field";
 import { StickyBar } from "@/components/ui/sticky-bar";
 import { Surface } from "@/components/ui/surface";
+import { Select } from "@/components/ui/select";
 import { StatusBadge } from "@/components/status-badge";
 import {
   FLAG_GLYPH,
@@ -586,7 +587,7 @@ function ValueInput({
         : row.options;
 
     return (
-      <select
+      <Select
         aria-label={label}
         value={typed}
         onChange={(event) => onChange(event.target.value)}
@@ -598,7 +599,7 @@ function ValueInput({
             {option.label ?? option.value}
           </option>
         ))}
-      </select>
+      </Select>
     );
   }
 

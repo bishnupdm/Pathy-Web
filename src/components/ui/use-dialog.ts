@@ -31,7 +31,8 @@ const TABBABLE = [
   "a[href]",
   "button:not([disabled])",
   "input:not([disabled]):not([type='hidden'])",
-  "select:not([disabled])",
+  // Not the one under a `Select`, which only its button may reach.
+  "select:not([disabled]):not([tabindex='-1'])",
   "textarea:not([disabled])",
   "[tabindex]:not([tabindex='-1'])",
 ].join(",");
@@ -111,6 +112,8 @@ export function useDialog(
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        // An open dropdown takes the first Escape, as a native one does.
+        if (panel.querySelector('button[role="combobox"][aria-expanded="true"]')) return;
         event.stopPropagation();
         onCloseRef.current();
         return;

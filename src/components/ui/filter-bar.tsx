@@ -88,10 +88,8 @@ export function FilterField({
  * The shared class for a bare filter control, so a `<select>` in the bar
  * matches the `SearchInput` beside it.
  *
- * Exported as a string rather than wrapped in a component because a native
- * `<select>` is the right control here — a custom listbox is a dependency
- * and an accessibility liability this product does not need — and the
- * caller owns its options.
+ * Exported as a string because a `Select` and a date input both wear it, and
+ * the caller owns its options.
  */
 export const FILTER_CONTROL =
   "h-(--control-height-desktop) rounded-md border border-border-strong bg-surface px-md " +

@@ -14,6 +14,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
 import { SearchInput } from "@/components/ui/search-input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Select } from "@/components/ui/select";
 import { StatusBadge } from "@/components/status-badge";
 import { useCatalogueOptions } from "@/features/master-data/use-catalogue-options";
 import { InviteDrawer } from "@/features/administration/invite-drawer";
@@ -201,7 +202,7 @@ export default function MembersPage() {
 
         {branches.length > 1 ? (
           <FilterField label="Branch">
-            <select
+            <Select
               aria-label="Branch"
               value={branchId}
               onChange={(event) => setBranchId(event.target.value)}
@@ -213,7 +214,7 @@ export default function MembersPage() {
                   {branch.label}
                 </option>
               ))}
-            </select>
+            </Select>
           </FilterField>
         ) : null}
       </FilterBar>

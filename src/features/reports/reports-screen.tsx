@@ -16,6 +16,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
 import { SearchInput } from "@/components/ui/search-input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Select } from "@/components/ui/select";
 import { StatusBadge } from "@/components/status-badge";
 import { AwaitingGeneration } from "@/features/worklists/awaiting-generation";
 import {
@@ -248,7 +249,7 @@ export function ReportsScreen() {
             />
 
             <FilterField label="Status">
-              <select
+              <Select
                 aria-label="Status"
                 value={status}
                 onChange={(event) => setStatus(event.target.value as StatusFilter)}
@@ -261,7 +262,7 @@ export function ReportsScreen() {
                   </option>
                 ))}
                 <option value="ALL">All</option>
-              </select>
+              </Select>
             </FilterField>
           </FilterBar>
 

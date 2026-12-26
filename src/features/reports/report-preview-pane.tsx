@@ -9,6 +9,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { FILTER_CONTROL } from "@/components/ui/filter-bar";
 import { Surface } from "@/components/ui/surface";
+import { Select } from "@/components/ui/select";
 import { ReportPaper } from "./report-paper";
 import { ReportSheet } from "./report-sheet";
 import { renderFailure, versionState } from "./types";
@@ -158,7 +159,7 @@ export function ReportPreviewPane({
         <div className="flex flex-wrap items-center gap-md">
           <label className="flex items-center gap-sm text-small text-ink-secondary">
             <span className="sr-only-label">Version shown</span>
-            <select
+            <Select
               aria-label="Version shown"
               value={selected?.id ?? "live"}
               onChange={(event) => {
@@ -177,7 +178,7 @@ export function ReportPreviewPane({
                   report yet, or one whose results have moved on since the
                   last version was stored. */}
               <option value="live">Live preview of current results</option>
-            </select>
+            </Select>
           </label>
 
           <VersionNote report={report} version={selected} />

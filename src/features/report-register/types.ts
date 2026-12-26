@@ -27,7 +27,7 @@ export type RegisterStage = (typeof REGISTER_STAGES)[number];
 
 export type StageFilter = RegisterStage | "ALL";
 
-export type RegisterSort = "OLDEST" | "NEWEST";
+export type RegisterSort = "URGENT" | "OLDEST" | "NEWEST";
 
 export interface RegisterItem {
   orderItemId: string;
@@ -78,17 +78,14 @@ export interface RegisterSummary {
 }
 
 /**
- * The words on the tabs.
- *
- * Deliberately the vocabulary a laboratory already uses out loud, and
- * deliberately **not** `ReportStatus`'s wording: "Awaiting release" is a
- * sentence about a document, and three of these rows have no document yet.
+ * The words on the tabs. They were "Final" and "Signed off", which sound
+ * alike and are a release apart. The API keeps its own names.
  */
 export const STAGE_LABEL: Record<RegisterStage, string> = {
   NEW: "New",
   IN_PROGRESS: "In progress",
-  FINAL: "Final",
-  SIGNED_OFF: "Signed off",
+  FINAL: "Ready to release",
+  SIGNED_OFF: "Released",
   AMENDED: "Amended",
 };
 
@@ -97,14 +94,13 @@ export const STAGE_LABEL: Record<RegisterStage, string> = {
  * the statistics panel and the empty states.
  *
  * A five-way split nobody can define is a filter row people stop trusting,
- * and these five are not self-evident: "Final" and "Signed off" are one
- * word apart and a release apart.
+ * and these five are not self-evident.
  */
 export const STAGE_MEANING: Record<RegisterStage, string> = {
   NEW: "Registered. No result has been stated on any test yet.",
   IN_PROGRESS: "Some results are entered or submitted; the order is not finished.",
   FINAL: "Every test is reported, or a report is generated. Ready to go out.",
-  SIGNED_OFF: "A report has been released. The patient has it.",
+  SIGNED_OFF: "A report has been released. It may still need sending.",
   AMENDED: "Released, then superseded. The patient holds the older document.",
 };
 
@@ -157,12 +153,21 @@ export function stageFrom(requested: string | null): StageFilter {
 }
 
 /**
- * Oldest first by default — the opposite of every other list screen in this
- * application, and the same choice the worklist makes for the same reason:
- * a register is read to find what has been waiting longest.
+ * Urgent work first, then oldest first — as the worklist orders itself, and
+ * for its reason: this is read to find what has been waiting longest.
  */
 export function sortFrom(requested: string | null): RegisterSort {
-  return requested === "NEWEST" ? "NEWEST" : "OLDEST";
+  return requested === "NEWEST" || requested === "OLDEST" ? requested : "URGENT";
+}
+
+/** Only the two worth filtering by; anything else on a URL is ignored. */
+export function priorityFrom(requested: string | null): "STAT" | "URGENT" | "" {
+  return requested === "STAT" || requested === "URGENT" ? requested : "";
+}
+
+/** `UNSENT`: released, and the patient has not been sent the current version. */
+export function deliveryFrom(requested: string | null): "UNSENT" | "" {
+  return requested === "UNSENT" ? requested : "";
 }
 
 /**

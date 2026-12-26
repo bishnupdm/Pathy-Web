@@ -11,9 +11,24 @@ import type { Patient } from "./types";
  * request. A fact the record does not hold is left out rather than dashed.
  */
 export function PatientLink({ patient }: { patient: Patient }) {
-  const name = patientName(patient);
+  return (
+    <PatientHoverLink
+      patient={{ ...patient, name: patientName(patient), code: patient.patientCode }}
+    />
+  );
+}
 
-  const facts: { label: string; value: string | null }[] = [
+/** What a list has to know. The rest is shown when it has it. */
+type PatientFacts = Pick<Patient, "id" | "gender" | "dateOfBirth" | "dobIsEstimated" | "phone"> & {
+  name: string;
+  code: string;
+} & Partial<Pick<Patient, "bloodGroup" | "email" | "address">>;
+
+/** The same link for a list whose rows carry a few facts and not the record. */
+export function PatientHoverLink({ patient }: { patient: PatientFacts }) {
+  const { name } = patient;
+
+  const facts: { label: string; value: string | null | undefined }[] = [
     { label: "Phone", value: patient.phone },
     {
       label: "Date of birth",
@@ -35,7 +50,7 @@ export function PatientLink({ patient }: { patient: Patient }) {
           <div className="flex flex-col gap-xs">
             <span className="text-body font-semibold break-words text-ink">{name}</span>
             <span className="flex flex-wrap items-center gap-x-sm text-caption text-ink-muted">
-              <span className="font-mono">{patient.patientCode}</span>
+              <span className="font-mono">{patient.code}</span>
               <span aria-hidden="true">·</span>
               <span>
                 {patient.dateOfBirth === null ? "" : `${formatAge(patient.dateOfBirth)}, `}

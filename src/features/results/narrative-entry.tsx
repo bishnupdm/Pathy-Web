@@ -9,6 +9,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { CONTROL_BASE, TextAreaField, controlBorder } from "@/components/ui/field";
 import { Surface } from "@/components/ui/surface";
+import { Select } from "@/components/ui/select";
 import { BlockedNotice } from "./blocked-notice";
 import { SheetDocumentHead } from "./sheet-document-head";
 import { NARRATIVE_SECTIONS, submitWording } from "./types";
@@ -186,7 +187,7 @@ export function NarrativeEntry({
         <Surface className="flex flex-wrap items-end gap-md px-lg py-md">
           <label className="flex min-w-65 flex-1 flex-col gap-xs">
             <span className="text-label text-ink">Start from a template</span>
-            <select
+            <Select
               value={templateId}
               onChange={(event) => setTemplateId(event.target.value)}
               className={`${CONTROL_BASE} ${controlBorder(false)}`}
@@ -197,7 +198,7 @@ export function NarrativeEntry({
                   {template.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
 
           <Button

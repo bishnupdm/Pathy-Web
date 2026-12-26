@@ -21,6 +21,7 @@ import { SearchInput } from "@/components/ui/search-input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { SelectionToolbar } from "@/components/ui/selection-toolbar";
 import { TableSkeleton } from "@/components/ui/skeleton";
+import { Select } from "@/components/ui/select";
 import { tabHref } from "@/features/operations/tabs";
 import { CollectionGroup, groupSamples } from "@/features/samples/collection-group";
 import { RejectSampleForm } from "@/features/samples/reject-form";
@@ -328,7 +329,7 @@ export function CollectionScreen() {
         />
 
         <FilterField label="Status">
-          <select
+          <Select
             aria-label="Status"
             value={status}
             onChange={(event) => setFilters({ status: event.target.value as StatusFilter })}
@@ -340,7 +341,7 @@ export function CollectionScreen() {
             <option value="RECEIVED">Received</option>
             <option value="REJECTED">Rejected</option>
             <option value="ALL">All</option>
-          </select>
+          </Select>
         </FilterField>
 
         {/* Priority is rendered on every group and is deliberately **not** a

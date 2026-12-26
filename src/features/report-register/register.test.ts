@@ -76,12 +76,13 @@ describe("the stage a URL asks for", () => {
 });
 
 describe("the sort order", () => {
-  it("is oldest first by default, which is the opposite of every other list", () => {
-    expect(sortFrom(null)).toBe("OLDEST");
-    expect(sortFrom("nonsense")).toBe("OLDEST");
+  it("puts urgent work first by default", () => {
+    expect(sortFrom(null)).toBe("URGENT");
+    expect(sortFrom("nonsense")).toBe("URGENT");
   });
 
-  it("takes newest first when asked", () => {
+  it("takes oldest or newest first when asked", () => {
+    expect(sortFrom("OLDEST")).toBe("OLDEST");
     expect(sortFrom("NEWEST")).toBe("NEWEST");
   });
 });

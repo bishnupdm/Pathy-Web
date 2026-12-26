@@ -1,9 +1,19 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { BarChart3, FileText, MoreHorizontal, Phone, RefreshCw } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import {
+  BarChart3,
+  Eye,
+  FileText,
+  Flag,
+  MoreHorizontal,
+  Phone,
+  RefreshCw,
+  Send,
+  Stethoscope,
+} from "lucide-react";
 
 import { apiData } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
@@ -11,20 +21,26 @@ import { branchFilter, useBranch } from "@/lib/branch-context";
 import { usePaginatedList } from "@/lib/use-paginated-list";
 import { useToast } from "@/lib/use-toast";
 import { useUrlFilters } from "@/lib/use-url-filter";
-import { ageInYears, elapsedSince, formatDate, todayIso } from "@/lib/format";
+import { useMediaQuery } from "@/lib/use-media-query";
+import { ageInYears, elapsedSince, formatDate, formatShortDateTime, todayIso } from "@/lib/format";
+import { mediaQuery } from "@/styles/breakpoints";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { DataTable, EmptyState } from "@/components/ui/data-table";
 import type { Column } from "@/components/ui/data-table";
-import { FILTER_CONTROL } from "@/components/ui/filter-bar";
+import { FilterCard, FilterSearch, FilterSelect } from "@/components/ui/filter-card";
+import { IconLink, ROW_ACTION } from "@/components/ui/icon-link";
 import { IconButton } from "@/components/ui/icon-button";
 import { Menu, MenuLabel, MenuLink, MenuSeparator } from "@/components/ui/menu";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
-import { SearchInput } from "@/components/ui/search-input";
+import { TableSkeleton } from "@/components/ui/skeleton";
 import { Tabs } from "@/components/ui/tabs";
+import { Select } from "@/components/ui/select";
 import { StatusBadge } from "@/components/status-badge";
+import { useCatalogueOptions } from "@/features/master-data/use-catalogue-options";
 import { PRIORITY_LABEL } from "@/features/orders/types";
+import { PatientHoverLink } from "@/features/patients/patient-link";
 import { renderFailure } from "@/features/reports/types";
 import type { ReportDetail } from "@/features/reports/types";
 import { resultHref } from "@/features/results/types";
@@ -34,7 +50,9 @@ import { useLatestRegistration } from "./use-latest-registration";
 import { useRegisterSummary } from "./use-register-summary";
 import {
   ageSex,
+  deliveryFrom,
   nextAction,
+  priorityFrom,
   REGISTER_STAGES,
   sortFrom,
   stageFrom,
@@ -87,9 +105,9 @@ import type { RegisterItem, RegisterRow, RegisterSort, StageFilter } from "./typ
  * - **Nothing is said about where the specimen is** — deferred as register
  *   item **B-24** (§U.5), not declined. The collection queue owns that
  *   question and answers it with the specimen's own state.
- * - **The phone number is written out**, not hidden behind an icon-only
- *   menu. A desk that is about to telephone somebody should not have to
- *   open a popup to find out whether there is a number to call.
+ * - **The patient is a name**, with their age, code and number in the card
+ *   it shows on hover, as on the bills list. A row was four lines tall.
+ *   The row's menu still calls them, for a keyboard or a touch screen.
  *
  * ## Every piece of state is in the URL
  *
@@ -100,35 +118,54 @@ import type { RegisterItem, RegisterRow, RegisterSort, StageFilter } from "./typ
  */
 export function RegisterScreen() {
   const { can } = useAuth();
-  const { branchId } = useBranch();
+  const { branchId, canChoose, selected } = useBranch();
+  const doctors = useCatalogueOptions("doctors");
+  const phone = useMediaQuery(mediaQuery.mobile);
+  // Beside the rail, a small laptop has room for the actions or the referrer.
+  const narrow = useMediaQuery("(max-width: 1279px)");
 
   const today = todayIso();
-  const [{ from, to, stage, sort }, setFilters] = useUrlFilters({
+  const [{ from, to, stage, sort, priority, doctorId, delivery }, setFilters] = useUrlFilters({
     from: (raw: string | null) => raw ?? today,
     to: (raw: string | null) => raw ?? today,
     stage: stageFrom,
     sort: sortFrom,
+    priority: priorityFrom,
+    doctorId: (raw: string | null) => raw ?? "",
+    delivery: deliveryFrom,
   });
 
   const [showStats, setShowStats] = useState(false);
+  /** Bumped with the list, so the tab counts follow a generated report. */
+  const [changes, setChanges] = useState(0);
 
-  const list = usePaginatedList<RegisterRow>(
-    "report-register",
-    useMemo(
-      () => ({ from, to, stage, sort, branchId: branchFilter(branchId) }),
-      [from, to, stage, sort, branchId],
-    ),
-    { urlState: true },
-  );
-
-  // The same window, branch and search the list is narrowed by — never the
-  // stage, which is what is being counted (`useRegisterSummary`).
-  const summary = useRegisterSummary({
+  /** What narrows the list *and* its counts. The stage narrows only the list. */
+  const narrowing = {
     from,
     to,
     branchId: branchFilter(branchId),
-    search: list.search,
-  });
+    priority: priority || undefined,
+    doctorId: doctorId || undefined,
+    delivery: delivery || undefined,
+  };
+
+  const list = usePaginatedList<RegisterRow>(
+    "report-register",
+    { ...narrowing, stage, sort },
+    { urlState: true },
+  );
+
+  // The search the list has committed, not the one being typed: the counts
+  // have to describe the rows beneath them.
+  const search = useSearchParams().get("search") ?? "";
+  const summary = useRegisterSummary({ ...narrowing, search, token: changes });
+
+  function refresh(): void {
+    list.reload();
+    setChanges((count) => count + 1);
+  }
+
+  const narrowed = priority !== "" || doctorId !== "" || delivery !== "";
 
   /**
    * Where the work is, when this day has none.
@@ -138,10 +175,10 @@ export function RegisterScreen() {
    * keeps opening on today rather than widening to match the bills screen.
    */
   const latest = useLatestRegistration({
-    enabled: !list.loading && list.rows.length === 0 && stage === "ALL",
+    enabled: !list.loading && !list.error && !narrowed && list.rows.length === 0 && stage === "ALL",
     to,
     branchId: branchFilter(branchId),
-    search: list.search,
+    search,
   });
 
   if (!can("report:read")) {
@@ -152,7 +189,15 @@ export function RegisterScreen() {
     );
   }
 
+  /** The day stays: it is what is being read, not a way of narrowing it. */
+  function clearFilters(): void {
+    list.setSearch("");
+    setFilters({ priority: "", doctorId: "", delivery: "" });
+  }
+
   const single = from === to;
+  /** Whose branch a row is matters only while several are on one list. */
+  const showBranch = canChoose && selected === null;
   const heading = single
     ? from === today
       ? "Reports for today"
@@ -163,55 +208,12 @@ export function RegisterScreen() {
     {
       key: "reg",
       header: "Reg. no.",
-      width: "140px",
-      render: (row) => (
-        <span className="flex flex-col gap-0.5">
-          {/* The row's own destination, which is the document or the first
-              test's sheet — never the order screen (§V). It is also the
-              real link `rowHref` requires the row to contain, so a keyboard
-              reaches by Tab what a mouse reaches by clicking anywhere. */}
-          {entryTarget(row) === null ? (
-            <span className="font-mono text-small text-ink">{row.orderNumber}</span>
-          ) : (
-            <Link
-              href={entryTarget(row) ?? ""}
-              className="font-mono text-small text-primary hover:underline"
-            >
-              {row.orderNumber}
-            </Link>
-          )}
-          <span className="flex items-center gap-xs">
-            {row.branch.code ? (
-              <span className="font-mono text-caption text-ink-muted">{row.branch.code}</span>
-            ) : null}
-            {/* Only the exceptions are marked, as the orders list does it:
-                a badge on every row would make the urgent ones invisible.
-                Said in words, never by tint alone (docs/DESIGN.md §6). */}
-            {row.priority === "ROUTINE" ? null : (
-              <StatusBadge tone="verification" size="sm">
-                {PRIORITY_LABEL[row.priority]}
-              </StatusBadge>
-            )}
-          </span>
-        </span>
-      ),
+      render: (row) => <RegCell row={row} showBranch={showBranch} />,
     },
     {
       key: "registered",
       header: "Registered",
-      width: "120px",
-      render: (row) => (
-        <span className="flex flex-col gap-0.5">
-          <span className="text-small text-ink-secondary" data-numeric>
-            {TIME_FORMAT.format(new Date(row.registeredAt))}
-          </span>
-          {/* How long it has been in the building. The whole reason a
-              register is sorted oldest-first. */}
-          <span className="text-caption text-ink-muted" data-numeric>
-            {elapsedSince(row.registeredAt)} ago
-          </span>
-        </span>
-      ),
+      render: (row) => <RegisteredCell row={row} single={single} />,
     },
     {
       key: "patient",
@@ -220,44 +222,22 @@ export function RegisterScreen() {
         row.patient === null ? (
           <span className="text-ink-muted">—</span>
         ) : (
-          <span className="flex flex-col gap-0.5">
-            <Link href={`/patients/${row.patient.id}`} className="text-ink hover:underline">
-              {row.patient.name}
-            </Link>
-            <span className="flex flex-wrap items-center gap-x-sm text-caption text-ink-muted">
-              <span data-numeric>{ageSex(row.patient, ageInYears(row.patient.dateOfBirth))}</span>
-              {/* A derived birth date is marked: a reference range was
-                  selected against it (AGENTS.md). */}
-              {row.patient.dobIsEstimated ? (
-                <span title="Age was stated, not a birth date">est.</span>
-              ) : null}
-              <span className="font-mono">{row.patient.code}</span>
-              {row.patient.phone ? (
-                <a
-                  href={`tel:${row.patient.phone}`}
-                  className="inline-flex items-center gap-xs text-ink-secondary hover:underline"
-                >
-                  <Phone aria-hidden="true" className="size-3" />
-                  <span data-numeric>{row.patient.phone}</span>
-                </a>
-              ) : null}
-            </span>
-          </span>
+          <PatientHoverLink patient={row.patient} />
         ),
     },
-    {
-      key: "doctor",
-      header: "Referred by",
-      width: "160px",
-      render: (row) =>
-        row.doctor === null ? (
-          // "Self" rather than an em dash: a walk-in with no referrer is a
-          // fact about the visit, not a missing value.
-          <span className="text-small text-ink-secondary">Self</span>
-        ) : (
-          <span className="text-small text-ink-secondary">{row.doctor.name}</span>
-        ),
-    },
+    ...(narrow
+      ? []
+      : [
+          {
+            key: "doctor",
+            header: "Referred by",
+            // "Self" rather than an em dash: a walk-in with no referrer is a fact
+            // about the visit, not a missing value.
+            render: (row: RegisterRow) => (
+              <span className="text-small text-ink-secondary">{row.doctor?.name ?? "Self"}</span>
+            ),
+          },
+        ]),
     {
       key: "tests",
       header: "Tests",
@@ -266,194 +246,265 @@ export function RegisterScreen() {
     {
       key: "stage",
       header: "Status",
-      width: "200px",
-      render: (row) => (
-        <span className="flex flex-col items-start gap-xs">
-          <StatusBadge tone={STAGE_TONE[row.stage]} size="sm">
-            {STAGE_LABEL[row.stage]}
-          </StatusBadge>
-          <StageSignal row={row} />
-        </span>
-      ),
+      render: (row) => <StageCell row={row} />,
     },
     {
       key: "actions",
       header: "Actions",
-      width: "190px",
-      render: (row) => <RowActions row={row} onGenerated={list.reload} />,
+      render: (row) => <RowActions row={row} onGenerated={refresh} />,
     },
   ];
+
+  const emptyState =
+    narrowed || (search !== "" && stage === "ALL" && latest.day === null) ? (
+      <EmptyState
+        icon={<FileText aria-hidden="true" className="size-5" />}
+        title="No registrations match these filters."
+        action={
+          <Button type="button" size="sm" onClick={clearFilters}>
+            Clear filters
+          </Button>
+        }
+      />
+    ) : (
+      <EmptyState
+        icon={<FileText aria-hidden="true" className="size-5" />}
+        title={
+          stage === "ALL"
+            ? single
+              ? "Nothing was registered on this day."
+              : "Nothing was registered in this window."
+            : `Nothing is at “${STAGE_LABEL[stage]}”.`
+        }
+        /* An empty day used to end here, which is a dead end: the
+           reader cannot tell a quiet laboratory from a wrong filter,
+           and the bills screen — which opens on the last seven days —
+           is meanwhile showing the very registrations this one is
+           hiding. Naming the last day that was not empty answers that
+           without widening this screen's window. */
+        description={
+          stage === "ALL"
+            ? latest.day === null
+              ? undefined
+              : `The last registration was ${formatDate(latest.day)}.`
+            : STAGE_MEANING[stage]
+        }
+        action={
+          stage === "ALL" ? (
+            latest.day === null ? null : (
+              <Button
+                type="button"
+                size="sm"
+                variant="primary"
+                onClick={() => {
+                  // A single day, whatever width the empty window had:
+                  // the suggestion is a day, and the arrows either side
+                  // of the picker have to keep meaning what they say.
+                  setFilters({ from: latest.day ?? "", to: latest.day ?? "" });
+                }}
+              >
+                Show {formatDate(latest.day)}
+              </Button>
+            )
+          ) : (
+            <Button type="button" size="sm" onClick={() => setFilters({ stage: "ALL" })}>
+              Show every stage
+            </Button>
+          )
+        }
+      />
+    );
 
   return (
     <div className="flex flex-col gap-lg">
       <PageHeader
         title={heading}
-        description="Every registration in this window, and what each is waiting on."
-        meta={
-          summary === undefined ? null : (
-            <span data-numeric>
-              {summary.total} {summary.total === 1 ? "registration" : "registrations"}
-            </span>
-          )
+        description="Every registration, and what each is waiting on."
+        action={
+          <>
+            <Button
+              type="button"
+              size="sm"
+              variant={showStats ? "primary" : "secondary"}
+              aria-pressed={showStats}
+              icon={<BarChart3 aria-hidden="true" className="size-4" />}
+              onClick={() => setShowStats((open) => !open)}
+            >
+              Stats
+            </Button>
+            <IconButton
+              label="Refresh the register"
+              icon={<RefreshCw aria-hidden="true" className="size-4" />}
+              onClick={refresh}
+            />
+          </>
         }
       />
 
-      {/* One toolbar: what is being looked at (window), how it is narrowed
-          (search), and how it is ordered. The tab row below narrows by
-          stage and is deliberately separate — it carries counts, and a
-          control that carries a figure does not belong in a row of
-          controls that do not. */}
-      <div className="flex flex-wrap items-center gap-md">
-        <SearchInput
-          label="Search the register"
-          placeholder="Reg. no., patient, phone or report…"
+      <FilterCard onClear={narrowed ? clearFilters : undefined}>
+        <FilterSearch
+          label="Search reports"
+          placeholder="Reg. no., name or phone"
           value={list.search}
           onChange={(event) => list.setSearch(event.target.value)}
           onClear={() => list.setSearch("")}
-          className="max-w-72"
         />
 
-        <DateNavigator
-          from={from}
-          to={to}
-          onChange={(window) => setFilters({ from: window.from, to: window.to })}
-        />
+        <DateNavigator from={from} to={to} onChange={setFilters} />
 
-        <div className="ml-auto flex items-center gap-sm">
-          <label className="flex items-center gap-sm text-small text-ink-secondary">
-            Sort
-            <select
-              aria-label="Sort order"
-              value={sort}
-              onChange={(event) => setFilters({ sort: event.target.value as RegisterSort })}
-              className={FILTER_CONTROL}
-            >
-              <option value="OLDEST">Oldest first</option>
-              <option value="NEWEST">Newest first</option>
-            </select>
-          </label>
+        <FilterSelect
+          label="Priority"
+          icon={<Flag className="size-3.5" />}
+          active={priority !== ""}
+          value={priority}
+          onChange={(event) => setFilters({ priority: priorityFrom(event.target.value) })}
+        >
+          <option value="">Any</option>
+          <option value="STAT">{PRIORITY_LABEL.STAT}</option>
+          <option value="URGENT">{PRIORITY_LABEL.URGENT}</option>
+        </FilterSelect>
 
-          <Button
-            type="button"
-            size="sm"
-            variant={showStats ? "primary" : "secondary"}
-            aria-pressed={showStats}
-            icon={<BarChart3 aria-hidden="true" className="size-4" />}
-            onClick={() => setShowStats((open) => !open)}
-          >
-            Stats
-          </Button>
+        <FilterSelect
+          label="Referred by"
+          icon={<Stethoscope className="size-3.5" />}
+          active={doctorId !== ""}
+          value={doctorId}
+          onChange={(event) => setFilters({ doctorId: event.target.value })}
+        >
+          <option value="">Anyone</option>
+          {doctors.map((doctor) => (
+            <option key={doctor.value} value={doctor.value}>
+              {doctor.label}
+            </option>
+          ))}
+        </FilterSelect>
 
-          <IconButton
-            label="Refresh the register"
-            icon={<RefreshCw aria-hidden="true" className="size-4" />}
-            onClick={() => list.reload()}
-          />
-        </div>
-      </div>
+        <FilterSelect
+          label="Delivery"
+          icon={<Send className="size-3.5" />}
+          active={delivery !== ""}
+          value={delivery}
+          onChange={(event) =>
+            // Only a released report can be unsent, so a tab holding none of
+            // them would answer with an empty list.
+            setFilters({ delivery: deliveryFrom(event.target.value), stage: "ALL" })
+          }
+        >
+          <option value="">Any</option>
+          <option value="UNSENT">Not sent yet</option>
+        </FilterSelect>
+      </FilterCard>
 
       {/* Zeroes are shown here, unlike the rail's badges. The difference is
           what a `0` means: the rail omits a figure it *cannot see*, while
           this one has been counted and really is none. A stage silently
           missing from the row would make two days impossible to compare. */}
-      <Tabs<StageFilter>
-        label="Reporting stage"
-        value={stage}
-        onChange={(next) => setFilters({ stage: next })}
-        tabs={[
-          { value: "ALL", label: "All", count: summary?.total },
-          ...REGISTER_STAGES.map((value) => ({
-            value,
-            label: STAGE_LABEL[value],
-            count: summary?.counts[value],
-          })),
-        ]}
-      />
+      <div className="flex flex-wrap items-center gap-md">
+        <Tabs<StageFilter>
+          label="Reporting stage"
+          className="min-w-0 flex-1 max-tablet:basis-full"
+          value={stage}
+          onChange={(next) => setFilters({ stage: next })}
+          tabs={[
+            { value: "ALL", label: "All", count: summary?.total },
+            ...REGISTER_STAGES.map((value) => ({
+              value,
+              label: STAGE_LABEL[value],
+              count: summary?.counts[value],
+            })),
+          ]}
+        />
+        <label className="flex items-center gap-xs text-small text-ink-muted">
+          Sort
+          <Select
+            aria-label="Sort order"
+            value={sort}
+            onChange={(event) => setFilters({ sort: event.target.value as RegisterSort })}
+            className="h-[32px] rounded-md border border-border bg-surface px-sm text-small text-ink hover:border-border-strong"
+          >
+            <option value="URGENT">Urgent first</option>
+            <option value="OLDEST">Oldest first</option>
+            <option value="NEWEST">Newest first</option>
+          </Select>
+        </label>
+      </div>
 
       {showStats && summary ? (
         <StatsPanel summary={summary} onPick={(next) => setFilters({ stage: next })} />
       ) : null}
 
-      {list.error ? <Alert tone="error">{list.error}</Alert> : null}
+      {list.error ? (
+        // In place of the list, never above it: an empty table under an error
+        // reads as a day with no work.
+        <Alert
+          tone="error"
+          title="Could not load the reports"
+          action={
+            <Button type="button" size="sm" onClick={refresh}>
+              Try again
+            </Button>
+          }
+        >
+          {list.error}
+        </Alert>
+      ) : (
+        <>
+          {phone ? (
+            list.loading ? (
+              <TableSkeleton columns={2} label="Loading the register" />
+            ) : list.rows.length === 0 ? (
+              <div className="rounded-xl border border-border bg-surface px-lg py-huge">
+                {emptyState}
+              </div>
+            ) : (
+              <ul aria-label="Reporting register" className="flex flex-col gap-md">
+                {list.rows.map((row) => (
+                  <RegisterCard
+                    key={row.orderId}
+                    row={row}
+                    single={single}
+                    showBranch={showBranch}
+                    onGenerated={refresh}
+                  />
+                ))}
+              </ul>
+            )
+          ) : (
+            <DataTable
+              columns={columns}
+              rows={list.rows}
+              rowKey={(row) => row.orderId}
+              // Empty for a registration with nowhere to go — `DataTable`
+              // treats a falsy href as "this row does not navigate".
+              rowHref={(row) => entryTarget(row) ?? ""}
+              density="compact"
+              // A second reading of what the row already says in words
+              // (docs/DESIGN.md §6). A shadow, because a border on the row
+              // pushes the header out of line with it.
+              rowClassName={(row) =>
+                row.stage === "AMENDED"
+                  ? "[&>td:first-child]:shadow-[inset_3px_0_0_var(--color-error)]"
+                  : row.priority === "STAT"
+                    ? "[&>td:first-child]:shadow-[inset_3px_0_0_var(--color-warning)]"
+                    : row.priority === "URGENT"
+                      ? "[&>td:first-child]:shadow-[inset_3px_0_0_var(--color-warning-fill)]"
+                      : ""
+              }
+              caption="Reporting register"
+              loading={list.loading}
+              loadingLabel="Loading the register"
+              emptyState={emptyState}
+            />
+          )}
 
-      <DataTable
-        columns={columns}
-        rows={list.rows}
-        rowKey={(row) => row.orderId}
-        // Empty for a registration with nowhere to go — `DataTable` treats
-        // a falsy href as "this row does not navigate".
-        rowHref={(row) => entryTarget(row) ?? ""}
-        density="compact"
-        rowClassName={(row) =>
-          // Decorative, and a second reading of what the status cell already
-          // says in words (docs/DESIGN.md §6).
-          row.stage === "AMENDED"
-            ? "border-l-4 border-l-error"
-            : row.priority === "STAT"
-              ? "border-l-4 border-l-warning"
-              : row.priority === "URGENT"
-                ? "border-l-4 border-l-warning-fill"
-                : "border-l-4 border-l-transparent"
-        }
-        caption="Reporting register"
-        loading={list.loading}
-        loadingLabel="Loading the register"
-        emptyState={
-          <EmptyState
-            icon={<FileText aria-hidden="true" className="size-5" />}
-            title={
-              stage === "ALL"
-                ? single
-                  ? "Nothing was registered on this day."
-                  : "Nothing was registered in this window."
-                : `Nothing is at “${STAGE_LABEL[stage]}”.`
-            }
-            /* An empty day used to end here, which is a dead end: the
-               reader cannot tell a quiet laboratory from a wrong filter,
-               and the bills screen — which opens on the last seven days —
-               is meanwhile showing the very registrations this one is
-               hiding. Naming the last day that was not empty answers that
-               without widening this screen's window. */
-            description={
-              stage === "ALL"
-                ? latest.day === null
-                  ? undefined
-                  : `The last registration was ${formatDate(latest.day)}.`
-                : STAGE_MEANING[stage]
-            }
-            action={
-              stage === "ALL" ? (
-                latest.day === null ? null : (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="primary"
-                    onClick={() => {
-                      // A single day, whatever width the empty window had:
-                      // the suggestion is a day, and the arrows either side
-                      // of the picker have to keep meaning what they say.
-                      setFilters({ from: latest.day ?? "", to: latest.day ?? "" });
-                    }}
-                  >
-                    Show {formatDate(latest.day)}
-                  </Button>
-                )
-              ) : (
-                <Button type="button" size="sm" onClick={() => setFilters({ stage: "ALL" })}>
-                  Show every stage
-                </Button>
-              )
-            }
+          <Pagination
+            page={list.meta.page ?? 1}
+            pageSize={list.meta.pageSize ?? 25}
+            total={list.meta.total ?? 0}
+            onPageChange={list.setPage}
           />
-        }
-      />
-
-      <Pagination
-        page={list.meta.page ?? 1}
-        pageSize={list.meta.pageSize ?? 25}
-        total={list.meta.total ?? 0}
-        onPageChange={list.setPage}
-      />
+        </>
+      )}
     </div>
   );
 }
@@ -474,33 +525,145 @@ const TIME_FORMAT = new Intl.DateTimeFormat("en-GB", {
   hour12: false,
 });
 
+/** The number, and only the exceptions marked beneath it. */
+function RegCell({ row, showBranch }: { row: RegisterRow; showBranch: boolean }) {
+  const target = entryTarget(row);
+
+  return (
+    <span className="flex flex-col items-start gap-xs">
+      {/* The row's own destination, which is the document or the first test's
+          sheet — never the order screen (§V). It is also the real link
+          `rowHref` requires the row to contain, so a keyboard reaches by Tab
+          what a mouse reaches by clicking anywhere. */}
+      {target === null ? (
+        <span className="font-mono text-small text-ink">{row.orderNumber}</span>
+      ) : (
+        <Link href={target} className="font-mono text-small text-primary hover:underline">
+          {row.orderNumber}
+        </Link>
+      )}
+      {(showBranch && row.branch.code) || row.priority !== "ROUTINE" ? (
+        <span className="flex items-center gap-xs">
+          {showBranch && row.branch.code ? (
+            <span
+              className="font-mono text-caption text-ink-muted"
+              title={row.branch.name ?? undefined}
+            >
+              {row.branch.code}
+            </span>
+          ) : null}
+          {/* A badge on every row would make the urgent ones invisible. Said in
+          words, never by tint alone (docs/DESIGN.md §6). */}
+          {row.priority === "ROUTINE" ? null : (
+            <StatusBadge tone="verification" size="sm">
+              {PRIORITY_LABEL[row.priority]}
+            </StatusBadge>
+          )}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+/** When, and how long ago. A window of several days has to say which day. */
+function RegisteredCell({ row, single }: { row: RegisterRow; single: boolean }) {
+  return (
+    <span className="flex flex-col whitespace-nowrap">
+      <span className="text-small text-ink-secondary" data-numeric>
+        {single
+          ? TIME_FORMAT.format(new Date(row.registeredAt))
+          : formatShortDateTime(row.registeredAt)}
+      </span>
+      <span className="text-caption text-ink-muted" data-numeric>
+        {elapsedSince(row.registeredAt)} ago
+      </span>
+    </span>
+  );
+}
+
 /**
- * What was ordered, and how much of it is reported.
+ * What was ordered on one line, and how much of it is reported.
  *
- * Two names at most. The rest is a count, with the full list on the title
- * so it is one hover away — a cell that wrapped to six lines would make a
- * dense table unreadable for the one order in fifty that has six tests.
+ * The full list is on the title. The bar repeats the figure beside it and is
+ * hidden from assistive technology.
  */
 function TestsCell({ row }: { row: RegisterRow }) {
-  const names = row.items.map((item) => item.name);
-  const shown = names.slice(0, 2);
-  const rest = names.length - shown.length;
+  const names = row.items.map((item) => item.name).join(", ");
+  const { reported, total } = row.lines;
 
-  if (names.length === 0) {
+  if (names === "") {
     // An order of packages only, or one whose every line was withdrawn.
     return <span className="text-small text-ink-muted">No test lines</span>;
   }
 
   return (
-    <span className="flex flex-col gap-0.5">
-      <span className="text-small text-ink" title={names.join(", ")}>
-        {shown.join(", ")}
-        {rest > 0 ? <span className="text-ink-muted"> +{rest} more</span> : null}
+    <span className="flex w-32 max-tablet:w-full flex-col min-[1280px]:w-auto min-[1280px]:max-w-56 gap-xs">
+      <span className="truncate text-small text-ink" title={names}>
+        {names}
       </span>
-      <span className="text-caption text-ink-muted" data-numeric>
-        {row.lines.reported}/{row.lines.total} reported
+      <span className="flex items-center gap-sm text-caption whitespace-nowrap text-ink-muted">
+        <span
+          aria-hidden="true"
+          className="h-1 w-10 overflow-hidden min-[1280px]:w-16 rounded-pill bg-border"
+        >
+          <span
+            className="block h-full rounded-pill bg-status-completed-fg"
+            style={{ width: `${String(total === 0 ? 0 : (reported / total) * 100)}%` }}
+          />
+        </span>
+        <span data-numeric>
+          {reported}/{total} reported
+        </span>
       </span>
     </span>
+  );
+}
+
+function StageCell({ row }: { row: RegisterRow }) {
+  return (
+    <span className="flex flex-col items-start gap-xs">
+      <StatusBadge tone={STAGE_TONE[row.stage]} size="sm">
+        {STAGE_LABEL[row.stage]}
+      </StatusBadge>
+      <StageSignal row={row} />
+    </span>
+  );
+}
+
+/** One registration on a phone, where the table hides its last columns. */
+function RegisterCard({
+  row,
+  single,
+  showBranch,
+  onGenerated,
+}: {
+  row: RegisterRow;
+  single: boolean;
+  showBranch: boolean;
+  onGenerated: () => void;
+}) {
+  return (
+    <li className="flex flex-col gap-md rounded-xl border border-border bg-surface p-lg">
+      <div className="flex items-start justify-between gap-md">
+        <RegCell row={row} showBranch={showBranch} />
+        <RegisteredCell row={row} single={single} />
+      </div>
+      {row.patient === null ? null : (
+        <div className="flex flex-wrap items-baseline justify-between gap-x-md gap-y-xs">
+          <Link href={`/patients/${row.patient.id}`} className="font-semibold text-ink">
+            {row.patient.name}
+          </Link>
+          <span className="text-small text-ink-muted" data-numeric>
+            {ageSex(row.patient, ageInYears(row.patient.dateOfBirth))}
+          </span>
+        </div>
+      )}
+      <TestsCell row={row} />
+      <div className="flex flex-wrap items-center justify-between gap-md border-t border-border pt-md">
+        <StageCell row={row} />
+        <RowActions row={row} onGenerated={onGenerated} />
+      </div>
+    </li>
   );
 }
 
@@ -520,18 +683,16 @@ function TestsCell({ row }: { row: RegisterRow }) {
 function StageSignal({ row }: { row: RegisterRow }) {
   if (row.stage === "AMENDED") {
     return (
-      <span className="text-caption font-semibold text-error">
-        The patient holds a superseded report
-      </span>
+      <span className="text-caption font-semibold text-error">Patient has the old report</span>
     );
   }
 
   if (row.stage === "SIGNED_OFF" && row.report !== null && !row.report.delivered) {
-    return <span className="text-caption text-ink-muted">Released, not sent</span>;
+    return <span className="text-caption text-ink-muted">Not sent yet</span>;
   }
 
   if (row.stage === "FINAL" && row.report === null) {
-    return <span className="text-caption text-ink-muted">No report generated yet</span>;
+    return <span className="text-caption text-ink-muted">Not generated yet</span>;
   }
 
   if (row.report?.versionNumber != null && row.report.versionNumber > 1) {
@@ -546,15 +707,13 @@ function StageSignal({ row }: { row: RegisterRow }) {
 }
 
 /**
- * One contextual verb, a view, and the rest behind a menu.
+ * The next step, an eye where there is something else to see, and the rest
+ * behind a menu.
  *
- * The reference design offers `Enter results` and `View` on every row. On a
- * released report the first is wrong and on a brand-new registration the
- * second opens a document that does not exist. So the primary button is
- * whatever this row is actually waiting for, and it is omitted — never
- * disabled — when this caller may not do it: a disabled control invites
- * somebody to find out why, and the answer is always "ask an
- * administrator".
+ * The first is whatever this row is actually waiting for, and it is omitted —
+ * never disabled — when this caller may not do it. The eye is left out when
+ * the step already opens the same screen, which is most rows: two controls
+ * going to one place is what made this column hard to read.
  */
 function RowActions({ row, onGenerated }: { row: RegisterRow; onGenerated: () => void }) {
   const { can } = useAuth();
@@ -597,35 +756,29 @@ function RowActions({ row, onGenerated }: { row: RegisterRow; onGenerated: () =>
   }
 
   return (
-    <span className="flex items-center justify-end gap-xs">
+    <span className="flex items-center gap-xs">
       {action === null ? null : action.kind === "generate" ? (
-        <Button
+        <button
           type="button"
-          size="sm"
-          variant="ghost"
-          loading={busy}
-          loadingLabel="Generating…"
+          disabled={busy}
+          aria-busy={busy}
           onClick={() => void generate()}
-          className="text-primary"
+          className={ROW_ACTION}
         >
-          {action.label}
-        </Button>
+          {busy ? "Generating…" : action.label}
+        </button>
       ) : (
-        <Link
-          href={action.href ?? ""}
-          className="rounded-md px-sm py-xs text-small font-medium text-primary hover:bg-primary-soft/50"
-        >
+        <Link href={action.href ?? ""} className={ROW_ACTION}>
           {action.label}
         </Link>
       )}
 
-      {target === null ? null : (
-        <Link
+      {target === null || action?.href === target ? null : (
+        <IconLink
           href={target}
-          className="rounded-md px-sm py-xs text-small text-ink-secondary hover:bg-surface-subtle hover:text-ink"
-        >
-          View
-        </Link>
+          label={row.report === null ? "View results" : "View report"}
+          icon={<Eye aria-hidden="true" className="size-4" />}
+        />
       )}
 
       <Menu
@@ -637,7 +790,15 @@ function RowActions({ row, onGenerated }: { row: RegisterRow; onGenerated: () =>
             path (§V), and everything this menu used to reach through one is
             reachable directly. */}
         {row.patient === null ? null : (
-          <MenuLink href={`/patients/${row.patient.id}`}>Open the patient</MenuLink>
+          <>
+            {row.patient.phone ? (
+              <MenuLink href={`tel:${row.patient.phone}`}>
+                <Phone aria-hidden="true" className="size-4 text-ink-muted" />
+                Call {row.patient.phone}
+              </MenuLink>
+            ) : null}
+            <MenuLink href={`/patients/${row.patient.id}`}>Open the patient</MenuLink>
+          </>
         )}
 
         {row.report === null ? null : (

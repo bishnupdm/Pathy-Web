@@ -9,6 +9,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { CONTROL_BASE, TextAreaField, controlBorder } from "@/components/ui/field";
 import { Surface } from "@/components/ui/surface";
+import { Select } from "@/components/ui/select";
 import { StatusBadge } from "@/components/status-badge";
 import {
   CULTURE_LABEL,
@@ -202,7 +203,7 @@ export function MicroEntry({
         <label className="flex flex-col gap-xs">
           <span className="text-label text-ink">Culture</span>
           {editable ? (
-            <select
+            <Select
               value={cultureResult}
               onChange={(event) => setCultureResult(event.target.value as CultureResult | "")}
               className={CONTROL}
@@ -213,7 +214,7 @@ export function MicroEntry({
                   {CULTURE_LABEL[value]}
                 </option>
               ))}
-            </select>
+            </Select>
           ) : (
             <span className="text-body text-ink">
               {cultureResult === "" ? "Not read yet" : CULTURE_LABEL[cultureResult]}
@@ -402,7 +403,7 @@ function IsolateCard({
         <label className="flex flex-col gap-xs">
           <span className="text-label text-ink">Organism</span>
           {editable ? (
-            <select
+            <Select
               value={isolate.organismId}
               onChange={(event) => onChange({ ...isolate, organismId: event.target.value })}
               className={CONTROL}
@@ -415,7 +416,7 @@ function IsolateCard({
                     {row.name}
                   </option>
                 ))}
-            </select>
+            </Select>
           ) : (
             <span className="text-body text-ink italic">{organism?.name ?? "—"}</span>
           )}

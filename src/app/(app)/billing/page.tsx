@@ -18,6 +18,7 @@ import { FILTER_CONTROL, FilterBar, FilterChip, FilterField } from "@/components
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
 import { SearchInput } from "@/components/ui/search-input";
+import { Select } from "@/components/ui/select";
 import { StatusBadge } from "@/components/status-badge";
 import { patientName } from "@/features/patients/types";
 import { INVOICE_LABEL, INVOICE_TONE } from "@/features/billing/types";
@@ -257,7 +258,7 @@ export default function BillingPage() {
         }
       >
         <FilterField label="Status">
-          <select
+          <Select
             aria-label="Status"
             value={status}
             onChange={(event) => setFilters({ status: event.target.value as StatusFilter })}
@@ -269,7 +270,7 @@ export default function BillingPage() {
             <option value="PAID">Paid</option>
             <option value="CANCELLED">Cancelled</option>
             <option value="ALL">All</option>
-          </select>
+          </Select>
         </FilterField>
 
         <DateRange

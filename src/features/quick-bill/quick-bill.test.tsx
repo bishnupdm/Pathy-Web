@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 
 import QuickBillPage from "@/app/(app)/quickbill/page";
 import type { Patient } from "@/features/patients/types";
+import { chooseOption } from "@/components/ui/select.testing";
 
 /**
  * The quick-bill sheet's patient stage.
@@ -141,7 +142,7 @@ function lastCreate(): Call | null {
 
 /** Fill in what a registration needs, leaving the number alone. */
 function fillDetails() {
-  fireEvent.change(titleBox(), { target: { value: "Mr." } });
+  chooseOption(titleBox(), "Mr.");
   fireEvent.change(firstNameBox(), { target: { value: "Ramesh" } });
   fireEvent.change(yearsBox(), { target: { value: "35" } });
 }
@@ -154,28 +155,28 @@ function leaveSection() {
 describe("a title states the sex", () => {
   it("selects it, so the clerk does not answer the same question twice", () => {
     render(<QuickBillPage />);
-    fireEvent.change(titleBox(), { target: { value: "Smt." } });
+    chooseOption(titleBox(), "Smt.");
     expect((sexChip("Female") as HTMLInputElement).checked).toBe(true);
   });
 
   it("selects male for the male honorifics too", () => {
     render(<QuickBillPage />);
-    fireEvent.change(titleBox(), { target: { value: "Md." } });
+    chooseOption(titleBox(), "Md.");
     expect((sexChip("Male") as HTMLInputElement).checked).toBe(true);
   });
 
   it("can still be overridden by hand", () => {
     render(<QuickBillPage />);
-    fireEvent.change(titleBox(), { target: { value: "Mr." } });
+    chooseOption(titleBox(), "Mr.");
     fireEvent.click(sexChip("Other"));
     expect((sexChip("Other") as HTMLInputElement).checked).toBe(true);
   });
 
   it("wins again when a new title is chosen, because the last gesture wins", () => {
     render(<QuickBillPage />);
-    fireEvent.change(titleBox(), { target: { value: "Mr." } });
+    chooseOption(titleBox(), "Mr.");
     fireEvent.click(sexChip("Other"));
-    fireEvent.change(titleBox(), { target: { value: "Kumari" } });
+    chooseOption(titleBox(), "Kumari");
     expect((sexChip("Female") as HTMLInputElement).checked).toBe(true);
   });
 
@@ -183,7 +184,7 @@ describe("a title states the sex", () => {
     // "Dr." is held by anyone; it must not quietly reassign somebody.
     render(<QuickBillPage />);
     fireEvent.click(sexChip("Female"));
-    fireEvent.change(titleBox(), { target: { value: "Dr." } });
+    chooseOption(titleBox(), "Dr.");
     expect((sexChip("Female") as HTMLInputElement).checked).toBe(true);
   });
 });

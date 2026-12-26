@@ -72,3 +72,9 @@ export function IconAction({
     </button>
   );
 }
+
+/** The next step for a row, in words: for where an icon would need learning. */
+export const ROW_ACTION =
+  "inline-flex h-[28px] shrink-0 items-center rounded-sm bg-primary-soft px-md text-small " +
+  "font-medium whitespace-nowrap text-primary transition-colors duration-fast " +
+  "hover:bg-primary hover:text-surface disabled:cursor-wait disabled:opacity-50";

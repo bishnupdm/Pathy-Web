@@ -1,13 +1,10 @@
 "use client";
 
 import { Eye, EyeOff } from "lucide-react";
-import type {
-  InputHTMLAttributes,
-  ReactNode,
-  SelectHTMLAttributes,
-  TextareaHTMLAttributes,
-} from "react";
+import type { InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from "react";
 import { useId, useState } from "react";
+import { Select } from "./select";
+import type { SelectProps } from "./select";
 
 /**
  * Form fields — docs/DESIGN.md §20, §21.
@@ -218,12 +215,11 @@ export function SelectField({
   label: string;
   error?: string;
   hint?: string;
-  children: ReactNode;
-} & SelectHTMLAttributes<HTMLSelectElement>) {
+} & Omit<SelectProps, "id" | "aria-label" | "aria-describedby" | "aria-invalid">) {
   return (
     <FieldShell label={label} error={error} hint={hint} required={required}>
       {(id, describedBy) => (
-        <select
+        <Select
           {...props}
           id={id}
           required={required}
@@ -232,7 +228,7 @@ export function SelectField({
           className={`${CONTROL_BASE} ${controlBorder(Boolean(error))} ${className}`}
         >
           {children}
-        </select>
+        </Select>
       )}
     </FieldShell>
   );

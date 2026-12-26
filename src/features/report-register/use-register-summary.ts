@@ -39,18 +39,29 @@ export function useRegisterSummary(query: {
   to: string;
   branchId?: string;
   search?: string;
+  priority?: string;
+  doctorId?: string;
+  delivery?: string;
   /** Bumped by the caller to re-count after an action changed a row. */
   token?: number;
 }): RegisterSummary | undefined {
   const [summary, setSummary] = useState<RegisterSummary>();
 
-  const { from, to, branchId, search, token } = query;
+  const { from, to, branchId, search, priority, doctorId, delivery, token } = query;
 
   useEffect(() => {
     const controller = new AbortController();
 
     apiData<RegisterSummary>("/api/v1/report-register/summary", {
-      query: { from, to, branchId, search: search === "" ? undefined : search },
+      query: {
+        from,
+        to,
+        branchId,
+        search: search === "" ? undefined : search,
+        priority,
+        doctorId,
+        delivery,
+      },
       signal: controller.signal,
     })
       .then((loaded) => {
@@ -63,7 +74,7 @@ export function useRegisterSummary(query: {
       });
 
     return () => controller.abort();
-  }, [from, to, branchId, search, token]);
+  }, [from, to, branchId, search, priority, doctorId, delivery, token]);
 
   return summary;
 }

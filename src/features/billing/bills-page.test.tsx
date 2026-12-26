@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
+import { chooseOption } from "@/components/ui/select.testing";
 import BillsPage from "@/app/(app)/bills/page";
 
 /**
@@ -158,7 +159,7 @@ describe("the bills list", () => {
     render(<BillsPage />);
     expect(await screen.findByText("No bills in the last 7 days.")).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "OUTSTANDING" } });
+    chooseOption(screen.getByLabelText("Status"), "Has due");
     fireEvent.click(await screen.findByRole("button", { name: "Clear filters" }));
     expect(await screen.findByText("No bills in the last 7 days.")).toBeTruthy();
   });

@@ -1,25 +1,26 @@
 "use client";
 
-import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { useId, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 
-import { formatDate, todayIso } from "@/lib/format";
+import { todayIso } from "@/lib/format";
+import { FilterBox, FilterDate } from "@/components/ui/filter-card";
 import { IconButton } from "@/components/ui/icon-button";
-import { Menu, MenuItem, MenuLabel, MenuSeparator } from "@/components/ui/menu";
+import { Select } from "@/components/ui/select";
 
 /**
- * The window a register is reading — docs/DESIGN.md §67 for the wording.
+ * The window a register is reading: `‹ Today ›`.
+ *
+ * It says the day in words, and pressing the words offers the usual choices.
+ * It used to be a bare date field with a calendar icon of its own beside a
+ * second calendar menu, and read as four controls with no telling which to
+ * press. The From and To boxes appear only for "Choose dates…", as on bills.
  *
  * ## Why a window rather than a date
  *
- * The competing design is a single date with arrows either side, and it is
- * right for the ninety per cent of days somebody spends on today. It is
- * wrong for the other question this screen gets opened for — *what is
- * still outstanding from this week* — which a one-day view can only answer
- * by being clicked seven times, losing the count each time.
- *
- * So the arrows and the picker drive a **day**, and the `Go to` menu can
- * widen the same control to a range. A widened window says so in words
- * beside the picker rather than silently changing what the arrows mean.
+ * One day is right for most of what this screen is opened for, and wrong for
+ * _what is still outstanding from this week_. So the same control widens to a
+ * range, and the arrows step by whatever length is on screen.
  *
  * ## The dates are the operator's, not the server's
  *
@@ -28,6 +29,41 @@ import { Menu, MenuItem, MenuLabel, MenuSeparator } from "@/components/ui/menu";
  * vanish from "today". The server takes these as parameters precisely
  * because it cannot know the reader's timezone.
  */
+
+interface Window {
+  from: string;
+  to: string;
+}
+
+const CUSTOM = "custom";
+/** The window on screen, when it is none of the usual ones. */
+const SHOWN = "shown";
+
+function presets(today: string): readonly (Window & { value: string; label: string })[] {
+  const yesterday = shift(today, -1);
+  return [
+    { value: "today", label: "Today", from: today, to: today },
+    { value: "yesterday", label: "Yesterday", from: yesterday, to: yesterday },
+    { value: "7d", label: "Last 7 days", from: shift(today, -6), to: today },
+    { value: "30d", label: "Last 30 days", from: shift(today, -29), to: today },
+    { value: "month", label: "This month", from: `${today.slice(0, 8)}01`, to: today },
+  ];
+}
+
+/** `Thu 24 Dec`, or `20 Dec – 24 Dec`; the year only when it is not this one. */
+function inWords({ from, to }: Window, today: string): string {
+  const year = from.slice(0, 4) === today.slice(0, 4) && to.slice(0, 4) === today.slice(0, 4);
+  const say = (date: string) => {
+    const [y = 0, m = 1, d = 1] = date.split("-").map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString("en-GB", {
+      weekday: from === to ? "short" : undefined,
+      day: "numeric",
+      month: "short",
+      year: year ? undefined : "numeric",
+    });
+  };
+  return from === to ? say(from) : `${say(from)} – ${say(to)}`;
+}
 
 /** `YYYY-MM-DD`, shifted by whole days, without crossing a timezone. */
 function shift(date: string, days: number): string {
@@ -44,123 +80,97 @@ export function DateNavigator({
   from,
   to,
   onChange,
-}: {
-  from: string;
-  to: string;
-  onChange: (window: { from: string; to: string }) => void;
-}) {
-  const single = from === to;
+}: Window & { onChange: (window: Window) => void }) {
+  const id = useId();
+  const [choosing, setChoosing] = useState(false);
+
   const today = todayIso();
+  const single = from === to;
+  const span = Math.max(1, daysBetween(from, to) + 1);
+  const usual = presets(today);
+  const preset = usual.find((option) => option.from === from && option.to === to);
+
+  /** A range steps by its own length, so a week walks back a week at a time. */
+  function step(days: number): void {
+    setChoosing(false);
+    onChange({ from: shift(from, days), to: shift(to, days) });
+  }
 
   return (
-    <div className="flex flex-wrap items-center gap-sm">
-      <div className="field-group flex items-center gap-xs rounded-md border border-border-strong bg-surface p-xs">
-        <IconButton
-          label={single ? "Previous day" : "Previous period"}
-          icon={<ChevronLeft aria-hidden="true" className="size-4" />}
-          onClick={() => {
-            // A range steps by its own length, so `Last 7 days` walks back a
-            // week at a time rather than sliding one day and overlapping six.
-            const span = single ? 1 : Math.max(1, daysBetween(from, to) + 1);
-            onChange({ from: shift(from, -span), to: shift(to, -span) });
-          }}
-        />
-
-        <label className="flex items-center gap-sm px-xs">
-          <CalendarDays aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />
-          <span className="sr-only-label">Registered on</span>
-          <input
-            type="date"
-            value={from}
-            max={to}
-            onChange={(event) => {
-              const next = event.target.value;
-              if (next === "") return;
-              // Moving the start past the end collapses the window to that
-              // day rather than inverting it — the server would swap them,
-              // and a control that silently reorders what you typed is
-              // harder to read than one that commits to a day.
-              onChange({ from: next, to: single || next > to ? next : to });
-            }}
-            className="bg-transparent text-body text-ink outline-none"
-            data-numeric
+    <>
+      <FilterBox
+        id={id}
+        label="Date"
+        active={!single || from !== today}
+        className="flex-none max-sm:w-full"
+      >
+        <div className="flex h-full items-center px-xs">
+          <IconButton
+            size="sm"
+            label={single ? "Previous day" : "Previous period"}
+            icon={<ChevronLeft aria-hidden="true" className="size-4" />}
+            onClick={() => step(-span)}
           />
-        </label>
-
-        {single ? null : (
-          <label className="flex items-center gap-sm border-l border-border px-sm">
-            <span className="text-caption text-ink-muted">to</span>
-            <span className="sr-only-label">Registered up to</span>
-            <input
-              type="date"
-              value={to}
-              min={from}
+          <div className="h-full min-w-0 flex-1">
+            <Select
+              id={id}
+              value={choosing ? CUSTOM : (preset?.value ?? SHOWN)}
               onChange={(event) => {
                 const next = event.target.value;
-                if (next === "") return;
-                // An end before the start collapses to that day rather than
-                // inverting the window, for the reason the start gives.
-                onChange({ from: next < from ? next : from, to: next });
+                setChoosing(next === CUSTOM);
+                const chosen = usual.find((option) => option.value === next);
+                if (chosen) onChange({ from: chosen.from, to: chosen.to });
               }}
-              className="bg-transparent text-body text-ink outline-none"
-              data-numeric
-            />
-          </label>
-        )}
+              className="h-full w-full bg-transparent px-sm text-body text-ink"
+            >
+              {preset || choosing ? null : (
+                <option value={SHOWN}>{inWords({ from, to }, today)}</option>
+              )}
+              {usual.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+              <option value={CUSTOM}>Choose dates…</option>
+            </Select>
+          </div>
+          <IconButton
+            size="sm"
+            label={single ? "Next day" : "Next period"}
+            icon={<ChevronRight aria-hidden="true" className="size-4" />}
+            // Nothing is registered in the future.
+            disabled={to >= today}
+            onClick={() => step(span)}
+          />
+        </div>
+      </FilterBox>
 
-        <IconButton
-          label={single ? "Next day" : "Next period"}
-          icon={<ChevronRight aria-hidden="true" className="size-4" />}
-          disabled={!single && to >= today}
-          onClick={() => {
-            const span = single ? 1 : Math.max(1, daysBetween(from, to) + 1);
-            onChange({ from: shift(from, span), to: shift(to, span) });
-          }}
-        />
-      </div>
-
-      <Menu
-        label="Go to a date range"
-        trigger={
-          <>
-            Go to
-            <ChevronDown aria-hidden="true" className="size-4" />
-          </>
-        }
-      >
-        <MenuLabel>One day</MenuLabel>
-        <MenuItem onSelect={() => onChange({ from: today, to: today })}>Today</MenuItem>
-        <MenuItem
-          onSelect={() => {
-            const yesterday = shift(today, -1);
-            onChange({ from: yesterday, to: yesterday });
-          }}
-        >
-          Yesterday
-        </MenuItem>
-
-        <MenuSeparator />
-
-        <MenuLabel>A range</MenuLabel>
-        <MenuItem onSelect={() => onChange({ from: shift(today, -6), to: today })}>
-          Last 7 days
-        </MenuItem>
-        <MenuItem onSelect={() => onChange({ from: shift(today, -29), to: today })}>
-          Last 30 days
-        </MenuItem>
-        <MenuItem onSelect={() => onChange({ from: `${today.slice(0, 8)}01`, to: today })}>
-          This month
-        </MenuItem>
-      </Menu>
-
-      {/* A widened window is stated. The arrows then step by its length, and
-          somebody reading a figure needs to know it covers more than a day. */}
-      {single ? null : (
-        <span className="text-small text-ink-secondary">
-          {formatDate(from)} – {formatDate(to)}
-        </span>
-      )}
-    </div>
+      {choosing ? (
+        <>
+          <FilterDate
+            label="From"
+            value={from}
+            max={today}
+            onChange={(event) => {
+              const next = event.target.value;
+              // A single day moves whole, and a start past the end becomes
+              // that day, rather than a window the server would turn round.
+              if (next !== "") onChange({ from: next, to: single || next > to ? next : to });
+            }}
+          />
+          <FilterDate
+            label="To"
+            value={to}
+            min={from}
+            max={today}
+            onChange={(event) => {
+              const next = event.target.value;
+              if (next !== "") onChange({ from: next < from ? next : from, to: next });
+            }}
+          />
+        </>
+      ) : null}
+    </>
   );
 }
 
