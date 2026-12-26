@@ -139,7 +139,11 @@ export async function apiRequest<T>(
         : JSON.stringify(options.body),
   });
 
-  if (response.status === 401 && !options.retrying) {
+  // A refused sign-in is an answer, not an expired session. Replaying it
+  // would spend two of the few tries somebody has.
+  const signingIn = path === "/api/v1/auth/login";
+
+  if (response.status === 401 && !options.retrying && !signingIn) {
     if (await refreshSession()) {
       return apiRequest<T>(path, { ...options, retrying: true });
     }

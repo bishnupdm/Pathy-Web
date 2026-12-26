@@ -132,6 +132,7 @@ const document: ReportDocument = {
     receivedAt: null,
     reportedAt: null,
   },
+  awaiting: [],
   sections: [],
   signatories: [],
   generatedAt: "2026-12-21T04:00:00.000Z",

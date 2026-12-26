@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 import { initialsFromEmail } from "@/components/ui/avatar";
 import ProfilePage from "@/app/(app)/profile/page";
@@ -9,17 +9,21 @@ import ProfilePage from "@/app/(app)/profile/page";
 /**
  * The profile screen's correctness properties.
  *
- * The one that shapes the screen: **it makes no request.** Everything is
- * already in the session payload (`user.activeTenant` from `/auth/me`), and
- * `api-client` is mocked here purely so that regression fails loudly rather
- * than being papered over by a fetch nobody looks at.
+ * The one that shapes the screen: **it makes one request**, for whether
+ * two-step sign-in is on. Everything else is already in the session payload
+ * (`user.activeTenant` from `/auth/me`), and `api-client` is mocked here so
+ * that a second one fails loudly.
  */
 
-const api = { calls: 0, writes: [] as { path: string; method?: string; body?: unknown }[] };
+const api = {
+  twoStep: { enabled: false, recoveryCodesLeft: 0 },
+  calls: 0,
+  writes: [] as { path: string; method?: string; body?: unknown }[],
+};
 vi.mock("@/lib/api-client", () => ({
   apiData: (path: string, options: { method?: string; body?: unknown } = {}) => {
     api.calls += 1;
-    if (options.method === undefined) return Promise.resolve({});
+    if (options.method === undefined) return Promise.resolve({ ...api.twoStep });
     api.writes.push({ path, method: options.method, body: options.body });
     // The write answers with the session payload, which the provider adopts.
     return Promise.resolve({
@@ -71,6 +75,7 @@ vi.mock("@/lib/auth-context", () => ({
 
 afterEach(() => {
   cleanup();
+  api.twoStep = { enabled: false, recoveryCodesLeft: 0 };
   api.calls = 0;
   api.writes.length = 0;
   applyUser.mockClear();
@@ -97,11 +102,42 @@ describe("initialsFromEmail", () => {
 // --------------------------------------------------------------- the screen
 
 describe("ProfilePage", () => {
-  it("asks the server for nothing until something is saved", () => {
+  it("asks the server only whether two-step sign-in is on", async () => {
     render(<ProfilePage />);
     // The session payload is the whole of the read side: `/auth/me` already
     // carries the name, the address, the telephone number and the role.
-    expect(api.calls).toBe(0);
+    await screen.findByText("Off");
+    expect(api.calls).toBe(1);
+  });
+
+  it("changes a password only once the new one is typed the same twice", async () => {
+    render(<ProfilePage />);
+    fireEvent.click(screen.getByRole("button", { name: "Change password" }));
+    const dialog = within(screen.getByRole("dialog"));
+    const type = (label: string, value: string) =>
+      fireEvent.change(dialog.getByLabelText(label), { target: { value } });
+    const save = () => fireEvent.click(dialog.getByRole("button", { name: "Change password" }));
+
+    type("Current password", "old one");
+    type("New password", "long enough");
+    type("Type it again", "something else");
+    save();
+    expect(dialog.getByText("The two passwords are not the same.")).toBeTruthy();
+    expect(api.writes).toEqual([]);
+
+    type("Type it again", "long enough");
+    save();
+    await waitFor(() => {
+      expect(saved).toHaveBeenCalledWith("Your password is changed");
+    });
+    expect(api.writes[0]?.body).toEqual({ currentPassword: "old one", newPassword: "long enough" });
+  });
+
+  it("offers to turn two-step sign-in off when it is on", async () => {
+    api.twoStep = { enabled: true, recoveryCodesLeft: 7 };
+    render(<ProfilePage />);
+    expect(await screen.findByText(/7 recovery codes left/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Turn off" })).toBeTruthy();
   });
 
   it("shows the name, the address, the telephone number and the role", () => {
@@ -200,9 +236,7 @@ describe("ProfilePage", () => {
     render(<ProfilePage />);
 
     expect(
-      screen.getByText(
-        /Your role, your branches and your password are changed by an administrator/,
-      ),
+      screen.getByText(/Your role and your branches are changed by an administrator/),
     ).toBeTruthy();
   });
 

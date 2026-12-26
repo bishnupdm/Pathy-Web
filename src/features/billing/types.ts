@@ -82,11 +82,15 @@ export interface Payment {
    * thing.
    *
    * A payment is recorded once and thereafter only reversed: there is no
-   * edit, no `PATCH` and no `version` column. So on a `VOIDED` row this is
-   * the moment it was voided, and `billActivity` relies on exactly that.
+   * edit, no `PATCH` and no `version` column. So on a `VOIDED` row from
+   * before `voidedAt` existed, this is the moment it was voided.
    * Optional because older responses did not carry it.
    */
   updatedAt?: string;
+  /** Null on a payment that stands, and on one voided before it was asked for. */
+  voidReason?: string | null;
+  voidedAt?: string | null;
+  voidedByUser?: { id: string; name: string } | null;
   /**
    * Who took the money — register item B-21.
    *

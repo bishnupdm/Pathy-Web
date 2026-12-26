@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Building, Building2, ShieldCheck, Stamp, UsersRound } from "lucide-react";
+import { Building, History, Building2, ShieldCheck, Stamp, UsersRound } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import { useAuth } from "@/lib/auth-context";
@@ -75,6 +75,13 @@ const SECTIONS: readonly Section[] = [
       "for reports, bills and receipts.",
     permission: "tenant:read",
     icon: Stamp,
+  },
+  {
+    href: "/settings/activity",
+    label: "Activity log",
+    description: "Who changed what, and when, including every sign-in.",
+    permission: "audit:read",
+    icon: History,
   },
 ];
 

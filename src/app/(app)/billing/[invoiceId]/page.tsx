@@ -11,6 +11,7 @@ import { useToast } from "@/lib/use-toast";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { TextField } from "@/components/ui/field";
 import { MoneySummary } from "@/components/ui/money-summary";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { DetailSkeleton } from "@/components/ui/skeleton";
@@ -119,6 +120,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
    * runs in its `finally` is exactly such a read, so sharing it meant a
    * refusal appeared and was wiped in the same tick.
    */
+  const [voidReason, setVoidReason] = useState("");
   const [voidError, setVoidError] = useState<string | null>(null);
   const toast = useToast();
   /**
@@ -293,9 +295,13 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
     setVoidError(null);
 
     try {
-      await apiData(`/api/v1/payments/${payment.id}/void`, { method: "POST" });
+      await apiData(`/api/v1/payments/${payment.id}/void`, {
+        method: "POST",
+        body: { reason: voidReason.trim() },
+      });
       toast.success("Payment voided", payment.paymentNumber);
       setVoiding(null);
+      setVoidReason("");
     } catch (caught) {
       // Kept in the dialog rather than raised to the page: the reader is
       // mid-decision about one payment, and the invoice behind them is the
@@ -581,13 +587,24 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
           cancelLabel="Keep it"
           busy={busy}
           busyLabel="Voiding…"
+          disabled={voidReason.trim() === ""}
           error={voidError}
           onClose={() => {
             setVoiding(null);
             setVoidError(null);
+            setVoidReason("");
           }}
           onConfirm={() => void confirmVoid()}
         >
+          <TextField
+            label="Reason"
+            required
+            maxLength={300}
+            placeholder="For example, entered twice"
+            value={voidReason}
+            onChange={(event) => setVoidReason(event.target.value)}
+          />
+
           {voiding === null ? null : (
             <MoneySummary
               caption="What this bill will owe"
@@ -741,6 +758,11 @@ function TransactionHistory({
                     <StatusBadge tone={PAYMENT_TONE.VOIDED} size="sm">
                       {PAYMENT_LABEL.VOIDED}
                     </StatusBadge>
+                  ) : null}
+                  {payment.voidReason ? (
+                    <span className="block text-caption text-ink-muted">
+                      {[payment.voidReason, payment.voidedByUser?.name].filter(Boolean).join(" · ")}
+                    </span>
                   ) : null}
                 </td>
                 {/* `created_by` has always been written and was never

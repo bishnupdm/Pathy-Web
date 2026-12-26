@@ -31,6 +31,8 @@ export interface ReportDocument {
   report: { number: string; version: number; releasedAt: string | null } | null;
   /** Registered, collected, received, reported — the four stamps. */
   timeline: ReportTimeline;
+  /** Ordered tests with nothing signed off yet. Empty on a complete report. */
+  awaiting: readonly string[];
   sections: readonly ReportDocumentSection[];
   signatories: readonly ReportSignatory[];
   generatedAt: string;

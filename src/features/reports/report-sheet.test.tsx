@@ -58,6 +58,7 @@ function documentWith(sections: readonly ReportDocumentSection[]): ReportDocumen
       receivedAt: null,
       reportedAt: null,
     },
+    awaiting: [],
     sections,
     signatories: [],
     generatedAt: "2026-12-21T04:00:00.000Z",
@@ -177,6 +178,18 @@ describe("the report sheet", () => {
     const received = screen.getByText("Received").parentElement;
     expect(received).not.toBeNull();
     expect(within(received as HTMLElement).getByText("—")).toBeTruthy();
+  });
+
+  it("names the tests still awaited, and says nothing on a complete report", () => {
+    const { rerender } = render(<ReportSheet document={documentWith([urea])} />);
+    expect(screen.queryByText(/Interim report/)).toBeNull();
+
+    rerender(
+      <ReportSheet document={{ ...documentWith([urea]), awaiting: ["Lipid Profile", "TSH"] }} />,
+    );
+    const notice = document.querySelector(".report-interim");
+    expect(notice?.textContent).toContain("Interim report");
+    expect(notice?.textContent).toContain("Lipid Profile, TSH");
   });
 
   it("says so plainly when nothing has been reported at all", () => {

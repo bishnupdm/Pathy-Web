@@ -11,6 +11,7 @@ import {
   FileCheck2,
   FileText,
   FlaskConical,
+  History,
   Handshake,
   Hourglass,
   LayoutDashboard,
@@ -40,7 +41,7 @@ import {
  * all day, administration last because one person opens it occasionally.
  *
  * A navigation entry is never added for a module that does not exist
- * (§84). Inventory and audit are absent for that reason, not by oversight.
+ * (§84). Inventory is absent for that reason, not by oversight.
  */
 export interface NavItem {
   href: string;
@@ -308,6 +309,7 @@ export const ADMINISTRATION: readonly NavItem[] = [
     permission: "tenant:read",
     icon: Stamp,
   },
+  { href: "/settings/activity", label: "Activity log", permission: "audit:read", icon: History },
 ];
 
 export interface NavGroup {

@@ -6,11 +6,9 @@ import type { Invoice, Payment } from "./types";
  *
  * ## This is not an audit trail, and must not become one
  *
- * There is no audit table in this system. `docs/PHASES.md` §26 (Phase 16)
- * owns the system audit trail, register item **B-16** says in terms "not a
- * new gap — do not pre-empt it", and §F.26 says the same thing again. A
- * panel here that claimed to show who did what to this invoice would be
- * building Phase 16 inside a billing screen.
+ * The activity log owns that (`audit_logs`, docs/API.md §24), behind its own
+ * permission. A panel here that claimed to show everything anybody did to
+ * this invoice would be a second, weaker copy of it.
  *
  * So this derives a timeline from **records the system already keeps** —
  * the invoice row and its payment rows — exactly as the sample timeline and
@@ -27,10 +25,9 @@ import type { Invoice, Payment } from "./types";
  *
  * A payment carries `paidAt`, which is when the money changed hands.
  *
- * A **void** has no column of its own, but a payment is never edited — it
- * is recorded once and thereafter only reversed (`Payment` says so in the
- * entity) — so `updatedAt` on a `VOIDED` row is the moment it was voided
- * and nothing else.
+ * A **void** carries `voidedAt`, who did it and why. One from before those
+ * were kept falls back to `updatedAt`: a payment is recorded once and
+ * thereafter only reversed, so that is the moment it was voided.
  *
  * A **cancellation** gets no time, deliberately. `invoices.updated_at`
  * moves whenever `paid_amount` is rewritten, so it is not the cancellation
@@ -77,9 +74,12 @@ export function billActivity(
       entries.push({
         id: `${payment.id}-voided`,
         title: "Payment voided",
-        detail: payment.paymentNumber,
-        // A payment row changes for exactly one reason after it is written.
-        at: payment.updatedAt ?? null,
+        detail: [payment.paymentNumber, payment.voidedByUser?.name, payment.voidReason]
+          .filter((part): part is string => Boolean(part))
+          .join(" · "),
+        // Older voids carry no time of their own, but a payment row changes
+        // for exactly one reason after it is written.
+        at: payment.voidedAt ?? payment.updatedAt ?? null,
         tone: "warning",
       });
     }

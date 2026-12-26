@@ -30,6 +30,7 @@ import { sumMoney } from "@/lib/money";
 const VOID_PATH = "/api/v1/payments/pay-1/void";
 
 const posts: string[] = [];
+const bodies: unknown[] = [];
 /** Set by a test that wants the void to be refused. */
 let refuseWith: string | null = null;
 /** Set by a test that wants to keep the request pending. */
@@ -130,9 +131,10 @@ const billDocument = {
 
 vi.mock("@/lib/api-client", () => ({
   ApiError: FakeApiError,
-  apiData: (path: string, options?: { method?: string }) => {
+  apiData: (path: string, options?: { method?: string; body?: unknown }) => {
     if (options?.method === "POST") {
       posts.push(path);
+      bodies.push(options.body);
       const settle = () =>
         refuseWith === null ? Promise.resolve({}) : Promise.reject(new FakeApiError(refuseWith));
       return holdRequest === null ? settle() : holdRequest.then(settle);
@@ -171,6 +173,7 @@ vi.mock("@/lib/use-toast", () => ({
 
 beforeEach(() => {
   posts.length = 0;
+  bodies.length = 0;
   toasts.length = 0;
   refuseWith = null;
   holdRequest = null;
@@ -206,6 +209,7 @@ async function openInvoice() {
 }
 
 const voidButton = () => screen.getByRole("button", { name: "Void payment PAY-2026-00119" });
+const giveReason = () => userEvent.type(dialog().getByLabelText(/Reason/), "Entered twice");
 const dialog = () => within(screen.getByRole("alertdialog"));
 
 describe("voiding a payment", () => {
@@ -250,14 +254,26 @@ describe("voiding a payment", () => {
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
+  it("cannot be confirmed until a reason is given", async () => {
+    await openInvoice();
+    await userEvent.click(voidButton());
+    const confirm = dialog().getByRole("button", { name: "Void payment" }) as HTMLButtonElement;
+
+    expect(confirm.disabled).toBe(true);
+    await giveReason();
+    expect(confirm.disabled).toBe(false);
+  });
+
   it("sends exactly one void when confirmed", async () => {
     await openInvoice();
     await userEvent.click(voidButton());
+    await giveReason();
     await userEvent.click(dialog().getByRole("button", { name: "Void payment" }));
 
     await waitFor(() => {
       expect(posts).toEqual([VOID_PATH]);
     });
+    expect(bodies).toEqual([{ reason: "Entered twice" }]);
   });
 
   it("sends one void however many times the control is pressed while it is in flight", async () => {
@@ -272,6 +288,7 @@ describe("voiding a payment", () => {
     await openInvoice();
     await userEvent.click(voidButton());
 
+    await giveReason();
     const confirm = dialog().getByRole("button", { name: "Void payment" });
     await userEvent.click(confirm);
     await userEvent.click(confirm);
@@ -293,6 +310,7 @@ describe("voiding a payment", () => {
   it("stays on the invoice and reports the void once the server confirms it", async () => {
     await openInvoice();
     await userEvent.click(voidButton());
+    await giveReason();
     await userEvent.click(dialog().getByRole("button", { name: "Void payment" }));
 
     await waitFor(() => {
@@ -308,6 +326,7 @@ describe("voiding a payment", () => {
     refuseWith = "That payment belongs to a settled period.";
     await openInvoice();
     await userEvent.click(voidButton());
+    await giveReason();
     await userEvent.click(dialog().getByRole("button", { name: "Void payment" }));
 
     await waitFor(() => {

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { AccessCard } from "@/features/profile/access-card";
 import { AccountCard } from "@/features/profile/account-card";
+import { SecurityCard } from "@/features/profile/security-card";
 
 /**
  * Your own account — docs/UI_IMPLEMENTATION_PLAN.md §D.7, docs/DESIGN.md §61.
@@ -21,8 +22,7 @@ import { AccountCard } from "@/features/profile/account-card";
  * anybody holding a membership in a second laboratory.
  *
  * The **role is stated, never edited** — access is granted, not claimed —
- * and so are the branches and the password, which have no self-service route
- * at all. `AccessCard` holds them and says who changes them, instead of the
+ * and so are the branches, which have no self-service route at all. `AccessCard` holds them and says who changes them, instead of the
  * screen offering a control that would 403.
  *
  * ## Not in the navigation rail
@@ -68,6 +68,8 @@ export default function ProfilePage() {
         <AccountCard />
         <AccessCard tenant={user.activeTenant} />
       </div>
+
+      <SecurityCard />
     </div>
   );
 }

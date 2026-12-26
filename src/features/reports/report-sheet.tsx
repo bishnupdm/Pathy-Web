@@ -192,6 +192,13 @@ export function ReportSheet({
           </div>
         </section>
 
+        {/* Mirrors `ReportHtmlService.interim`, wording included. */}
+        {document.awaiting.length === 0 ? null : (
+          <p className="report-interim">
+            <strong>Interim report.</strong> Result awaited for: {document.awaiting.join(", ")}.
+          </p>
+        )}
+
         <main className="report-body">
           {document.sections.length === 0 ? (
             <p className="report-empty">No results have been reported against this order yet.</p>

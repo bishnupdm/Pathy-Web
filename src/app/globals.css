@@ -1629,6 +1629,14 @@ html:has(.app-shell) body {
   border-top: 0.15mm solid #e5e7eb;
 }
 
+.report-interim {
+  margin: 3mm 0 0;
+  padding: 1.5mm 2.5mm;
+  border: 1px solid #d97706;
+  font-size: 9pt;
+  break-inside: avoid;
+}
+
 .report-empty {
   color: #6b7280;
   font-style: italic;

@@ -315,7 +315,7 @@ export function MemberDrawer({
               <div className="border-t border-border pt-md">
                 {confirming === "reset" ? (
                   <Consequence
-                    text={`${member.name}'s current password will stop working immediately. A new one is shown once, and you will need to hand it over.`}
+                    text={`${member.name}'s current password will stop working immediately, they will be signed out everywhere, and two-step sign-in will be turned off if they use it. A new password is shown once, and you will need to hand it over.`}
                     verb="Reset password"
                     destructive
                     busy={busy === "reset"}

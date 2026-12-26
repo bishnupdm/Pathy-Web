@@ -69,7 +69,8 @@ interface AuthState {
   user: CurrentUser | null;
   /** True until the initial session recovery finishes. */
   loading: boolean;
-  signIn: (email: string, password: string) => Promise<void>;
+  /** `code` is the second step, for an account that uses one. */
+  signIn: (email: string, password: string, code?: string) => Promise<void>;
   signOut: () => Promise<void>;
   /**
    * Whether the signed-in user holds a permission.
@@ -136,10 +137,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [router]);
 
   const signIn = useCallback(
-    async (email: string, password: string) => {
+    async (email: string, password: string, code?: string) => {
       const result = await apiData<{ accessToken: string }>("/api/v1/auth/login", {
         method: "POST",
-        body: { email, password },
+        body: { email, password, ...(code === undefined ? {} : { code }) },
       });
       setAccessToken(result.accessToken);
       await loadUser();
