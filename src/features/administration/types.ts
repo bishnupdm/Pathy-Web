@@ -96,11 +96,12 @@ export interface PermissionDefinition {
  */
 export const PERMISSION_GROUPS: readonly { label: string; prefixes: readonly string[] }[] = [
   { label: "Patients and visits", prefixes: ["patient", "visit"] },
-  { label: "Orders", prefixes: ["order"] },
+  { label: "Cases", prefixes: ["order"] },
   { label: "Billing and payments", prefixes: ["billing", "payment"] },
   { label: "Samples", prefixes: ["sample"] },
   { label: "Results", prefixes: ["result"] },
   { label: "Reports", prefixes: ["report"] },
+  { label: "Outside laboratories", prefixes: ["externallab", "referral", "externalcost"] },
   { label: "Laboratory configuration", prefixes: ["masterdata", "doctor"] },
   { label: "Administration", prefixes: ["tenant", "branch", "user", "role"] },
   { label: "Oversight", prefixes: ["dashboard", "audit"] },
@@ -139,3 +140,33 @@ export function actionLabel(code: string): string {
   const action = code.split(":")[1] ?? code;
   return action.charAt(0).toUpperCase() + action.slice(1);
 }
+
+/**
+ * What a permission lets somebody do, in the words the screens use.
+ *
+ * The server's own description, except where it says "order", "invoice" or
+ * "user" for what every screen calls a case, a bill and a member.
+ */
+const PERMISSION_WORDS: Readonly<Record<string, string>> = {
+  "order:create": "Create cases",
+  "order:read": "View cases",
+  "order:update": "Change cases",
+  "order:cancel": "Cancel cases",
+  "billing:read": "View bills and dues",
+  "billing:create": "Create bills",
+  "user:read": "View members and their access",
+  "user:manage": "Add members and change their access",
+};
+
+export function permissionLabel({ code, description }: PermissionDefinition): string {
+  return PERMISSION_WORDS[code] ?? description ?? code;
+}
+
+export function permissionCount(count: number): string {
+  if (count === 0) return "Not configured";
+  return count === 1 ? "1 permission" : `${String(count)} permissions`;
+}
+
+/** Where one member's permissions are configured. */
+export const accessHref = (membershipId: string): string =>
+  `/settings/members/${membershipId}/access`;

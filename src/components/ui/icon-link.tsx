@@ -99,18 +99,37 @@ function useTip(label: string) {
   };
 }
 
-export function IconLink({ label, icon, href }: { label: string; icon: ReactNode; href: string }) {
-  const { handlers, hide, tip } = useTip(label);
+export function IconLink({
+  label,
+  icon,
+  href,
+  warning,
+}: {
+  label: string;
+  icon: ReactNode;
+  href: string;
+  /** What is wrong behind this link: a yellow `!` on its corner, and the tip. */
+  warning?: string;
+}) {
+  const { handlers, hide, tip } = useTip(warning ?? label);
   return (
     <>
       <Link
         href={href}
-        aria-label={label}
-        className={SQUARE + TONES.plain}
+        aria-label={warning === undefined ? label : `${label}. ${warning}`}
+        className={`relative ${SQUARE}${TONES.plain}`}
         {...handlers}
         onClick={hide}
       >
         {icon}
+        {warning === undefined ? null : (
+          <span
+            aria-hidden="true"
+            className="absolute -top-1.5 -right-1.5 inline-flex size-4 items-center justify-center rounded-sm bg-warning-fill text-caption leading-none font-bold text-ink"
+          >
+            !
+          </span>
+        )}
       </Link>
       {tip}
     </>

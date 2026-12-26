@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { UserPlus } from "lucide-react";
+import { Eye, Pencil, Settings, UserPlus } from "lucide-react";
 
 import { useAuth } from "@/lib/auth-context";
 import { usePaginatedList } from "@/lib/use-paginated-list";
@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { DataTable, EmptyState } from "@/components/ui/data-table";
 import type { Column } from "@/components/ui/data-table";
 import { FILTER_CONTROL, FilterBar, FilterChip, FilterField } from "@/components/ui/filter-bar";
+import { IconAction, IconLink } from "@/components/ui/icon-link";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
 import { SearchInput } from "@/components/ui/search-input";
@@ -19,7 +20,12 @@ import { StatusBadge } from "@/components/status-badge";
 import { useCatalogueOptions } from "@/features/master-data/use-catalogue-options";
 import { InviteDrawer } from "@/features/administration/invite-drawer";
 import { MemberDrawer } from "@/features/administration/member-drawer";
-import { MEMBER_STATUS_LABEL, MEMBER_STATUS_TONE } from "@/features/administration/types";
+import {
+  accessHref,
+  MEMBER_STATUS_LABEL,
+  MEMBER_STATUS_TONE,
+  permissionCount,
+} from "@/features/administration/types";
 import type { Member, MemberStatus } from "@/features/administration/types";
 
 /**
@@ -43,7 +49,7 @@ import type { Member, MemberStatus } from "@/features/administration/types";
  * reaches them rather than a separate screen.
  */
 export default function MembersPage() {
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const branches = useCatalogueOptions("branches");
 
   const [status, setStatus] = useState<MemberStatus | "ALL">("ACTIVE");
@@ -58,6 +64,8 @@ export default function MembersPage() {
   const [managing, setManaging] = useState<Member | null>(null);
 
   const canManage = can("user:manage");
+  const canConfigure = (row: Member): boolean =>
+    canManage && !row.isOwner && row.membershipId !== user?.activeTenant?.membershipId;
 
   if (!can("user:read")) {
     return (
@@ -83,28 +91,32 @@ export default function MembersPage() {
       key: "permissions",
       header: "Access",
       render: (row) =>
-        // Ownership is stated instead of a count, never beside one. The
-        // owner holds every permission by owning the account, so a figure
-        // would describe their access with the one fact that does not
-        // determine it.
-        //
-        // Plain text rather than a `StatusBadge`: that palette is business
-        // *status* and is never borrowed for anything else (docs/DESIGN.md
-        // §6, §7). Ownership is not a status — it does not change.
+        // Ownership is stated instead of a count, never beside one: the owner
+        // holds every permission by owning the account. Plain text, because
+        // it is not a status (docs/DESIGN.md §6, §7).
         row.isOwner ? (
           <span className="text-small font-medium text-ink">Account owner</span>
-        ) : row.permissions.length === 0 ? (
-          // Worth saying out loud: a member with no permissions can sign in
-          // and do nothing, which looks to them like a broken account.
-          <span className="text-small text-warning">Not configured</span>
         ) : (
-          // A count, not the codes. There can be forty of them, the drawer
-          // is where they are read one by one, and a cell listing
-          // `patient:create, patient:read, …` is unreadable in both senses.
-          <span className="text-small text-ink-secondary">
-            {row.permissions.length === 1
-              ? "1 permission"
-              : `${String(row.permissions.length)} permissions`}
+          <span className="flex flex-wrap items-center gap-x-md gap-y-xs">
+            {/* Absent on your own row: the server refuses it. */}
+            {canConfigure(row) ? (
+              <IconLink
+                href={accessHref(row.membershipId)}
+                label={`Configure access for ${row.name}`}
+                icon={<Settings aria-hidden="true" className="size-4" />}
+                // A member with none can sign in and do nothing, which looks
+                // to them like a broken account.
+                warning={row.permissions.length === 0 ? "Access not configured" : undefined}
+              />
+            ) : null}
+            {/* In words only where there is no icon to carry the warning. */}
+            {row.permissions.length > 0 ? (
+              <span className="text-small text-ink-secondary">
+                {permissionCount(row.permissions.length)}
+              </span>
+            ) : canConfigure(row) ? null : (
+              <span className="text-small text-warning">{permissionCount(0)}</span>
+            )}
           </span>
         ),
     },
@@ -122,7 +134,7 @@ export default function MembersPage() {
     },
     {
       key: "status",
-      header: "Access",
+      header: "Status",
       width: "130px",
       render: (row) => (
         <StatusBadge tone={MEMBER_STATUS_TONE[row.status]}>
@@ -135,9 +147,17 @@ export default function MembersPage() {
       header: "Actions",
       width: "110px",
       render: (row) => (
-        <Button type="button" size="sm" variant="ghost" onClick={() => setManaging(row)}>
-          {canManage ? "Manage" : "View"}
-        </Button>
+        <IconAction
+          label={`${canManage ? "Edit" : "View"} ${row.name}`}
+          icon={
+            canManage ? (
+              <Pencil aria-hidden="true" className="size-4" />
+            ) : (
+              <Eye aria-hidden="true" className="size-4" />
+            )
+          }
+          onClick={() => setManaging(row)}
+        />
       ),
     },
   ];
@@ -174,7 +194,7 @@ export default function MembersPage() {
                 the two are easy to confuse. */}
             {status === "ACTIVE" ? null : (
               <FilterChip
-                label="Access"
+                label="Status"
                 value={status === "ALL" ? "Everyone" : MEMBER_STATUS_LABEL[status]}
                 onRemove={() => setStatus("ACTIVE")}
               />
@@ -190,7 +210,7 @@ export default function MembersPage() {
         }
       >
         <SegmentedControl<MemberStatus | "ALL">
-          label="Access"
+          label="Status"
           value={status}
           onChange={setStatus}
           segments={[
@@ -228,7 +248,7 @@ export default function MembersPage() {
         rowKey={(row) => row.membershipId}
         loading={list.loading}
         loadingLabel="Loading members"
-        // The whole row opens the member drawer for the mouse; the Manage
+        // The whole row opens the member drawer for the mouse; the edit
         // button in the row is what a keyboard uses.
         onRowClick={setManaging}
         emptyState={

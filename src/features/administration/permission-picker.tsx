@@ -6,31 +6,15 @@ import { ApiError, apiData } from "@/lib/api-client";
 import { Alert } from "@/components/ui/alert";
 
 import { CheckboxGroup } from "./checkbox-group";
-import { actionLabel, groupPermissions } from "./types";
+import { groupPermissions, permissionLabel } from "./types";
 import type { PermissionDefinition } from "./types";
 
 /**
- * What one person may do, as a grouped set of checkboxes.
+ * What one person may do: a card for each part of the work.
  *
- * Access is configured per employee as of 2026-12-25 — there are no job
- * roles to pick from any more (migration `PerMemberPermissions`), so the
- * thing an administrator ticks is the permission itself. The grouping is
- * `groupPermissions`, the same one the role editor uses: one arrangement of
- * the catalogue, so two screens cannot disagree about which group
- * `report:deliver` belongs to.
- *
- * ## It loads the catalogue once, where it is used
- *
- * `GET /permissions` is the whole closed set and it needs no permission code
- * of its own — knowing the codes exist authorises nothing. The picker is
- * rendered inside a drawer that may never open, so the read is deliberately
- * here rather than in the members screen behind it.
- *
- * ## A code the server knows and this file does not is still shown
- *
- * `groupPermissions` lists anything ungrouped under "Other" rather than
- * dropping it, for the reason it already states: a picker that cannot
- * express what the API enforces is worse than an untidy one.
+ * Grouped by `groupPermissions`, as the role editor is, so two screens cannot
+ * disagree about where a permission belongs. A code this file does not know
+ * is listed under "Other" rather than dropped.
  */
 export function PermissionPicker({
   selected,
@@ -89,28 +73,47 @@ export function PermissionPicker({
   }
 
   return (
-    <div className="flex flex-col gap-lg">
+    <div className="grid grid-cols-1 gap-lg tablet:grid-cols-2 min-[1280px]:grid-cols-3">
       {groups.map((group) => {
         const codes = group.permissions.map((permission) => permission.code);
+        const chosen = codes.filter((code) => held.has(code));
+        const all = chosen.length === codes.length;
+
         return (
-          <CheckboxGroup
+          <section
             key={group.label}
-            legend={group.label}
-            columns={2}
-            disabled={disabled}
-            choices={group.permissions.map((permission) => ({
-              value: permission.code,
-              // The action, not the whole code: the group already says what
-              // it is about, so "Patients and visits → Create, Read" reads
-              // as a sentence where `patient:create` reads as a database
-              // row. The description carries the server's own wording.
-              label: actionLabel(permission.code),
-              hint: permission.description ?? undefined,
-            }))}
-            selected={codes.filter((code) => held.has(code))}
-            onChange={(next) => setGroup(codes, next)}
-            empty="No permissions in this group."
-          />
+            className="flex flex-col gap-md rounded-xl border border-border bg-surface p-lg"
+          >
+            <div className="flex items-start justify-between gap-md">
+              <div>
+                <h2 className="text-body font-semibold text-ink">{group.label}</h2>
+                <p className="text-caption text-ink-muted" data-numeric>
+                  {chosen.length} of {codes.length} allowed
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={disabled}
+                aria-label={`${all ? "Clear" : "Select all"}: ${group.label}`}
+                onClick={() => setGroup(codes, all ? [] : codes)}
+                className="shrink-0 text-small font-medium text-primary hover:underline disabled:opacity-50"
+              >
+                {all ? "Clear" : "Select all"}
+              </button>
+            </div>
+            <CheckboxGroup
+              legend={group.label}
+              hideLegend
+              disabled={disabled}
+              choices={group.permissions.map((permission) => ({
+                value: permission.code,
+                label: permissionLabel(permission),
+              }))}
+              selected={chosen}
+              onChange={(next) => setGroup(codes, next)}
+              empty="No permissions in this group."
+            />
+          </section>
         );
       })}
     </div>

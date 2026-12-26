@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 
 import { ApiError, apiData } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
@@ -9,17 +10,17 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { SelectField, TextField } from "@/components/ui/field";
+import { ROW_ACTION } from "@/components/ui/icon-link";
 import { Surface } from "@/components/ui/surface";
 import { useCatalogueOptions } from "@/features/master-data/use-catalogue-options";
 
 import { CheckboxGroup } from "./checkbox-group";
 import { CredentialNotice } from "./credential-notice";
-import { PermissionPicker } from "./permission-picker";
-import { MEMBER_STATUSES, MEMBER_STATUS_LABEL } from "./types";
+import { accessHref, MEMBER_STATUSES, MEMBER_STATUS_LABEL, permissionCount } from "./types";
 import type { Member, MemberStatus } from "./types";
 
 /** Which part of the drawer is mid-save, so only that button shows it. */
-type Busy = "details" | "permissions" | "branches" | "status" | "reset" | null;
+type Busy = "details" | "branches" | "status" | "reset" | null;
 
 /**
  * Manage one member.
@@ -29,10 +30,8 @@ type Busy = "details" | "permissions" | "branches" | "status" | "reset" | null;
  * because an administrator fixing somebody's branch access should not have
  * to re-submit their phone number to do it.
  *
- * **Permissions are granted here, directly.** There is no role to assign as
- * of 2026-12-25 — `PUT /members/:membershipId/permissions` replaces the
- * whole set, and `PermissionService.permissionsFor` reads nothing else
- * (migration `PerMemberPermissions`).
+ * **Permissions have a page of their own** (`accessHref`): fifty of them
+ * did not fit a drawer. There is no role to assign.
  */
 export function MemberDrawer({
   member,
@@ -49,7 +48,6 @@ export function MemberDrawer({
 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-  const [permissions, setPermissions] = useState<string[]>([]);
   const [branchIds, setBranchIds] = useState<string[]>([]);
   const [status, setStatus] = useState<MemberStatus>("ACTIVE");
   /**
@@ -73,7 +71,6 @@ export function MemberDrawer({
     setSeededFor(member.membershipId);
     setName(member.name);
     setPhone(member.phone ?? "");
-    setPermissions([...member.permissions]);
     setBranchIds(member.branches.map((branch) => branch.id));
     setStatus(member.status);
     setAppliedStatus(member.status);
@@ -208,24 +205,16 @@ export function MemberDrawer({
         ) : (
           <Section
             title="Permissions"
-            description="What this person may do. Granted to them individually — there are no job roles to pick from."
+            description="What this person may do. Granted to them individually."
           >
-            <PermissionPicker selected={permissions} onChange={setPermissions} />
-            <SectionAction
-              busy={busy === "permissions"}
-              label="Save permissions"
-              onClick={() =>
-                void run(
-                  "permissions",
-                  () =>
-                    apiData(`/api/v1/members/${member.membershipId}/permissions`, {
-                      method: "PUT",
-                      body: { permissions },
-                    }),
-                  "Permissions saved",
-                )
-              }
-            />
+            <div className="flex flex-wrap items-center justify-between gap-md">
+              <span className="text-small text-ink-secondary">
+                {permissionCount(member.permissions.length)}
+              </span>
+              <Link href={accessHref(member.membershipId)} className={ROW_ACTION}>
+                Configure access
+              </Link>
+            </div>
           </Section>
         )}
 

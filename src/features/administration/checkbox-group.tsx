@@ -29,8 +29,11 @@ export function CheckboxGroup({
   disabled,
   empty,
   columns = 1,
+  hideLegend = false,
 }: {
   legend: string;
+  /** For a caller whose own heading already says it. Still announced. */
+  hideLegend?: boolean;
   choices: readonly CheckboxChoice[];
   selected: readonly string[];
   onChange: (next: string[]) => void;
@@ -50,7 +53,7 @@ export function CheckboxGroup({
 
   return (
     <fieldset className="flex min-w-0 flex-col gap-xs border-0 p-0">
-      <legend className="text-label text-ink">{legend}</legend>
+      <legend className={hideLegend ? "sr-only-label" : "text-label text-ink"}>{legend}</legend>
 
       {choices.length === 0 ? (
         <p className="text-caption text-ink-muted">{empty}</p>
