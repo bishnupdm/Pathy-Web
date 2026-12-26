@@ -1,16 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { ListChecks, Printer, UserPlus, type LucideIcon } from "lucide-react";
+import { ArrowRight, ListChecks, Printer, UserPlus, type LucideIcon } from "lucide-react";
 
 import { useAuth } from "@/lib/auth-context";
 import { tabHref } from "@/features/operations/tabs";
-import { Surface } from "@/components/ui/surface";
 
 /**
  * Where a shift starts — docs/UI_IMPLEMENTATION_PLAN.md §E.3.
  *
- * ## Deliberately four, and deliberately bounded
+ * ## Deliberately short, and deliberately bounded
  *
  * Two of these go where the rail also goes, which is a duplication worth
  * being explicit about: a dashboard is where people arrive cold, and the
@@ -24,6 +23,9 @@ import { Surface } from "@/components/ui/surface";
  *
  * Printing labels is the clearest case for including it: `/samples/labels`
  * is not in the rail at all, because it is an action rather than a place.
+ *
+ * A row above the queues rather than a column beside them: at every width it
+ * is then reached before the lists, and the lists get the page.
  *
  * Every action is filtered by the permission its screen requires. `can(...)`
  * is for rendering and authorises nothing — the server refuses regardless.
@@ -45,7 +47,7 @@ const ACTIONS: readonly QuickAction[] = [
     // button on it that opens the form.
     href: "/patients",
     label: "Register a patient",
-    description: "Search first — a duplicate is two histories that never meet.",
+    description: "Search first, to avoid a duplicate.",
     permission: "patient:create",
     icon: UserPlus,
   },
@@ -53,7 +55,7 @@ const ACTIONS: readonly QuickAction[] = [
     id: "labels",
     href: "/samples/labels",
     label: "Print sample labels",
-    description: "A tray at a time, onto part-used A4 stock.",
+    description: "A tray at a time, onto A4 stock.",
     permission: "sample:read",
     icon: Printer,
   },
@@ -62,7 +64,7 @@ const ACTIONS: readonly QuickAction[] = [
     href: tabHref("laboratory"),
     // As the rail names it (UI-18).
     label: "Open the laboratory worklist",
-    description: "Everything the laboratory still owes, oldest and most urgent first.",
+    description: "Most urgent first, then oldest.",
     permission: "result:read",
     icon: ListChecks,
   },
@@ -75,46 +77,32 @@ export function QuickActions() {
   if (actions.length === 0) return null;
 
   return (
-    <Surface level="outline" as="section" aria-labelledby="quick-actions-heading">
-      <h2
-        id="quick-actions-heading"
-        className="border-b border-border px-xl py-md text-card-title text-ink"
-      >
-        Start
-      </h2>
-
-      <ul>
+    <nav aria-label="Quick actions">
+      <ul className="grid gap-md tablet:auto-cols-fr tablet:grid-flow-col">
         {actions.map((action) => {
           const Icon = action.icon;
           return (
-            <li key={action.id} className="border-b border-border last:border-b-0">
+            <li key={action.id} className="min-w-0">
               <Link
                 href={action.href}
-                className="flex gap-md px-xl py-md transition-colors duration-fast hover:bg-primary-soft/40"
+                className="group flex h-full items-center gap-md rounded-xl border border-border bg-surface px-lg py-md transition-colors duration-fast hover:border-border-strong"
               >
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary-soft text-primary">
-                  <Icon aria-hidden="true" className="size-4" />
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary-soft text-primary">
+                  <Icon aria-hidden="true" className="size-[18px]" />
                 </span>
-                <span className="min-w-0">
-                  <span className="block text-body text-ink">{action.label}</span>
-                  <span className="mt-xs block text-caption text-ink-muted">
-                    {action.description}
-                  </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-body font-medium text-ink">{action.label}</span>
+                  <span className="block text-caption text-ink-muted">{action.description}</span>
                 </span>
+                <ArrowRight
+                  aria-hidden="true"
+                  className="size-4 shrink-0 text-ink-muted transition-transform duration-fast group-hover:translate-x-0.5"
+                />
               </Link>
             </li>
           );
         })}
       </ul>
-
-      {/* Teaching the shortcut, not offering a fifth action: the palette
-          lives in the shell and opening it from here would mean threading a
-          callback through the layout for one hint. */}
-      <p className="border-t border-border px-xl py-sm text-caption text-ink-muted">
-        Press{" "}
-        <kbd className="rounded-sm border border-border bg-surface-subtle px-xs font-sans">⌘K</kbd>{" "}
-        to search patients, orders and specimens from anywhere.
-      </p>
-    </Surface>
+    </nav>
   );
 }

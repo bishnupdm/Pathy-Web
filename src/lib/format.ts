@@ -60,6 +60,25 @@ export function formatDate(value: string | null | undefined): string {
   return DATE_FORMAT.format(new Date(year, month - 1, day));
 }
 
+const SHORT_DATE_TIME_FORMAT = new Intl.DateTimeFormat("en-GB", {
+  day: "2-digit",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+/**
+ * `26 Dec, 09:25` — an instant in a dense table. The year is dropped only
+ * while it is this one; an older record still says which year it means.
+ */
+export function formatShortDateTime(value: string, now: Date = new Date()): string {
+  const date = new Date(value);
+  return date.getFullYear() === now.getFullYear()
+    ? SHORT_DATE_TIME_FORMAT.format(date)
+    : formatDateTime(value);
+}
+
 /** An instant — a visit's date and time, an audit timestamp. */
 export function formatDateTime(value: string | null | undefined): string {
   if (!value) return "—";

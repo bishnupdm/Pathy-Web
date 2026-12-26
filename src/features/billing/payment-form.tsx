@@ -10,6 +10,7 @@ import { Drawer } from "@/components/ui/drawer";
 import { SelectField, TextField } from "@/components/ui/field";
 import { MoneySummary } from "@/components/ui/money-summary";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { patientName } from "@/features/patients/types";
 import { METHOD_LABEL, PAYMENT_METHODS } from "./types";
 import type { Invoice, Payment, PaymentMethod } from "./types";
 
@@ -261,6 +262,20 @@ export function PaymentForm({
         className="flex flex-col gap-lg"
       >
         {error ? <Alert tone="error">{error}</Alert> : null}
+
+        {/* Whose money this is. Opened from a list there is no page behind
+            the drawer that says so. */}
+        {invoice.order?.patient ? (
+          <div>
+            <p className="text-caption text-ink-muted">Patient</p>
+            <p className="text-body text-ink">
+              {patientName(invoice.order.patient)}
+              <span className="ml-sm font-mono text-caption text-ink-muted">
+                {invoice.order.patient.patientCode}
+              </span>
+            </p>
+          </div>
+        ) : null}
 
         <div>
           <p className="text-caption text-ink-muted">Invoice</p>

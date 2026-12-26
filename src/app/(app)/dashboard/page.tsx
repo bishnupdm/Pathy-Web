@@ -11,14 +11,14 @@ import { formatMoney } from "@/lib/money";
 import { landingPath } from "@/components/shell/landing";
 import { Alert } from "@/components/ui/alert";
 import { PageHeader } from "@/components/ui/page-header";
-import { DetailSkeleton } from "@/components/ui/skeleton";
-import { MetricStrip } from "@/features/dashboard/metric-strip";
-import type { Metric } from "@/features/dashboard/metric-strip";
-import { QueuePanel } from "@/features/dashboard/queue-panel";
+import { DashboardSkeleton } from "@/features/dashboard/dashboard-skeleton";
+import { DayOverview } from "@/features/dashboard/metric-strip";
+import type { Metric, Stage } from "@/features/dashboard/metric-strip";
+import { ClearQueues, QueuePanel } from "@/features/dashboard/queue-panel";
 import type { QueueRow } from "@/features/dashboard/queue-panel";
 import { QuickActions } from "@/features/dashboard/quick-actions";
 import { derivePersona, metricRank, orderBy, panelRank } from "@/features/dashboard/use-persona";
-import type { MetricKey, PanelKey } from "@/features/dashboard/use-persona";
+import type { PanelKey } from "@/features/dashboard/use-persona";
 import type { DashboardSummary } from "@/features/dashboard/types";
 
 /** Today, as `YYYY-MM-DD` in the operator's own timezone. */
@@ -43,8 +43,8 @@ function waitingFor(iso: string): string {
  * docs/UI_IMPLEMENTATION_PLAN.md §E.
  *
  * It answers one question: **what requires attention right now?** So it is
- * two things and nothing else — a strip of figures, and short lists of
- * records that open directly.
+ * the day's figures, a few ways to start, and short lists of records that
+ * open directly.
  *
  * ## No charts, and no greeting
  *
@@ -154,7 +154,7 @@ export default function DashboardPage() {
     ) : null;
   }
 
-  if (loading) return <DetailSkeleton label="Loading the dashboard" />;
+  if (loading) return <DashboardSkeleton />;
 
   if (error) {
     return (
@@ -174,14 +174,12 @@ export default function DashboardPage() {
     billing === undefined;
 
   /**
-   * Every figure the server sent, in the order this persona reads them.
+   * The day's totals, in the order this persona reads them.
    *
-   * Each entry is conditional on its own section being present, which is
-   * what keeps "omitted, never zeroed" true — including for
-   * `samples.awaitingResults`, which is absent on its own for a caller who
-   * cannot open a result sheet even when its two neighbours are there.
+   * Here and in `stages`, each entry is conditional on its own section being
+   * present, which is what keeps "omitted, never zeroed" true.
    */
-  const metrics: (Metric & { key: MetricKey })[] = [
+  const totals: Metric[] = [
     ...(orders
       ? [
           {
@@ -190,57 +188,6 @@ export default function DashboardPage() {
             value: String(orders.today),
             support: `${String(orders.active)} still in progress`,
             href: "/orders",
-          },
-        ]
-      : []),
-    ...(samples
-      ? [
-          {
-            key: "awaitingCollection" as const,
-            label: "Awaiting collection",
-            value: String(samples.awaitingCollection),
-            support: "Specimens not yet drawn",
-            href: tabHref("collection"),
-          },
-          {
-            key: "awaitingReception" as const,
-            label: "Awaiting reception",
-            value: String(samples.awaitingReception),
-            support: "Drawn, not yet received",
-            href: tabHref("collection"),
-          },
-        ]
-      : []),
-    ...(samples?.awaitingResults === undefined
-      ? []
-      : [
-          {
-            key: "awaitingResults" as const,
-            label: "Awaiting results",
-            value: String(samples.awaitingResults),
-            support: "Received, nothing reported yet",
-            href: tabHref("collection", { status: "RECEIVED" }),
-          },
-        ]),
-    ...(results
-      ? [
-          {
-            key: "awaitingVerification" as const,
-            label: "Awaiting verification",
-            value: String(results.awaitingVerification),
-            support: "Reported, not yet signed off",
-            href: tabHref("laboratory", { stage: "AWAITING_VERIFICATION" }),
-          },
-        ]
-      : []),
-    ...(reports
-      ? [
-          {
-            key: "awaitingRelease" as const,
-            label: "Awaiting release",
-            value: String(reports.awaitingRelease),
-            support: "Generated, not yet sent",
-            href: tabHref("reports", { status: "AWAITING_RELEASE" }),
           },
         ]
       : []),
@@ -262,10 +209,73 @@ export default function DashboardPage() {
       : []),
   ];
 
+  /**
+   * The specimen's journey, always in this order — see `metric-strip.tsx`.
+   *
+   * `samples.awaitingResults` is absent on its own for a caller who cannot
+   * open a result sheet, even when its two neighbours are there.
+   */
+  const stages: Stage[] = [
+    ...(samples
+      ? [
+          {
+            key: "awaitingCollection" as const,
+            label: "Collection",
+            count: samples.awaitingCollection,
+            support: "Not yet drawn",
+            href: tabHref("collection"),
+          },
+          {
+            key: "awaitingReception" as const,
+            label: "Reception",
+            count: samples.awaitingReception,
+            support: "Drawn, not received",
+            href: tabHref("collection"),
+          },
+        ]
+      : []),
+    ...(samples?.awaitingResults === undefined
+      ? []
+      : [
+          {
+            key: "awaitingResults" as const,
+            label: "Results",
+            count: samples.awaitingResults,
+            support: "Received, not reported",
+            href: tabHref("collection", { status: "RECEIVED" }),
+          },
+        ]),
+    ...(results
+      ? [
+          {
+            key: "awaitingVerification" as const,
+            label: "Verification",
+            count: results.awaitingVerification,
+            support: "Reported, not signed off",
+            href: tabHref("laboratory", { stage: "AWAITING_VERIFICATION" }),
+          },
+        ]
+      : []),
+    ...(reports
+      ? [
+          {
+            key: "awaitingRelease" as const,
+            label: "Release",
+            count: reports.awaitingRelease,
+            support: "Generated, not released",
+            href: tabHref("reports", { status: "AWAITING_RELEASE" }),
+          },
+        ]
+      : []),
+  ];
+
   interface Queue {
     key: PanelKey;
     title: string;
     empty: string;
+    /** Absent where the server sends rows without a count. */
+    total?: number;
+    trailingLabel: string;
     viewAllHref: string;
     rows: QueueRow[];
   }
@@ -277,13 +287,14 @@ export default function DashboardPage() {
             key: "specimens" as const,
             title: "Specimens awaiting collection",
             empty: "Nothing is waiting to be drawn.",
+            total: samples.awaitingCollection,
+            trailingLabel: "Waiting",
             viewAllHref: tabHref("collection"),
             rows: samples.oldestPending.map((sample) => ({
               key: sample.id,
               href: `/samples/${sample.id}`,
-              identifier: sample.barcode,
               title: sample.patientName ?? "—",
-              meta: [sample.sampleTypeName, sample.orderNumber].filter(Boolean).join(" · "),
+              details: [sample.barcode, sample.sampleTypeName, sample.orderNumber],
               flag: sample.priority,
               trailing: waitingFor(sample.createdAt),
             })),
@@ -296,13 +307,13 @@ export default function DashboardPage() {
             key: "urgentOrders" as const,
             title: "Urgent and STAT orders",
             empty: "No urgent orders are open.",
+            trailingLabel: "Waiting",
             viewAllHref: "/orders",
             rows: orders.urgent.map((order) => ({
               key: order.id,
               href: `/orders/${order.id}`,
-              identifier: order.orderNumber,
               title: order.patientName ?? "—",
-              meta: order.patientCode ?? "",
+              details: [order.orderNumber, order.patientCode],
               flag: order.priority,
               trailing: waitingFor(order.createdAt),
             })),
@@ -315,13 +326,14 @@ export default function DashboardPage() {
             key: "verification" as const,
             title: "Results awaiting verification",
             empty: "Nothing is waiting to be signed off.",
+            total: results.awaitingVerification,
+            trailingLabel: "Waiting",
             viewAllHref: tabHref("laboratory", { stage: "AWAITING_VERIFICATION" }),
             rows: results.oldestAwaiting.map((row) => ({
               key: row.orderItemId,
               href: `/results/${row.orderItemId}`,
-              identifier: row.testName ?? "—",
               title: row.patientName ?? "—",
-              meta: [row.departmentName, row.orderNumber].filter(Boolean).join(" · "),
+              details: [row.testName, row.departmentName, row.orderNumber],
               flag: row.priority,
               // Since it was reported, not since the order was placed:
               // what a verifier is late on is the sign-off.
@@ -336,13 +348,14 @@ export default function DashboardPage() {
             key: "release" as const,
             title: "Reports awaiting release",
             empty: "Nothing is waiting to go out.",
+            total: reports.awaitingRelease,
+            trailingLabel: "Waiting",
             viewAllHref: tabHref("reports", { status: "AWAITING_RELEASE" }),
             rows: reports.oldestAwaiting.map((row) => ({
               key: row.id,
               href: `/reports/${row.id}`,
-              identifier: row.reportNumber,
               title: row.patientName ?? "—",
-              meta: row.patientCode ?? "",
+              details: [row.reportNumber, row.patientCode],
               // An amended report is flagged like an urgent order: the
               // patient is holding something the laboratory has superseded,
               // which is worse than one never sent.
@@ -358,13 +371,14 @@ export default function DashboardPage() {
             key: "invoices" as const,
             title: "Invoices with a balance",
             empty: "Every invoice is settled.",
+            total: billing.unpaidCount,
+            trailingLabel: "Balance",
             viewAllHref: "/billing",
             rows: billing.unpaid.map((invoice) => ({
               key: invoice.id,
               href: `/billing/${invoice.id}`,
-              identifier: invoice.invoiceNumber,
               title: invoice.patientName ?? "—",
-              meta: invoice.patientCode ?? "",
+              details: [invoice.invoiceNumber, invoice.patientCode],
               flag: null,
               trailing: formatMoney(invoice.balanceAmount),
             })),
@@ -373,8 +387,10 @@ export default function DashboardPage() {
       : []),
   ];
 
-  const orderedMetrics = orderBy(metrics, (key) => metricRank(persona, key));
+  const orderedTotals = orderBy(totals, (key) => metricRank(persona, key));
   const orderedQueues = orderBy(queues, (key) => panelRank(persona, key));
+  const waiting = orderedQueues.filter((queue) => queue.rows.length > 0);
+  const clear = orderedQueues.filter((queue) => queue.rows.length === 0);
 
   return (
     <div className="flex flex-col gap-xl">
@@ -407,38 +423,34 @@ export default function DashboardPage() {
         </Alert>
       ) : (
         <>
-          <section aria-labelledby="operations-heading" className="flex flex-col gap-md">
-            <h2 id="operations-heading" className="sr-only-label">
-              Today&rsquo;s operations
+          <DayOverview totals={orderedTotals} stages={stages} />
+
+          <QuickActions />
+
+          <section aria-labelledby="attention-heading" className="flex flex-col gap-md">
+            <h2 id="attention-heading" className="text-section-title text-ink">
+              Needs attention
             </h2>
-            <MetricStrip metrics={orderedMetrics} />
+
+            {waiting.length > 0 ? (
+              // `items-start`, so a queue of two is not stretched to the
+              // height of the queue of five beside it.
+              <div className="grid items-start gap-lg desktop:grid-cols-2">
+                {waiting.map((queue) => (
+                  <QueuePanel
+                    key={queue.key}
+                    title={queue.title}
+                    total={queue.total}
+                    trailingLabel={queue.trailingLabel}
+                    viewAllHref={queue.viewAllHref}
+                    rows={queue.rows}
+                  />
+                ))}
+              </div>
+            ) : null}
+
+            <ClearQueues queues={clear} />
           </section>
-
-          {/* Quick actions are `order-first` below the desktop breakpoint:
-              on a narrow screen the queues are long, and burying the way to
-              start something under five of them is the wrong trade
-              (§E.5). */}
-          <div className="grid gap-xl desktop:grid-cols-[minmax(0,1fr)_320px]">
-            <section aria-labelledby="attention-heading" className="flex flex-col gap-lg">
-              <h2 id="attention-heading" className="text-section-title text-ink">
-                Needs attention
-              </h2>
-
-              {orderedQueues.map((queue) => (
-                <QueuePanel
-                  key={queue.key}
-                  title={queue.title}
-                  empty={queue.empty}
-                  viewAllHref={queue.viewAllHref}
-                  rows={queue.rows}
-                />
-              ))}
-            </section>
-
-            <div className="order-first desktop:order-none">
-              <QuickActions />
-            </div>
-          </div>
         </>
       )}
     </div>

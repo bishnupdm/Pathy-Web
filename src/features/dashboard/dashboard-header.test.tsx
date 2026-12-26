@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 
 import type { DashboardSummary } from "./types";
@@ -50,7 +50,16 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-afterEach(cleanup);
+// The screen states today's date, so the suite fixes today. Only `Date`:
+// `findBy…` still needs real timers to poll.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 12, 9) });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 async function renderDashboard() {
   const { default: DashboardPage } = await import("@/app/(app)/dashboard/page");

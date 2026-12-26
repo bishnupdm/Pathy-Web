@@ -43,7 +43,7 @@ export function DateRange({
     <fieldset className="flex flex-col gap-xs">
       <legend className="text-label text-ink-muted">{label}</legend>
 
-      <div className="flex items-center gap-sm">
+      <div className="flex flex-wrap items-center gap-sm">
         <label htmlFor={fromId} className="sr-only-label">
           {label} from
         </label>
