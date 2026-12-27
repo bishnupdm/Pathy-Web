@@ -16,6 +16,10 @@ const FOUND = {
   ownerName: "Asha",
   email: "asha@sunrise.test",
   hasAccount: false,
+  agreements: [
+    { id: "t2", kind: "TERMS", version: 2, summary: "", publishedAt: "2026-12-01T00:00:00Z" },
+    { id: "p1", kind: "PRIVACY", version: 1, summary: "", publishedAt: "2026-12-01T00:00:00Z" },
+  ],
 };
 
 beforeEach(() => {
@@ -56,22 +60,39 @@ describe("signing up", () => {
     render(<FinishSignupPage />);
     await userEvent.type(await screen.findByLabelText(/New password/), "long enough");
     await userEvent.type(screen.getByLabelText(/Type it again/), "long enough");
-    await userEvent.click(screen.getByRole("button", { name: "Open my laboratory" }));
+    const opens = screen.getByRole("button", { name: "Open my laboratory" });
+
+    // Each agreement can be read, in the version that will be recorded.
+    expect(screen.getByRole("link", { name: "terms of service" }).getAttribute("href")).toBe(
+      "/legal/terms?version=2",
+    );
+    await userEvent.click(opens);
+    expect(screen.getByText("Tick the box to accept.")).toBeTruthy();
+    expect(apiData).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(screen.getByRole("checkbox", { name: /I have read and accept/ }));
+    await userEvent.click(opens);
     expect(await screen.findByText("Waiting for approval")).toBeTruthy();
     expect(apiData).toHaveBeenLastCalledWith("/api/v1/auth/signup/complete", {
       method: "POST",
-      body: { token: "a-token-from-the-email", password: "long enough" },
+      body: {
+        token: "a-token-from-the-email",
+        password: "long enough",
+        accepted: ["t2", "p1"],
+      },
     });
   });
 
-  it("asks somebody with an account for nothing", async () => {
+  it("asks somebody with an account for no password, and nothing before one is published", async () => {
     window.location.hash = "a-token-from-the-email";
     apiData
-      .mockResolvedValueOnce({ ...FOUND, hasAccount: true })
+      .mockResolvedValueOnce({ ...FOUND, hasAccount: true, agreements: [] })
       .mockResolvedValueOnce({ waitingForApproval: false });
     render(<FinishSignupPage />);
     await userEvent.click(await screen.findByRole("button", { name: "Open my laboratory" }));
     expect(await screen.findByText("Your laboratory is ready")).toBeTruthy();
-    expect(apiData.mock.lastCall?.[1]).toMatchObject({ body: { token: "a-token-from-the-email" } });
+    expect(apiData.mock.lastCall?.[1]).toMatchObject({
+      body: { token: "a-token-from-the-email", accepted: [] },
+    });
   });
 });

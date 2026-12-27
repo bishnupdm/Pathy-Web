@@ -13,6 +13,7 @@ describe("the activity log in words", () => {
     ["order-items", "results.submit", "Submitted result"],
     ["order-items", "micro-result", "Saved result"],
     ["account", "sign-in.failed", "Failed sign-in"],
+    ["data", "export", "Downloaded the lab's data"],
     ["new-thing", "some-step", "New thing: some step"],
   ])("%s %s", (entity, action, expected) => {
     expect(describeAction({ entity, action })).toBe(expected);

@@ -7,7 +7,7 @@ import { initialsFromName } from "@/components/ui/avatar";
 import { UserMenu } from "./user-menu";
 
 const { session, signOut } = vi.hoisted(() => ({
-  session: { name: "Asha Rao", permissions: ["tenant:read"] },
+  session: { name: "Asha Rao", permissions: ["tenant:read"], isOwner: false },
   signOut: vi.fn(),
 }));
 
@@ -22,6 +22,7 @@ vi.mock("@/lib/auth-context", () => ({
         tenantCode: "DEMO00001",
         branches: [{ id: "b", name: "Andheri", code: "A" }],
         roles: [{ id: "r", name: "Account owner" }],
+        isOwner: session.isOwner,
       },
     },
   }),
@@ -31,6 +32,7 @@ describe("the account menu", () => {
   beforeEach(() => {
     session.name = "Asha Rao";
     session.permissions = ["tenant:read"];
+    session.isOwner = false;
     signOut.mockClear();
   });
   afterEach(cleanup);
@@ -59,6 +61,21 @@ describe("the account menu", () => {
     fireEvent.click(screen.getByRole("button"));
     expect(screen.getByRole("menuitem", { name: "My account" })).toBeTruthy();
     expect(screen.queryByRole("menuitem", { name: "Lab account" })).toBeNull();
+    // Asking for help needs no permission.
+    expect(screen.getByRole("menuitem", { name: "Support" }).getAttribute("href")).toBe("/support");
+  });
+
+  it("offers the plan to the owner, whatever anybody else may do", () => {
+    session.permissions = ["tenant:read", "tenant:manage"];
+    const { unmount } = render(<UserMenu />);
+    fireEvent.click(screen.getByRole("button"));
+    expect(screen.queryByRole("menuitem", { name: "Plan and payments" })).toBeNull();
+    unmount();
+
+    session.isOwner = true;
+    render(<UserMenu />);
+    fireEvent.click(screen.getByRole("button"));
+    expect(screen.getByRole("menuitem", { name: "Plan and payments" })).toBeTruthy();
   });
 
   it("takes initials from the first and last names", () => {

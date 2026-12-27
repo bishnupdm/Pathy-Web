@@ -8,7 +8,7 @@ import type { CurrentUser } from "@/lib/auth-context";
 
 /**
  * Signed in, with no laboratory to work in: it is waiting for approval, it was
- * suspended, or there is none.
+ * suspended, it has closed for good, or there is none.
  */
 export function NoLaboratory({ user }: { user: CurrentUser }) {
   const { signOut } = useAuth();
@@ -23,8 +23,10 @@ export function NoLaboratory({ user }: { user: CurrentUser }) {
       ]
     : closed[0]
       ? [
-          `${closed[0].name} is closed`,
-          "Nobody can work in it at the moment. Its records are kept. Contact support to open it again.",
+          `${closed[0].name} is ${closed[0].status === "INACTIVE" ? "closed" : "suspended"}`,
+          closed[0].status === "INACTIVE"
+            ? "Nobody can sign in to it any more. Contact support if you still need its records."
+            : "Nobody can work in it at the moment. Its records are kept. Contact support to open it again.",
         ]
       : [
           "No laboratory selected",

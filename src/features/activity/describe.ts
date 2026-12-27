@@ -24,6 +24,11 @@ export const AREAS = [
   { value: "money", label: "Bills, payments and expenses", entities: "invoices,payments,expenses" },
   { value: "people", label: "Members and branches", entities: "members,roles,branches" },
   {
+    value: "account",
+    label: "Plan, lab data and support",
+    entities: "plan,agreements,data,tickets",
+  },
+  {
     value: "settings",
     label: "Tests and settings",
     entities:
@@ -61,6 +66,7 @@ const NOUNS: Record<string, string> = {
   "external-test-mappings": "outside lab test",
   branding: "lab details",
   "document-templates": "document template",
+  tickets: "support ticket",
 };
 
 const ACTIONS: Record<string, string> = {
@@ -98,6 +104,16 @@ const ACTIONS: Record<string, string> = {
   "members reset-password": "Reset password of member",
   "tests import": "Imported tests",
   "branding logo": "Changed the lab logo",
+  "plan choose": "Chose a plan",
+  "plan cancel": "Cancelled the plan",
+  "plan details.update": "Changed the billing details for the plan",
+  "plan pay": "Opened the payment page for the plan",
+  "plan check": "Checked for a payment for the plan",
+  "agreements accept": "Accepted the terms",
+  "data export": "Downloaded the lab's data",
+  "data close": "Asked for the lab to be closed",
+  "data stay": "Decided to keep the lab open",
+  "tickets create": "Raised support ticket",
 };
 
 /** The three kinds of result share their verbs. */

@@ -11,6 +11,7 @@ const PAGES = [
   "/profile",
   "/quickbill",
   "/settings/account",
+  "/support",
   ...NAV_GROUPS.flatMap((group) => group.items.map((item) => item.href)),
 ];
 

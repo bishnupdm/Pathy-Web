@@ -17,6 +17,7 @@ import { KeepPages } from "@/components/shell/keep-pages";
 import { MobileNav } from "@/components/shell/mobile-nav";
 import { NoLaboratory } from "@/components/shell/no-laboratory";
 import { NeedsInternet } from "@/components/shell/needs-internet";
+import { Notices } from "@/components/shell/notices";
 import { Sidebar, useSidebarCollapsed } from "@/components/shell/sidebar";
 import { RightPanelOutlet, RightPanelProvider } from "@/components/shell/right-panel";
 import type { NavBadges } from "@/components/shell/sidebar";
@@ -185,6 +186,7 @@ function Shell({
             <WaitingBar />
           </div>
           <OfflineBanner />
+          <Notices />
 
           {/* `main` and the right sidebar sit side by side under the header,
             each scrolling on its own. The sidebar is a slot: on every
@@ -196,7 +198,10 @@ function Shell({
               // `tabIndex={-1}` so the skip link can actually land here. Without
               // it the anchor scrolls but focus stays in the navigation.
               tabIndex={-1}
-              className="slim-scroll min-h-0 min-w-0 flex-1 overflow-y-auto bg-canvas px-xxl py-xl outline-none"
+              // `relative` keeps words meant only for a screen reader inside what
+              // scrolls. Outside it, one low on a long page made the whole
+              // application slide up.
+              className="slim-scroll relative min-h-0 min-w-0 flex-1 overflow-y-auto bg-canvas px-xxl py-xl outline-none"
             >
               {/* Capped and centred: a 27-inch monitor should not stretch a
                 dense table to an unreadable line length (DESIGN.md §13). */}

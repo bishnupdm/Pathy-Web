@@ -6,6 +6,8 @@ import Link from "next/link";
 import { ApiError, apiData } from "@/lib/api-client";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { AcceptBox } from "@/features/public/accept-box";
+import type { LegalDocument } from "@/features/public/legal";
 import { newPasswordError, NewPasswordFields } from "@/features/sign-in/new-password";
 import {
   SIGN_IN_CONTROL,
@@ -20,6 +22,8 @@ interface Signup {
   ownerName: string;
   email: string;
   hasAccount: boolean;
+  /** What to accept. Empty until the first are published. */
+  agreements: LegalDocument[];
 }
 
 /** `token` with each answer, so a second link opened in this tab starts afresh. */
@@ -36,6 +40,7 @@ export default function FinishSignupPage() {
   const [found, setFound] = useState<Found | null>(null);
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
+  const [accepted, setAccepted] = useState(false);
   const [attempted, setAttempted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ waitingForApproval: boolean } | null>(null);
@@ -65,6 +70,7 @@ export default function FinishSignupPage() {
     setAttempted(true);
     const wrong = newPasswordError(password, again);
     if (!signup.hasAccount && (wrong.password || wrong.again)) return;
+    if (signup.agreements.length > 0 && !accepted) return;
 
     setBusy(true);
     setError(null);
@@ -72,7 +78,11 @@ export default function FinishSignupPage() {
       setDone(
         await apiData("/api/v1/auth/signup/complete", {
           method: "POST",
-          body: signup.hasAccount ? { token } : { token, password },
+          body: {
+            token,
+            ...(signup.hasAccount ? {} : { password }),
+            accepted: signup.agreements.map(({ id }) => id),
+          },
         }),
       );
     } catch (caught) {
@@ -157,6 +167,14 @@ export default function FinishSignupPage() {
             onAgain={setAgain}
           />
         )}
+        {signup.agreements.length > 0 ? (
+          <AcceptBox
+            documents={signup.agreements}
+            checked={accepted}
+            error={attempted && !accepted ? "Tick the box to accept." : undefined}
+            onChange={setAccepted}
+          />
+        ) : null}
         <Button
           type="submit"
           variant="primary"

@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 
-import { apiBlob, apiData } from "@/lib/api-client";
+import { apiData } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
+import { openPdf } from "@/lib/open-pdf";
 import { useToast } from "@/lib/use-toast";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -12,23 +13,9 @@ import { TextAreaField } from "@/components/ui/field";
 import { renderFailure } from "./types";
 import type { RenderFailure, Report, ReportDetail } from "./types";
 
-/**
- * Open a stored PDF in a new tab.
- *
- * Fetched rather than linked: the endpoint needs an `Authorization` header
- * and the access token lives in a module variable, so a browser following
- * an `<a href>` would send nothing (docs/API.md §9).
- */
-export async function openReportPdf(reportId: string, versionId: string): Promise<void> {
-  const blob = await apiBlob(`/api/v1/reports/${reportId}/versions/${versionId}/pdf`);
-  const url = URL.createObjectURL(blob);
-
-  window.open(url, "_blank", "noopener");
-
-  // Revoked once the new tab has had time to read it. Immediately races the
-  // load; never leaks the whole PDF for the life of the page.
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
+/** Open a stored PDF in a new tab. */
+export const openReportPdf = (reportId: string, versionId: string): Promise<void> =>
+  openPdf(`/api/v1/reports/${reportId}/versions/${versionId}/pdf`);
 
 /**
  * Release and amend — docs/DESIGN.md §36, §44.

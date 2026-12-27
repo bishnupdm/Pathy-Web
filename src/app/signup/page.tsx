@@ -173,6 +173,9 @@ export default function SignupPage() {
         >
           Email me a link
         </Button>
+        <Link href="/pricing" className={SIGN_IN_LINK}>
+          See plans and prices
+        </Link>
         {back}
       </form>
     </SignInFrame>

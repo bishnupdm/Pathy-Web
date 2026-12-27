@@ -1,7 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { Building, History, Building2, ShieldCheck, Stamp, UsersRound } from "lucide-react";
+import {
+  Building,
+  Building2,
+  CreditCard,
+  FileCheck2,
+  FolderDown,
+  History,
+  ShieldCheck,
+  Stamp,
+  UsersRound,
+} from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import { useAuth } from "@/lib/auth-context";
@@ -25,6 +35,7 @@ interface Section {
   href: string;
   label: string;
   description: string;
+  /** `owner` is not a permission: the account's one owner, and nobody else. */
   permission: string;
   icon: LucideIcon;
 }
@@ -83,11 +94,34 @@ const SECTIONS: readonly Section[] = [
     permission: "audit:read",
     icon: History,
   },
+  {
+    href: "/settings/plan",
+    label: "Plan and payments",
+    description: "What you pay for, what is waiting to be paid, and your invoices.",
+    permission: "owner",
+    icon: CreditCard,
+  },
+  {
+    href: "/settings/agreements",
+    label: "Agreements",
+    description: "The terms, the privacy notice and the data agreement, and who accepted them.",
+    permission: "owner",
+    icon: FileCheck2,
+  },
+  {
+    href: "/settings/your-data",
+    label: "Your data",
+    description: "Download everything this laboratory has, or close it.",
+    permission: "owner",
+    icon: FolderDown,
+  },
 ];
 
 export default function SettingsPage() {
-  const { can } = useAuth();
-  const sections = SECTIONS.filter((section) => can(section.permission));
+  const { can, user } = useAuth();
+  const sections = SECTIONS.filter(({ permission }) =>
+    permission === "owner" ? user?.activeTenant?.isOwner === true : can(permission),
+  );
 
   return (
     <div className="flex flex-col gap-xl">

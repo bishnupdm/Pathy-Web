@@ -100,6 +100,11 @@ export function formatPhone(value: string): string {
   return `${country === "91" ? "+91 " : ""}${first} ${second}`;
 }
 
+/** The day an instant falls on: when a plan ends. For a date with no time, `formatDate`. */
+export function formatDay(value: string | null | undefined): string {
+  return value ? DATE_FORMAT.format(new Date(value)) : "—";
+}
+
 /** An instant — a visit's date and time, an audit timestamp. */
 export function formatDateTime(value: string | null | undefined): string {
   if (!value) return "—";

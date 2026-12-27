@@ -38,6 +38,12 @@ export interface ActiveTenant {
   tenantId: string;
   tenantCode: string;
   membershipId: string;
+  /**
+   * Whose account the laboratory is. Not a permission: the plan, the agreements
+   * and leaving belong to one person, and the server asks the same column.
+   * Absent from a session this computer saved before it was sent.
+   */
+  isOwner?: boolean;
   authorizedBranchIds: string[];
   /**
    * The same branches, named.

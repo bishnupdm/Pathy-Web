@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, LogOut, UserRound } from "lucide-react";
+import { Building2, CreditCard, LifeBuoy, LogOut, UserRound } from "lucide-react";
 
 import { useAuth } from "@/lib/auth-context";
 import { Avatar } from "@/components/ui/avatar";
@@ -37,6 +37,9 @@ import { Menu, MenuChevron, MenuItem, MenuLink, MenuSeparator } from "@/componen
  * could satisfy, so offering it would open on a refusal — the same leak
  * `features/operations/tabs.ts` closed twice. My account is ungated for the
  * same reason `/profile` declares no permission.
+ *
+ * **Plan and payments is the account owner's alone**, by the column that says
+ * so rather than by a permission somebody could be given.
  */
 export function UserMenu() {
   const { user, signOut, can } = useAuth();
@@ -96,6 +99,20 @@ export function UserMenu() {
           <MenuLink href="/settings/account">
             <Building2 aria-hidden="true" className={ICON} />
             Lab account
+          </MenuLink>
+        ) : null}
+
+        {tenant?.isOwner ? (
+          <MenuLink href="/settings/plan">
+            <CreditCard aria-hidden="true" className={ICON} />
+            Plan and payments
+          </MenuLink>
+        ) : null}
+
+        {tenant ? (
+          <MenuLink href="/support">
+            <LifeBuoy aria-hidden="true" className={ICON} />
+            Support
           </MenuLink>
         ) : null}
 

@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
 
-type Variant = "primary" | "secondary" | "ghost" | "destructive";
-type Size = "sm" | "md" | "lg";
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "destructive";
+export type ButtonSize = "sm" | "md" | "lg";
 
 /**
  * Buttons — docs/DESIGN.md §19.
@@ -15,7 +15,7 @@ type Size = "sm" | "md" | "lg";
  * background, which is the wrong thing to do to the one action a user most
  * needs to read (docs/UI_IMPLEMENTATION_PLAN.md §J.2 #11).
  */
-const VARIANTS: Record<Variant, string> = {
+const VARIANTS: Record<ButtonVariant, string> = {
   primary: "bg-primary text-surface hover:bg-primary-hover active:bg-primary-pressed",
   secondary: "border border-border-strong bg-surface text-ink hover:bg-surface-subtle",
   ghost: "text-ink-secondary hover:bg-surface-subtle hover:text-ink",
@@ -26,15 +26,22 @@ const VARIANTS: Record<Variant, string> = {
  * `sm` is for row actions and toolbars, `lg` for a page's primary action and
  * for coarse pointers. `md` is the control token and the default.
  */
-const SIZES: Record<Size, string> = {
+const SIZES: Record<ButtonSize, string> = {
   sm: "h-[32px] px-md text-small",
   md: "h-(--control-height-desktop) px-lg text-button",
   lg: "h-(--control-height-mobile) px-xl text-button",
 };
 
+/** Shared with `LinkButton`, so the two cannot come to look different. */
+export const buttonLook = (variant: ButtonVariant = "secondary", size: ButtonSize = "md"): string =>
+  `inline-flex items-center justify-center gap-sm rounded-md ` +
+  `whitespace-nowrap transition-colors duration-fast ` +
+  `disabled:cursor-not-allowed disabled:opacity-50 ` +
+  `${SIZES[size]} ${VARIANTS[variant]}`;
+
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: Variant;
-  size?: Size;
+  variant?: ButtonVariant;
+  size?: ButtonSize;
   /**
    * In flight. Disables the button and swaps the label, replacing the
    * `{saving ? "Saving…" : "Save"}` spelled out in eleven screens.
@@ -75,12 +82,7 @@ export function Button({
       // Announces the wait to a screen reader, which the swapped label alone
       // does not reliably do once focus is already on the button.
       aria-busy={loading || undefined}
-      className={
-        `inline-flex items-center justify-center gap-sm rounded-md ` +
-        `whitespace-nowrap transition-colors duration-fast ` +
-        `disabled:cursor-not-allowed disabled:opacity-50 ` +
-        `${SIZES[size]} ${VARIANTS[variant]} ${className}`
-      }
+      className={`${buttonLook(variant, size)} ${className}`}
     >
       {loading ? <Spinner /> : icon}
       {loading ? (loadingLabel ?? children) : children}
