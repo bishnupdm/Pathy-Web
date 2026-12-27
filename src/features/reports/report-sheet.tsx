@@ -49,13 +49,12 @@ import type {
  * with the band printed once) and the **flag wording**. If either changes
  * in `report-html.service.ts`, change it here in the same commit.
  *
- * ## A released version is still its stored bytes
+ * ## A released version is not drawn here
  *
- * This draws the *live* document — the preview of an order as it stands.
- * What a patient holds is the PDF stored against the version, and
- * `ReportPreviewPane` keeps serving those bytes for a version that exists.
- * Re-drawing a released version from current data would show a document
- * nobody was ever given.
+ * This draws the *live* document — the preview of an order as it stands. A
+ * version is the PDF the server makes from what that version holds, and
+ * `ReportPreviewPane` shows that. Drawing one from current data would show a
+ * document nobody was ever given.
  */
 /**
  * The report, drawn in the browser.

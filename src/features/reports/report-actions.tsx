@@ -4,7 +4,6 @@ import { useState } from "react";
 
 import { apiData } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
-import { openPdf } from "@/lib/open-pdf";
 import { useToast } from "@/lib/use-toast";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -12,10 +11,6 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { TextAreaField } from "@/components/ui/field";
 import { renderFailure } from "./types";
 import type { RenderFailure, Report, ReportDetail } from "./types";
-
-/** Open a stored PDF in a new tab. */
-export const openReportPdf = (reportId: string, versionId: string): Promise<void> =>
-  openPdf(`/api/v1/reports/${reportId}/versions/${versionId}/pdf`);
 
 /**
  * Release and amend — docs/DESIGN.md §36, §44.
@@ -74,6 +69,11 @@ export function ReportActions({
 
   const awaitingRelease = report.status !== "RELEASED";
 
+  function ask(action: "release" | "amend") {
+    setFailure(null);
+    setConfirming(action);
+  }
+
   async function send(action: "release" | "amend") {
     setBusy(true);
     setFailure(null);
@@ -109,44 +109,22 @@ export function ReportActions({
   return (
     <div className="flex flex-col items-end gap-sm">
       <div className="flex flex-wrap items-center gap-sm">
-        {report.currentVersionId === null ? null : (
-          <Button
-            type="button"
-            onClick={() => {
-              void openReportPdf(report.id, report.currentVersionId ?? "").catch(() =>
-                setFailure({
-                  tone: "error",
-                  title: "Could not open that report",
-                  // Retrieval serves stored bytes and never renders, so a
-                  // failure here is the fetch, not the renderer.
-                  message: "The stored document could not be fetched. Try again.",
-                }),
-              );
-            }}
-          >
-            Open PDF
-          </Button>
-        )}
-
         {awaitingRelease && can("report:release") ? (
-          <Button
-            type="button"
-            variant="primary"
-            disabled={busy}
-            onClick={() => setConfirming("release")}
-          >
+          <Button type="button" variant="primary" disabled={busy} onClick={() => ask("release")}>
             Release report
           </Button>
         ) : null}
 
         {report.status === "RELEASED" && can("report:generate") ? (
-          <Button type="button" disabled={busy} onClick={() => setConfirming("amend")}>
+          <Button type="button" disabled={busy} onClick={() => ask("amend")}>
             Amend report
           </Button>
         ) : null}
       </div>
 
-      {failure ? (
+      {/* The dialog says it while it is open. After that it stays here, because
+          a refused release names what has to be done first. */}
+      {failure && confirming === null ? (
         <Alert
           tone={failure.tone}
           title={failure.title}

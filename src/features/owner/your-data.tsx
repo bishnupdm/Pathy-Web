@@ -26,7 +26,6 @@ interface FileMonth {
   /** `2026-12`. */
   month: string;
   files: number;
-  bytes: string;
 }
 
 interface Closure {
@@ -44,14 +43,6 @@ const MONTH = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric" 
 function monthName(month: string): string {
   const [year = 0, number = 1] = month.split("-").map(Number);
   return MONTH.format(new Date(year, number - 1, 1));
-}
-
-/** `4.2 MB`: near enough to know whether to wait for it. */
-function sizeOf(bytes: string): string {
-  const kilobytes = Number(bytes) / 1000;
-  if (kilobytes < 1000) return `${String(Math.max(1, Math.round(kilobytes)))} KB`;
-  const megabytes = kilobytes / 1000;
-  return megabytes < 1000 ? `${megabytes.toFixed(1)} MB` : `${(megabytes / 1000).toFixed(1)} GB`;
 }
 
 /** Taking a copy of everything, and leaving (docs/SAAS_PLAN.md §7). */
@@ -78,7 +69,7 @@ export function YourData() {
     {
       key: "files",
       header: "Files",
-      render: (row) => `${counted(row.files, "file")}, ${sizeOf(row.bytes)}`,
+      render: (row) => counted(row.files, "file"),
     },
     {
       key: "download",

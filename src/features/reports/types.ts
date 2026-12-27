@@ -14,7 +14,6 @@ export interface ReportVersion {
   id: string;
   reportId: string;
   versionNumber: number;
-  fileId: string;
   generatedAt: string;
   /** Null while this version has not gone to the patient. */
   releasedAt: string | null;

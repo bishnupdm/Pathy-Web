@@ -50,26 +50,23 @@ const TREATMENT: Record<
  * It carries a lock, a tinted edge and the sentence that it can no longer
  * be changed. That is the whole of §36's "released reports must visually
  * communicate immutability", and it is true of the data rather than a
- * promise this card makes: `report_versions.file_id` is NOT NULL and
- * serving a version hands back those stored bytes.
+ * promise this card makes: the database refuses a change to one.
  *
- * ## Opening one never re-renders it
+ * ## Opening one never updates it
  *
- * `onOpen` fetches the stored PDF. There is deliberately no "refresh" or
- * "re-render" affordance anywhere near this card: a version that could be
- * re-rendered would stop being the document the patient was sent, which is
- * the one guarantee Phase 12 exists to keep.
+ * `onOpen` shows that version's PDF in the Document tab, made from what the
+ * version holds. There is deliberately no "refresh" anywhere near this card: a
+ * version that took on current results would stop being the document the
+ * patient was sent, which is the one guarantee Phase 12 exists to keep.
  */
 export function VersionCard({
   report,
   version,
   onOpen,
-  busy = false,
 }: {
   report: Report;
   version: ReportVersion;
   onOpen: () => void;
-  busy?: boolean;
 }) {
   const state = versionState(report, version);
   const { label, tone, surface } = TREATMENT[state];
@@ -106,7 +103,9 @@ export function VersionCard({
           {state === "SEALED"
             ? "This is the document the patient holds. It cannot be changed — a correction is a new version."
             : state === "SUPERSEDED"
-              ? "A later version has been released. This one is kept exactly as it went out, and the patient may still be holding it."
+              ? report.status === "AMENDED"
+                ? "This is what the patient holds. The correction to it has not been released."
+                : "A later version has been released. This one is kept exactly as it went out, and the patient may still be holding it."
               : state === "SUPERSEDING"
                 ? "This correction has not gone out. Until it is released, the patient holds a document this laboratory has superseded."
                 : "Not yet released, so it has not gone to the patient."}
@@ -122,13 +121,12 @@ export function VersionCard({
       <Button
         type="button"
         size="sm"
-        disabled={busy}
         onClick={onOpen}
         // The version number is in the name: a history of four cards all
-        // reading "Open PDF" tells a screen reader nothing about which.
-        aria-label={`Open the PDF of version ${String(version.versionNumber)}`}
+        // reading "View" tells a screen reader nothing about which.
+        aria-label={`View version ${String(version.versionNumber)}`}
       >
-        Open PDF
+        View
       </Button>
     </li>
   );

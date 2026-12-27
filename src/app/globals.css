@@ -93,6 +93,9 @@
    *   error   5.92:1 / 5.23:1 · info    5.38:1 / 4.78:1 */
   --color-success: #1c6b45;
   --color-success-soft: #edf6f0;
+  /* The WhatsApp button, and nothing else. Their own green is too light for
+   * white text; this is 4.97:1. */
+  --color-whatsapp: #0e8048;
   --color-warning: #7a5310;
   --color-warning-soft: #fdf4e3;
   --color-error: #b23a34;

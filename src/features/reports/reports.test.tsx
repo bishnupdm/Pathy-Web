@@ -109,7 +109,6 @@ function version(overrides: Partial<ReportVersion> = {}): ReportVersion {
     id: "v1",
     reportId: "rep1",
     versionNumber: 1,
-    fileId: "f1",
     generatedAt: "2026-11-01T09:00:00.000Z",
     releasedAt: null,
     createdBy: "u1",

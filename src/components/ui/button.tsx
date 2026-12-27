@@ -1,6 +1,6 @@
 import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
 
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "destructive" | "exit";
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "destructive" | "exit" | "whatsapp";
 export type ButtonSize = "sm" | "md" | "lg";
 
 /**
@@ -25,6 +25,10 @@ const VARIANTS: Record<ButtonVariant, string> = {
   exit:
     "bg-error bg-exit-gradient text-surface hover:bg-[color-mix(in_srgb,var(--color-error),black_12%)] " +
     "active:bg-[color-mix(in_srgb,var(--color-error),black_24%)]",
+  /** Opens WhatsApp. Its colour is how people find it. */
+  whatsapp:
+    "bg-whatsapp text-surface hover:bg-[color-mix(in_srgb,var(--color-whatsapp),black_12%)] " +
+    "active:bg-[color-mix(in_srgb,var(--color-whatsapp),black_24%)]",
 };
 
 /**

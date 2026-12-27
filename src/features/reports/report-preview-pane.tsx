@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Download, FileWarning, Printer } from "lucide-react";
+import { ExternalLink, FileWarning, Lock, Printer } from "lucide-react";
 
 import { apiBlob } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { FILTER_CONTROL } from "@/components/ui/filter-bar";
+import { Skeleton, SkeletonRegion } from "@/components/ui/skeleton";
 import { Surface } from "@/components/ui/surface";
 import { Select } from "@/components/ui/select";
 import { ReportPaper } from "./report-paper";
@@ -26,12 +27,11 @@ import type { RenderFailure, Report, ReportVersion } from "./types";
  * 2026-12-21. It needs no Chromium, it shows the pending form of a test
  * nobody has reported yet, and it is what the browser's own Print produces.
  *
- * **A stored version is its bytes.** `GET /reports/:id/versions/:id/pdf`
- * hands back the PDF that was written when that version was generated, and
- * this pane embeds it unchanged. Re-drawing a released version from
- * current results would put a document on screen that nobody was ever
- * given — the results may have been amended since, and the patient is
- * holding the old one.
+ * **A version is what it held when it was made.** `GET
+ * /reports/:id/versions/:id/pdf` draws it from the details and design locked
+ * into that version, and this pane embeds that PDF. Drawing it here from
+ * current results would put a document on screen that nobody was ever given:
+ * the results may have been amended since, and the patient holds the old one.
  *
  * So the selector switches between a *rendering of now* and an *artifact
  * from then*, and the note beside it says which is on screen.
@@ -39,17 +39,9 @@ import type { RenderFailure, Report, ReportVersion } from "./types";
  * **The live document carries the laboratory's template**, because
  * `GET /orders/:id/report/preview` resolves the chrome live rather than
  * from a stamp. Editing a template in Settings therefore shows here on the
- * next load, while every stored version keeps the chrome it was printed
- * in. This pane drew the live document *without* `chrome` until
+ * next load, while every version keeps the chrome it was made with. This pane drew the live document *without* `chrome` until
  * 2026-12-24, so the screen showed the unbranded fallback letterhead while
  * its own hidden print copy — and the PDF — showed the template.
- *
- * ## A released version is never re-rendered
- *
- * `GET /reports/:id/versions/:versionId/pdf` hands back the stored bytes.
- * That is the whole of Phase 12.2's "a released report renders identically
- * on every later retrieval", and it is why switching versions here can
- * never change what a patient is holding.
  *
  * ## 503 is not an error in the request
  *
@@ -57,7 +49,7 @@ import type { RenderFailure, Report, ReportVersion } from "./types";
  * because the request was fine and a dependency was not. `renderFailure`
  * already draws that distinction and passes the server's own message
  * through — it names both fixes, and whoever reads it is deploying. It now
- * only reaches a stored version and the optional PDF of the live document:
+ * only reaches a version and the optional PDF of the live document:
  * reading the report on screen no longer depends on a browser binary.
  */
 export function ReportPreviewPane({
@@ -74,8 +66,8 @@ export function ReportPreviewPane({
   selected: ReportVersion | null;
   onSelect: (version: ReportVersion | null) => void;
   /**
-   * The live document, already fetched by the page. Null while it is in
-   * flight, or where the `reports` feature is off — the pane says so
+   * The live document, which the page asks for only while it is the one
+   * shown. Null while it is in flight, or where the `reports` feature is off — the pane says so
    * rather than showing an empty sheet.
    */
   document: ReportDocument | null;
@@ -109,7 +101,7 @@ export function ReportPreviewPane({
   /**
    * The bytes to embed, or null when the document is being drawn here.
    *
-   * A live document is React; only a stored version is fetched. That is
+   * A live document is React; only a version is fetched. That is
    * also what makes this screen readable with no Chromium on the host —
    * the render is a deployment dependency of the *artifact*, not of
    * reading a result.
@@ -171,13 +163,13 @@ export function ReportPreviewPane({
               {versions.map((version) => (
                 <option key={version.id} value={version.id}>
                   Version {version.versionNumber}
-                  {version.id === report.currentVersionId ? " — current" : ""}
+                  {version.id === report.currentVersionId ? " (current)" : ""}
                 </option>
               ))}
               {/* Only offered where it means something: an order with no
                   report yet, or one whose results have moved on since the
-                  last version was stored. */}
-              <option value="live">Live preview of current results</option>
+                  last version was made. */}
+              <option value="live">Preview of current results</option>
             </Select>
           </label>
 
@@ -206,10 +198,10 @@ export function ReportPreviewPane({
           <Button
             type="button"
             size="sm"
-            icon={<Download aria-hidden="true" className="size-4" />}
+            icon={<ExternalLink aria-hidden="true" className="size-4" />}
             onClick={() => window.open(source, "_blank", "noopener")}
           >
-            Open in a new tab
+            Open PDF
           </Button>
         )}
       </div>
@@ -222,13 +214,7 @@ export function ReportPreviewPane({
             </Alert>
           </div>
         ) : model === null ? (
-          <div
-            role="status"
-            aria-live="polite"
-            className="flex min-h-100 items-center justify-center p-lg text-small text-ink-muted"
-          >
-            Assembling the document…
-          </div>
+          <PaperSkeleton label="Assembling the document" />
         ) : (
           <div className="min-h-0 flex-1 overflow-auto bg-surface-subtle p-lg">
             <ReportPaper>
@@ -243,13 +229,7 @@ export function ReportPreviewPane({
           </Alert>
         </div>
       ) : loading ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className="flex min-h-100 items-center justify-center p-lg text-small text-ink-muted"
-        >
-          Fetching the stored document…
-        </div>
+        <PaperSkeleton label="Making the PDF" />
       ) : source === null ? (
         <div className="flex min-h-100 items-center justify-center gap-sm p-lg text-small text-ink-muted">
           <FileWarning aria-hidden="true" className="size-5" />
@@ -258,15 +238,38 @@ export function ReportPreviewPane({
       ) : (
         // A real embedded PDF, not a picture of one: it keeps the browser's
         // own zoom, search and print, which is what somebody checking a
-        // reference range before signing actually needs.
+        // reference range before signing actually needs. The fragment asks the
+        // viewer to leave its page list closed, which took a third of the width,
+        // and to fit the page to what is left.
         <iframe
           key={source}
-          src={source}
+          src={`${source}#navpanes=0&view=FitH`}
           title={`${report.reportNumber}, version ${String(selected?.versionNumber ?? "")}`}
-          className="min-h-150 w-full flex-1 border-0 bg-surface-subtle"
+          className={`w-full border-0 bg-surface-subtle ${PAPER_HEIGHT}`}
         />
       )}
     </Surface>
+  );
+}
+
+/** What is left of the window under the page's header, so the document scrolls and the page does not. */
+const PAPER_HEIGHT = "h-[calc(100dvh-310px)] min-h-150";
+
+/** The document's own size while it loads, so nothing moves when it arrives. */
+function PaperSkeleton({ label }: { label: string }) {
+  return (
+    <SkeletonRegion
+      label={label}
+      className={`flex justify-center overflow-hidden bg-surface-subtle p-lg ${PAPER_HEIGHT}`}
+    >
+      <div className="flex h-full w-full max-w-[794px] flex-col gap-lg bg-surface p-xxl">
+        <Skeleton className="h-10 w-2/5" />
+        <Skeleton className="h-20 w-full" />
+        {Array.from({ length: 6 }, (_, index) => (
+          <Skeleton key={index} className="h-4 w-full" />
+        ))}
+      </div>
+    </SkeletonRegion>
   );
 }
 
@@ -299,7 +302,7 @@ function PdfButton({ orderId }: { orderId: string }) {
         variant="ghost"
         loading={busy}
         loadingLabel="Rendering…"
-        icon={<Download aria-hidden="true" className="size-4" />}
+        icon={<ExternalLink aria-hidden="true" className="size-4" />}
         onClick={() => {
           setBusy(true);
           setFailure(null);
@@ -346,7 +349,7 @@ function VersionNote({ report, version }: { report: Report; version: ReportVersi
   if (version === null) {
     return (
       <span className="text-caption text-ink-muted">
-        Rendered now from current results. Not a stored document.
+        Drawn from the results as they are now. Not a saved version.
       </span>
     );
   }
@@ -355,8 +358,10 @@ function VersionNote({ report, version }: { report: Report; version: ReportVersi
 
   if (state === "SEALED") {
     return (
-      <span className="text-caption text-ink-muted">
-        Released {formatDateTime(version.releasedAt)}. Sealed — these are the stored bytes.
+      <span className="flex items-center gap-xs text-caption text-ink-secondary">
+        <Lock aria-hidden="true" className="size-3.5 shrink-0" />
+        Released {formatDateTime(version.releasedAt)}. Its details are locked, and the PDF is always
+        made from them.
       </span>
     );
   }

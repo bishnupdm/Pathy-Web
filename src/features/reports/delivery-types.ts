@@ -49,6 +49,16 @@ export interface ChannelOffer {
   /** In words to act on. Null when the channel is offered. */
   reason: string | null;
   destination: string | null;
+  /** Only on `WHATSAPP`: sending it from the laboratory's own WhatsApp. */
+  byHand?: { available: boolean; reason: string | null; onPatient: boolean };
+}
+
+/** `POST /reports/:id/whatsapp-message`: a message for somebody here to send. */
+export interface WhatsAppMessage {
+  /** Digits, with the country. */
+  phone: string;
+  /** Carries the patient's link, which is given out this once. */
+  text: string;
 }
 
 export interface LinkAccess {
@@ -83,13 +93,6 @@ export const CHANNEL_LABEL: Record<DeliveryChannel, string> = {
   COUNTER: "Counter",
   EMAIL: "Email",
   WHATSAPP: "WhatsApp",
-};
-
-/** What each channel actually does, said once so no screen has to guess. */
-export const CHANNEL_DESCRIPTION: Record<DeliveryChannel, string> = {
-  COUNTER: "Handed over or printed at the desk. Always available.",
-  EMAIL: "Sent to the patient with the report attached.",
-  WHATSAPP: "Sends a link that expires, never the document itself.",
 };
 
 export const DELIVERY_LABEL: Record<DeliveryStatus, string> = {
@@ -165,5 +168,40 @@ export function attemptSummary(delivery: Delivery): string | null {
 
     case "CANCELLED":
       return "Stood down because the report was amended. The patient was not sent this version.";
+  }
+}
+
+/**
+ * Where getting one version to the patient stands, in a few words.
+ *
+ * Only that version's deliveries count: a correction has not been sent because
+ * the report it corrects was.
+ */
+export function deliverySummary(
+  deliveries: readonly Delivery[],
+  versionId: string | null,
+): { text: string; failed: boolean; sent: boolean } {
+  const mine = deliveries.filter((one) => one.reportVersionId === versionId);
+  const sent = mine.some((one) => one.status === "SENT");
+  const last = mine.reduce<Delivery | null>(
+    (latest, one) => (latest === null || one.createdAt > latest.createdAt ? one : latest),
+    null,
+  );
+  if (last === null) return { text: "Not sent yet", failed: false, sent };
+
+  const channel = CHANNEL_LABEL[last.channel];
+  switch (last.status) {
+    case "SENT":
+      return {
+        text: last.channel === "COUNTER" ? "Handed over at the counter" : `Sent by ${channel}`,
+        failed: false,
+        sent,
+      };
+    case "FAILED":
+      return { text: `${channel} failed`, failed: true, sent };
+    case "CANCELLED":
+      return { text: "Not sent yet", failed: false, sent };
+    default:
+      return { text: `Being sent by ${channel}`, failed: false, sent };
   }
 }

@@ -1,9 +1,20 @@
 "use client";
 
-import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { Check, ChevronDown } from "lucide-react";
+
+import { buttonLook } from "./button";
+import type { ButtonVariant } from "./button";
 
 /**
  * A dropdown menu — docs/DESIGN.md §58.
@@ -40,6 +51,8 @@ export function Menu({
   label,
   align = "end",
   bordered = false,
+  button,
+  disabled = false,
   children,
 }: {
   /** The button's content. The component supplies the button itself. */
@@ -49,6 +62,9 @@ export function Menu({
   align?: "start" | "end";
   /** Beside other buttons, where a bare icon would not read as one. */
   bordered?: boolean;
+  /** Looks like this `Button`, for a menu that is one of a page's main actions. */
+  button?: ButtonVariant;
+  disabled?: boolean;
   /** `MenuItem`s, `MenuSeparator`s and `MenuLabel`s. */
   children: ReactNode;
 }) {
@@ -76,11 +92,27 @@ export function Menu({
 
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("focusin", onFocusIn);
+    // A click inside an embedded PDF reaches this page only as a lost focus.
+    const onBlur = () => setOpen(false);
+    window.addEventListener("blur", onBlur);
     return () => {
+      window.removeEventListener("blur", onBlur);
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("focusin", onFocusIn);
     };
   }, [open]);
+
+  // Opens the other way where it would run off the page's left edge, as it does
+  // under a button that has wrapped to the start of a narrow screen.
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!open || !list || align !== "end") return;
+    const edge = list.closest("main")?.getBoundingClientRect().left ?? 0;
+    if (list.getBoundingClientRect().left < edge) {
+      list.style.right = "auto";
+      list.style.left = "0";
+    }
+  }, [open, align]);
 
   // Focus the first item when opened from the keyboard or the mouse. A menu
   // that opens without moving focus leaves a keyboard user stranded.
@@ -140,6 +172,7 @@ export function Menu({
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         aria-label={label}
+        disabled={disabled}
         onClick={() => setOpen((value) => !value)}
         onKeyDown={(event) => {
           if (event.key === "ArrowDown" && !open) {
@@ -148,10 +181,12 @@ export function Menu({
           }
         }}
         className={
-          "group inline-flex items-center gap-sm rounded-md text-small text-ink-secondary transition-colors duration-fast hover:bg-surface-subtle hover:text-ink aria-expanded:bg-surface-subtle aria-expanded:text-ink " +
-          (bordered
-            ? "h-(--control-height-desktop) border border-border-strong bg-surface px-md"
-            : "px-sm py-xs")
+          button !== undefined
+            ? `group ${buttonLook(button)}`
+            : "group inline-flex items-center gap-sm rounded-md text-small text-ink-secondary transition-colors duration-fast hover:bg-surface-subtle hover:text-ink aria-expanded:bg-surface-subtle aria-expanded:text-ink " +
+              (bordered
+                ? "h-(--control-height-desktop) border border-border-strong bg-surface px-md"
+                : "px-sm py-xs")
         }
       >
         {trigger}
@@ -180,11 +215,11 @@ export function Menu({
 }
 
 /** For a trigger that names its value: turns over while the menu is open. */
-export function MenuChevron() {
+export function MenuChevron({ className = "text-ink-muted" }: { className?: string }) {
   return (
     <ChevronDown
       aria-hidden="true"
-      className="size-3.5 shrink-0 text-ink-muted transition-transform duration-fast group-aria-expanded:rotate-180"
+      className={`size-3.5 shrink-0 ${className} transition-transform duration-fast group-aria-expanded:rotate-180`}
     />
   );
 }

@@ -97,6 +97,7 @@ const ACTIONS: Record<string, string> = {
   "reports release": "Released report",
   "reports amend": "Amended report",
   "reports deliveries": "Sent report",
+  "reports whatsapp-message": "Opened WhatsApp to send report",
   "deliveries retry": "Tried sending report again",
   "members create": "Added member",
   "members permissions.update": "Changed access of member",

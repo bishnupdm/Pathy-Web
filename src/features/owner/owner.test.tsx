@@ -421,7 +421,7 @@ describe("the agreements", () => {
 });
 
 describe("the laboratory's data", () => {
-  const VIEW = { closure: null, months: [{ month: "2026-12", files: 4, bytes: "4200000" }] };
+  const VIEW = { closure: null, months: [{ month: "2026-12", files: 4 }] };
 
   it("wants the password, then lets the browser save the file", async () => {
     serves(DATA, VIEW, { [`POST ${DATA}/export`]: { ticket: "one-use-only" } });
@@ -451,7 +451,7 @@ describe("the laboratory's data", () => {
   it("takes files a month at a time", async () => {
     serves(DATA, VIEW, { [`POST ${DATA}/export`]: { ticket: "files" } });
     render(<YourDataPage />);
-    expect(await screen.findByText("4 files, 4.2 MB")).toBeTruthy();
+    expect(await screen.findByText("4 files")).toBeTruthy();
     press("Download the files of December 2026");
     type("Your password", "a long password");
     press("Download", screen.getByRole("dialog"));
