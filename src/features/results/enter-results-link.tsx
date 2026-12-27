@@ -91,7 +91,7 @@ export function EnterResultsLink({
         "text-small font-medium transition-colors duration-fast " +
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary " +
         (variant === "primary"
-          ? "bg-primary text-surface hover:bg-primary-hover active:bg-primary-pressed "
+          ? "bg-primary bg-button-gradient text-surface hover:bg-primary-hover active:bg-primary-pressed "
           : "border border-border bg-surface text-ink hover:bg-surface-subtle ") +
         className
       }

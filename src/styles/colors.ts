@@ -21,7 +21,7 @@ export const color = {
   primarySoft: "var(--color-primary-soft)",
 
   /**
-   * Sage accent — 3.57:1 against the surface.
+   * Soft blue accent — 3.77:1 against the surface.
    *
    * Rules, markers, chart strokes. It clears
    * the 3:1 floor for a graphical object and does **not** clear the 4.5:1
@@ -32,7 +32,7 @@ export const color = {
   canvas: "var(--color-canvas)",
   surface: "var(--color-surface)",
   surfaceSubtle: "var(--color-surface-subtle)",
-  /** The band at the head of a card. Never `inkMuted` on it: 4.14:1. */
+  /** The band at the head of a card. Never `inkMuted` on it: 4.45:1. */
   cardHeader: "var(--color-card-header)",
   /** A table's column headings. */
   tableHeader: "var(--color-table-header)",
@@ -42,15 +42,15 @@ export const color = {
   ink: "var(--color-ink)",
   inkSecondary: "var(--color-ink-secondary)",
   inkMuted: "var(--color-ink-muted)",
-  /** Disabled text only — 3.73:1, which WCAG 1.4.3 exempts (DESIGN.md §94.1). */
+  /** Disabled text only — 3.93:1, which WCAG 1.4.3 exempts (DESIGN.md §94.1). */
   inkDisabled: "var(--color-ink-disabled)",
 
   border: "var(--color-border)",
   /**
    * The boundary of every input, select, textarea and secondary button.
    *
-   * WCAG 1.4.11 requires 3:1 for a control boundary; this is 3.45:1 on the
-   * surface and 3.18:1 on the canvas. Lightening it re-opens the failure it
+   * WCAG 1.4.11 requires 3:1 for a control boundary; this is 3.63:1 on the
+   * surface and 3.36:1 on the canvas. Lightening it re-opens the failure it
    * was changed to fix (DESIGN.md §94.2).
    */
   borderStrong: "var(--color-border-strong)",

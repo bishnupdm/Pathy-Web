@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 
 import { AuthProvider } from "@/lib/auth-context";
-import { THEME_SCRIPT } from "@/lib/theme-script";
 import { appConfig } from "@/config/app";
 
 import "./globals.css";
@@ -42,8 +41,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   // One of the three literals that cannot live in `globals.css` (DESIGN.md
-  // §93). Must track `--color-theme-green`; the others are in `app/manifest.ts`.
-  themeColor: "#173f3a",
+  // §93). Must track `--color-sidebar`; the others are in `app/manifest.ts`.
+  themeColor: "#1d4e89",
   width: "device-width",
   initialScale: 1,
   // Never lock zoom: pinch-zoom is an accessibility requirement
@@ -53,11 +52,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    // The script below sets `data-theme` before React takes over the page.
-    <html lang="en" className={`${inter.variable} h-full`} suppressHydrationWarning>
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
-      </head>
+    <html lang="en" className={`${inter.variable} h-full`}>
       <body className="min-h-full">
         <AuthProvider>{children}</AuthProvider>
       </body>

@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, CreditCard, LifeBuoy, LogOut, UserRound } from "lucide-react";
+import { Building2, CreditCard, LogOut, UserRound } from "lucide-react";
 
 import { useAuth } from "@/lib/auth-context";
 import { Avatar } from "@/components/ui/avatar";
@@ -106,13 +106,6 @@ export function UserMenu() {
           <MenuLink href="/settings/plan">
             <CreditCard aria-hidden="true" className={ICON} />
             Plan and payments
-          </MenuLink>
-        ) : null}
-
-        {tenant ? (
-          <MenuLink href="/support">
-            <LifeBuoy aria-hidden="true" className={ICON} />
-            Support
           </MenuLink>
         ) : null}
 

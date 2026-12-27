@@ -23,7 +23,9 @@ const SQUARE =
 const TONES = {
   plain: "border-border text-ink-muted hover:border-border-strong hover:text-primary",
   /** The one action in a row worth noticing. It fills when pointed at. */
-  primary: "border-transparent bg-primary-soft text-primary hover:bg-primary hover:text-surface",
+  primary:
+    "border-transparent bg-primary-soft text-primary " +
+    "hover:bg-primary hover:bg-button-gradient hover:text-surface",
 };
 
 const GAP = 6;
@@ -175,4 +177,4 @@ export function IconAction({
 export const ROW_ACTION =
   "inline-flex h-[28px] shrink-0 items-center rounded-sm bg-primary-soft px-md text-small " +
   "font-medium whitespace-nowrap text-primary transition-colors duration-fast " +
-  "hover:bg-primary hover:text-surface disabled:cursor-wait disabled:opacity-50";
+  "hover:bg-primary hover:bg-button-gradient hover:text-surface disabled:cursor-wait disabled:opacity-50";

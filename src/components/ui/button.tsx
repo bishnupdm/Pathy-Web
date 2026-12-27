@@ -16,7 +16,8 @@ export type ButtonSize = "sm" | "md" | "lg";
  * needs to read (docs/UI_IMPLEMENTATION_PLAN.md §J.2 #11).
  */
 const VARIANTS: Record<ButtonVariant, string> = {
-  primary: "bg-primary text-surface hover:bg-primary-hover active:bg-primary-pressed",
+  primary:
+    "bg-primary bg-button-gradient text-surface hover:bg-primary-hover active:bg-primary-pressed",
   secondary: "border border-border-strong bg-surface text-ink hover:bg-surface-subtle",
   ghost: "text-ink-secondary hover:bg-surface-subtle hover:text-ink",
   destructive: "bg-error text-surface hover:bg-error/90 active:bg-error/80",

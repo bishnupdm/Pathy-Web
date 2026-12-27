@@ -20,7 +20,7 @@ export default function manifest(): MetadataRoute.Manifest {
     // (DESIGN.md §93). They must track --color-canvas and --color-primary;
     // the third is `viewport.themeColor` in `app/layout.tsx`.
     background_color: "#f4f6fb",
-    theme_color: "#173f3a",
+    theme_color: "#1d4e89",
     categories: ["medical", "productivity", "business"],
     icons: [
       {

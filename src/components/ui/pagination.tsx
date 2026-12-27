@@ -132,7 +132,7 @@ function PageButton({
         "inline-flex h-[32px] min-w-[32px] items-center justify-center rounded-sm px-xs text-small " +
         "transition-colors duration-fast disabled:cursor-not-allowed disabled:opacity-40 " +
         (current
-          ? "bg-primary font-semibold text-surface"
+          ? "bg-primary bg-button-gradient font-semibold text-surface"
           : "text-ink-secondary enabled:hover:bg-surface-subtle enabled:hover:text-ink")
       }
     >

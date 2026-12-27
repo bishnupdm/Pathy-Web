@@ -61,8 +61,6 @@ describe("the account menu", () => {
     fireEvent.click(screen.getByRole("button"));
     expect(screen.getByRole("menuitem", { name: "My account" })).toBeTruthy();
     expect(screen.queryByRole("menuitem", { name: "Lab account" })).toBeNull();
-    // Asking for help needs no permission.
-    expect(screen.getByRole("menuitem", { name: "Support" }).getAttribute("href")).toBe("/support");
   });
 
   it("offers the plan to the owner, whatever anybody else may do", () => {

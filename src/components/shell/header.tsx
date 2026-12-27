@@ -1,10 +1,11 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { Menu as MenuIcon, Search } from "lucide-react";
+import { Headset, Menu as MenuIcon, Search } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 
 import { BranchSelector } from "./branch-selector";
-import { ThemeMenu } from "./theme-menu";
 import { UserMenu } from "./user-menu";
 
 /** A keyboard does not change under a page that is open. */
@@ -14,13 +15,17 @@ const shortcutHere = () => (/Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘ K
 /**
  * The content area's header — docs/DESIGN.md §15.
  *
- *     [⌕ Search…  ⌘K]                   [Branch ▾] [Colour] | [⬤ User ▾]
+ *     [⌕ Search…  ⌘K]                            [Branch ▾] [Support] | [⬤ User ▾]
  *
  * It belongs to the content area rather than spanning the rail: the rail is
  * the application, the header is the context you are working in.
  *
  * Connection state is not here: the rail's foot says it, and `OfflineBanner`
  * spans the page when there is something to say.
+ *
+ * Support is here for everybody, on every page: somebody with a problem should
+ * not have to look for it, so its icon sits on the one
+ * filled tile on this bar. A phone shows the icon alone.
  *
  * It does not repeat the page title — that is `PageHeader`'s job — and it
  * holds **no notification bell**, because there is no notification backend
@@ -34,6 +39,7 @@ export function Header({
   /** Opens the off-canvas rail. Mobile only. */
   onOpenNav: () => void;
 }) {
+  const onSupport = usePathname() === "/support";
   const shortcut = useSyncExternalStore(neverChanges, shortcutHere, () => "Ctrl K");
 
   return (
@@ -65,7 +71,25 @@ export function Header({
 
       <div className="ml-auto flex shrink-0 items-center gap-sm">
         <BranchSelector />
-        <ThemeMenu />
+        <Link
+          href="/support"
+          aria-label="Support"
+          aria-current={onSupport ? "page" : undefined}
+          title="Support"
+          className={`group inline-flex size-[40px] shrink-0 items-center justify-center gap-sm rounded-md border text-small font-semibold shadow-subtle transition-colors duration-fast tablet:w-auto tablet:pr-md tablet:pl-[5px] ${
+            onSupport
+              ? "border-primary bg-primary-soft text-primary"
+              : "border-border bg-surface text-ink hover:border-primary hover:bg-primary-soft hover:text-primary"
+          }`}
+        >
+          <span
+            aria-hidden="true"
+            className="flex size-[28px] shrink-0 items-center justify-center rounded-sm bg-primary bg-button-gradient text-surface transition-colors duration-fast group-hover:bg-primary-hover"
+          >
+            <Headset className="size-4" />
+          </span>
+          <span className="hidden tablet:inline">Support</span>
+        </Link>
         <span aria-hidden="true" className="hidden h-6 w-px bg-border tablet:block" />
         <UserMenu />
       </div>

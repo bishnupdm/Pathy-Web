@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { LifeBuoy, Plus } from "lucide-react";
+import { Headset, Plus } from "lucide-react";
 
 import { useAuth } from "@/lib/auth-context";
 import { formatDateTime, formatPhone } from "@/lib/format";
@@ -130,7 +130,7 @@ export function Support() {
             loading={list.loading}
             emptyState={
               <EmptyState
-                icon={<LifeBuoy aria-hidden="true" className="size-5" />}
+                icon={<Headset aria-hidden="true" className="size-5" />}
                 title="No tickets yet"
                 description="When something does not work, raise a ticket and we will call you."
               />

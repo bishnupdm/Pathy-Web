@@ -8,8 +8,8 @@
  * same tokens to TypeScript as `var(--…)` references so there is no second
  * copy of any value to drift out of sync.
  *
- * Direction: Clinical & Premium — a deep clinical green on a warm
- * paper-white canvas (DESIGN.md v2.0). Green carries the brand; the data
+ * Direction: Clinical & Premium — a deep clinical blue on a cool
+ * paper-white canvas (DESIGN.md §5). Blue carries the brand; the data
  * stays neutral.
  *
  * Every colour below carries the contrast ratio it must keep. A value may be
@@ -27,41 +27,35 @@
  * ------------------------------------------------------------------------- */
 
 @theme {
-  /* --- Theme colours (DESIGN.md §5.1) -------------------------------------
-   * The colours a person can choose in the header. Each is the `primary` and
-   * the `sidebar` of its palette; green is the default, and the rest of the
-   * others' values are under `[data-theme]` below. */
-  --color-theme-green: #173f3a;
-  --color-theme-blue: #1d4e89;
-  --color-theme-navy: #1f3158;
-  --color-theme-purple: #4b3480;
-  --color-theme-plum: #6a2a4b;
-  --color-theme-graphite: #333d49;
-
   /* --- Brand (DESIGN.md §5) ----------------------------------------------
-   * primary        11.61:1 on surface · 10.74:1 on canvas
-   * primary-hover   9.00:1 (white on it)
-   * primary-pressed 14.54:1 (white on it)
-   * primary-soft    primary on it = 9.30:1 */
-  --color-primary: var(--color-theme-green);
-  --color-primary-hover: #1f514a;
-  --color-primary-pressed: #0f2e2a;
-  --color-primary-soft: #dde9e2;
+   * One colour, for everybody: there is no theme to choose (DESIGN.md §5.1).
+   *
+   * primary         8.39:1 on surface · 7.76:1 on canvas
+   * primary-hover   6.67:1 (white on it)
+   * primary-pressed 11.45:1 (white on it)
+   * primary-soft    primary on it = 6.84:1 */
+  --color-primary: #1d4e89;
+  --color-primary-hover: #265d9f;
+  --color-primary-pressed: #143a68;
+  --color-primary-soft: #dfe9f5;
+  /* The lit corner of a filled button, only ever mixed into `primary` by
+   * `bg-button-gradient` below. Alone it is too light for white text. */
+  --color-primary-bright: #3b8ce6;
 
-  /* Sage accent — 3.57:1. Rules, markers, chart strokes. NEVER text: it
+  /* Soft blue accent — 3.77:1. Rules, markers, chart strokes. NEVER text: it
    * does not clear the 4.5:1 floor. The sidebar's active item no longer
    * uses it — fill plus `aria-current` carries that signal alone
    * (DESIGN.md §14). */
-  --color-accent: #6e8f7c;
+  --color-accent: #6486ae;
 
   /* --- Surfaces ---------------------------------------------------------- */
   --color-canvas: #f4f6fb;
   --color-surface: #ffffff;
-  --color-surface-subtle: #eff1ec;
+  --color-surface-subtle: color-mix(in srgb, var(--color-primary) 6%, var(--color-surface));
 
   /* The band at the head of a card, and the quieter one over a table's columns.
-   * Both follow the theme. `ink-muted` is 4.14:1 on the first, so text there is
-   * `primary` or `ink-secondary` (5.36:1 at its lowest). */
+   * Both follow `primary`. `ink-muted` is 4.45:1 on the first, so text there is
+   * `primary` or `ink-secondary` (5.60:1). */
   --color-card-header: var(--color-primary-soft);
   --color-table-header: color-mix(in srgb, var(--color-primary-soft) 50%, var(--color-surface));
 
@@ -69,32 +63,28 @@
   --color-skeleton: color-mix(in srgb, var(--color-primary) 12%, transparent);
 
   /* --- Text ---------------------------------------------------------------
-   * ink           11.60:1 on surface · 10.73:1 on canvas
-   * ink-secondary  6.77:1 on surface ·  6.26:1 on canvas
-   * ink-muted      5.22:1 on surface ·  4.83:1 on canvas
-   * ink-disabled   3.73:1 — disabled text only, where WCAG 1.4.3 exempts it.
-   *
-   * ink-disabled holds the warm grey the design direction proposed for
-   * secondary text. At 3.97:1 on white it cannot carry body text, so the two
-   * tokens above take darker members of the same hue family instead
-   * (DESIGN.md §94.1). Do not promote it back. */
-  --color-ink: #303b39;
-  --color-ink-secondary: #525e59;
-  --color-ink-muted: #646f69;
-  --color-ink-disabled: #78827d;
+   * ink           12.03:1 on surface · 11.12:1 on canvas
+   * ink-secondary  6.87:1 on surface ·  6.36:1 on canvas
+   * ink-muted      5.46:1 on surface ·  5.05:1 on canvas · 4.96:1 on subtle
+   * ink-disabled   3.93:1 — disabled text only, where WCAG 1.4.3 exempts it
+   *                (DESIGN.md §94.1). Never body text. */
+  --color-ink: #2f3742;
+  --color-ink-secondary: #525b68;
+  --color-ink-muted: #626a77;
+  --color-ink-disabled: #7a818c;
 
   /* --- Borders ------------------------------------------------------------
    * border         decorative dividers, table rules, card edges
-   * border-strong  3.45:1 on surface · 3.19:1 on canvas
+   * border-strong  3.63:1 on surface · 3.36:1 on canvas · 3.30:1 on subtle
    *
    * border-strong is the boundary of every input, select, textarea and
    * secondary button, so WCAG 1.4.11 requires 3:1 against the surface behind
    * it. The previous value (#cbd5e1) was 1.48:1 and failed (DESIGN.md §94.2).
    * Never lighten this token without re-checking that ratio. */
-  --color-border: #e4e9e4;
+  --color-border: color-mix(in srgb, var(--color-primary) 13%, var(--color-surface));
   /* A card on the canvas: softer than a divider, see "Card edges" below. */
   --color-border-card: #e8ecf2;
-  --color-border-strong: #7f8e80;
+  --color-border-strong: #7e8795;
 
   /* --- Feedback -----------------------------------------------------------
    * Each ink is checked against BOTH the surface and its own soft
@@ -117,18 +107,18 @@
      fill behind it; this is as yellow as text goes at 5.2:1 on white. */
   --color-amount-due: #946200;
 
-  /* Chart series, in this order. A validated pair: told apart by colour-blind
-     readers (dE 8.1) and at least 3:1 on white. Bars only, never text. */
-  --color-chart-1: #0f8a62;
+  /* Chart series, in this order: blue and orange, which colour-blind readers
+     tell apart, each at least 3:1 on white. Bars only, never text. */
+  --color-chart-1: #2f6fb5;
   --color-chart-2: #cf7a12;
 
   /* --- Navigation rail (DESIGN.md §5, §14) -------------------------------
-   * The sidebar is dark, in the brand green. Its on-dark colours are
+   * The sidebar is dark, in the brand blue. Its on-dark colours are
    * explicit tokens rather than derived ones, so no component has to work
    * out what is legible against the rail.
    *
-   *   sidebar-ink        11.61:1 on the rail
-   *   sidebar-ink-muted   5.40:1 on the rail
+   *   sidebar-ink         8.39:1 on the rail
+   *   sidebar-ink-muted   4.99:1 on the rail
    *
    * Three steps of ink: the current entry in sidebar-ink on its fill, the
    * other entries in sidebar-ink at 80%, headings and resting icons in
@@ -136,19 +126,19 @@
    * assigns them.
    *
    * The rail is not flat: it descends from `sidebar` at the head to
-   * `sidebar-deep` at the foot — `.bg-sidebar-gradient` below, and the one
-   * gradient the application has (DESIGN.md §5, §14). The two ratios above
+   * `sidebar-deep` at the foot — `.bg-sidebar-gradient` below, and one of
+   * the two gradients the application has (DESIGN.md §5, §14). The two ratios above
    * are measured at the TOP of that descent and are therefore the rail's
-   * floor, not its average: against `sidebar-deep`, white is 16.81:1 and
-   * `sidebar-ink-muted` 7.82:1. Contrast only improves down the rail, so
+   * floor, not its average: against `sidebar-deep`, white is 15.03:1 and
+   * `sidebar-ink-muted` 8.95:1. Contrast only improves down the rail, so
    * every figure this block states holds everywhere on it. Deepening is
    * the only direction this token may move; a lighter foot would spend
-   * the muted label's 0.9 of headroom.
+   * the muted label's 0.5 of headroom.
    *
    * `sidebar-deep` is its own token rather than a reuse of
    * `primary-pressed` — the two happen to share a neighbourhood of the
    * palette, but `primary-pressed` is tuned for a pressed *button*, a small
-   * area seen at arm's length, where #0f2e2a's 24-unit step off `primary`
+   * area seen at arm's length, where #143a68's small step off `primary`
    * reads clearly. Stretched across a whole rail it was too close to
    * `sidebar` to read as a gradient at all; this value steps further.
    *
@@ -156,12 +146,12 @@
    * not `sidebar-deep`: the browser chrome sits above the head of the rail.
    *
    * This is not dark mode (DESIGN.md §83). */
-  --color-sidebar: var(--color-theme-green);
-  --color-sidebar-deep: #0a211e;
+  --color-sidebar: var(--color-primary);
+  --color-sidebar-deep: #0c2747;
   --color-sidebar-ink: #ffffff;
-  --color-sidebar-ink-muted: #9fb6ad;
+  --color-sidebar-ink-muted: #b4cae3;
   --color-sidebar-active-bg: rgba(255, 255, 255, 0.14);
-  --color-sidebar-border: #22564e;
+  --color-sidebar-border: #2c619f;
   /* The "online" dot at the foot. `success` is a dark green for light
    * surfaces and all but vanished here. */
   --color-sidebar-online: #6fcf97;
@@ -178,10 +168,10 @@
    * processing/submitted, verified/completed and rejected/cancelled share a
    * palette on purpose: each pair is the same KIND of state. That is exactly
    * why the label text is not optional. */
-  --color-status-neutral-bg: #eff1ec;
-  --color-status-neutral-fg: #525e59;
-  --color-status-pending-bg: #f5f6f2;
-  --color-status-pending-fg: #525e59;
+  --color-status-neutral-bg: var(--color-surface-subtle);
+  --color-status-neutral-fg: var(--color-ink-secondary);
+  --color-status-pending-bg: var(--color-surface-subtle);
+  --color-status-pending-fg: var(--color-ink-secondary);
   --color-status-processing-bg: #edf2f8;
   --color-status-processing-fg: #476e90;
   --color-status-submitted-bg: #edf2f8;
@@ -419,99 +409,6 @@
 }
 
 /* ---------------------------------------------------------------------------
- * Theme colours — DESIGN.md §5.1
- *
- * The brand, the rail and the greys move. A colour that says something about a
- * record (verified, rejected, owed) is the same in every theme. Each palette keeps the floors stated in
- * `@theme` (lowest across the five: white on primary 8.39:1, white on hover
- * 6.67:1, primary on primary-soft 6.84:1, muted ink on the rail 4.99:1,
- * accent on surface 3.66:1).
- * ------------------------------------------------------------------------- */
-
-@layer base {
-  /* The greys. The default ones lean green, which only looks neutral beside
-   * green, so every other theme shares these instead.
-   *
-   *   ink 12.03:1 · secondary 6.87:1 · muted 5.46:1, 4.92:1 on surface-subtle
-   *   border-strong 3.63:1 on surface · 3.36:1 on canvas · 3.27:1 on subtle */
-  [data-theme] {
-    --color-surface-subtle: color-mix(in srgb, var(--color-primary) 6%, var(--color-surface));
-    --color-border: color-mix(in srgb, var(--color-primary) 13%, var(--color-surface));
-    --color-border-strong: #7e8795;
-    --color-ink: #2f3742;
-    --color-ink-secondary: #525b68;
-    --color-ink-muted: #626a77;
-    --color-ink-disabled: #7a818c;
-    --color-status-neutral-bg: var(--color-surface-subtle);
-    --color-status-neutral-fg: var(--color-ink-secondary);
-    --color-status-pending-bg: var(--color-surface-subtle);
-    --color-status-pending-fg: var(--color-ink-secondary);
-    /* Blue with the same orange: 5.1:1 on white. */
-    --color-chart-1: #2f6fb5;
-  }
-
-  [data-theme="blue"] {
-    --color-primary: var(--color-theme-blue);
-    --color-primary-hover: #265d9f;
-    --color-primary-pressed: #143a68;
-    --color-primary-soft: #dfe9f5;
-    --color-accent: #6486ae;
-    --color-sidebar: var(--color-theme-blue);
-    --color-sidebar-deep: #0c2747;
-    --color-sidebar-ink-muted: #b4cae3;
-    --color-sidebar-border: #2c619f;
-  }
-
-  [data-theme="navy"] {
-    --color-primary: var(--color-theme-navy);
-    --color-primary-hover: #2a406f;
-    --color-primary-pressed: #152341;
-    --color-primary-soft: #e0e5f0;
-    --color-accent: #6f82a8;
-    --color-sidebar: var(--color-theme-navy);
-    --color-sidebar-deep: #0d1629;
-    --color-sidebar-ink-muted: #a3b1cd;
-    --color-sidebar-border: #2e4472;
-  }
-
-  [data-theme="purple"] {
-    --color-primary: var(--color-theme-purple);
-    --color-primary-hover: #5b4297;
-    --color-primary-pressed: #38265f;
-    --color-primary-soft: #e9e4f5;
-    --color-accent: #8a78b8;
-    --color-sidebar: var(--color-theme-purple);
-    --color-sidebar-deep: #20153a;
-    --color-sidebar-ink-muted: #c0b4dd;
-    --color-sidebar-border: #5e4697;
-  }
-
-  [data-theme="plum"] {
-    --color-primary: var(--color-theme-plum);
-    --color-primary-hover: #7e365b;
-    --color-primary-pressed: #4f1e37;
-    --color-primary-soft: #f3e3ea;
-    --color-accent: #ab7089;
-    --color-sidebar: var(--color-theme-plum);
-    --color-sidebar-deep: #2e101f;
-    --color-sidebar-ink-muted: #d9b3c4;
-    --color-sidebar-border: #7f3b5e;
-  }
-
-  [data-theme="graphite"] {
-    --color-primary: var(--color-theme-graphite);
-    --color-primary-hover: #424e5c;
-    --color-primary-pressed: #242c35;
-    --color-primary-soft: #e5e8ec;
-    --color-accent: #7a8796;
-    --color-sidebar: var(--color-theme-graphite);
-    --color-sidebar-deep: #151a20;
-    --color-sidebar-ink-muted: #aab4c0;
-    --color-sidebar-border: #47535f;
-  }
-}
-
-/* ---------------------------------------------------------------------------
  * Base layer
  * ------------------------------------------------------------------------- */
 
@@ -559,6 +456,21 @@
   }
 }
 
+/* A filled blue button (DESIGN.md §19): lit at the top left, deeper at the
+ * bottom right. It is laid over `bg-primary` and lets it through, so hover and
+ * press still fade by changing the colour underneath. White on the lit corner,
+ * its lowest: 5.52:1 at rest, 4.90:1 on hover, 6.51:1 pressed.
+ *
+ * `border-box`, or the fade starts again under a transparent border. */
+@utility bg-button-gradient {
+  background-image: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--color-primary-bright) 45%, transparent),
+    color-mix(in srgb, var(--color-sidebar-deep) 40%, transparent)
+  );
+  background-origin: border-box;
+}
+
 @layer utilities {
   /* The navigation rail's surface (DESIGN.md §5, §14) — the rail and the
    * off-canvas drawer it becomes below the tablet breakpoint, and nothing
@@ -567,11 +479,11 @@
    * cannot drift apart.
    *
    * `background-color` as well as `background-image`: forced-colours mode
-   * and a printed page drop the image and must still find the rail's green
+   * and a printed page drop the image and must still find the rail's blue
    * underneath rather than whatever is behind it.
    *
    * The head holds its colour for the first 40% — the identity block and
-   * the first entries of Operations sit on exactly the green the contrast
+   * the first entries of Operations sit on exactly the blue the contrast
    * figures were measured against — and the descent is weighted into the
    * foot, so it reads as depth under the rail rather than as a wash across
    * it (DESIGN.md §3: considered, not decorated). */
@@ -585,32 +497,8 @@
     );
   }
 
-  /* The sign-in screen's own palette (UI_IMPLEMENTATION_PLAN.md §AM).
-   *
-   * A deep bottle green falling to near-black: more saturated than the
-   * rail's, and darker than the emerald, blue-teal and leaf green tried here
-   * and turned down. It re-points the brand tokens for one subtree, so the
-   * button, the focus ring and the panel move together and no component
-   * names a colour. White is 11.50:1 on `primary` and 9.89:1 on the head of
-   * the panel, which is its lowest: the fade only deepens.
-   *
-   * Only while the theme is the default green: a chosen one is worn here too. */
-  :root:not([data-theme]) .sign-in-palette {
-    --color-primary: #0b4229;
-    --color-primary-hover: #11573a;
-    --color-primary-pressed: #062a19;
-    --color-primary-soft: #d8eadf;
-    --color-sidebar: #0e4d30;
-    --color-sidebar-deep: #03170d;
-
-    /* Crisper on pure white than the canvas-tuned defaults:
-     * ink 17.08:1 · secondary 7.28:1 · placeholder 4.66:1 · control edge 3.19:1 */
-    --color-ink: #0f1f18;
-    --color-ink-secondary: #4b5a53;
-    --color-ink-disabled: #6b7771;
-    --color-border-strong: #87938d;
-  }
-
+  /* The sign-in screen (UI_IMPLEMENTATION_PLAN.md §AM): the application's own
+   * colours, with larger labels and the panel's fade drawn at an angle. */
   .sign-in-palette {
     --text-label: 14px;
   }
@@ -648,11 +536,11 @@
    * indicator owes 3:1 against its own background).
    *
    * The base ring in `@layer base` is `primary`, and `primary` IS `sidebar`
-   * — the same `#173F3A`. Laid on the rail it therefore sits at 1:1 at the
-   * head and 1.45:1 at the foot, so every nav entry, the collapse toggle,
+   * — the same `#1D4E89`. Laid on the rail it therefore sits at 1:1 at the
+   * head and 1.79:1 at the foot, so every nav entry, the collapse toggle,
    * both group headers and the drawer's close button had a keyboard focus
-   * state that could not be seen at all. `sidebar-ink` is 11.61:1 at the
-   * head and 16.81:1 at the foot — the same two figures §14 publishes for
+   * state that could not be seen at all. `sidebar-ink` is 8.39:1 at the
+   * head and 15.03:1 at the foot — the same two figures §14 publishes for
    * white on this surface.
    *
    * Scoped to the rail's surface class, which the rail and the drawer wear

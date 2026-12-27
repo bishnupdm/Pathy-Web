@@ -209,7 +209,7 @@ export function NextInWorklist({
                 breached: searchParams.get("breached") ?? undefined,
                 search: searchParams.get("search") ?? undefined,
               })}
-              className="flex items-center gap-xs rounded-md bg-primary px-lg py-sm text-body text-sidebar-ink transition-colors duration-fast hover:bg-primary-hover"
+              className="flex items-center gap-xs rounded-md bg-primary bg-button-gradient px-lg py-sm text-body text-sidebar-ink transition-colors duration-fast hover:bg-primary-hover"
             >
               Open next
               <ArrowRight aria-hidden="true" className="size-4" />
