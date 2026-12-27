@@ -97,6 +97,9 @@
   --color-warning-soft: #fdf4e3;
   --color-error: #b23a34;
   --color-error-soft: #fbeeed;
+  /* The lit corner of the Sign out button, mixed into `error` by
+   * `bg-exit-gradient`. Alone it is too light for white text. */
+  --color-error-bright: #e0605a;
   --color-info: #476e90;
   --color-info-soft: #edf2f8;
 
@@ -225,6 +228,19 @@
   --color-tile-blue-fg: #476e90;
   --color-tile-teal-bg: #e8f3f1;
   --color-tile-teal-fg: #1b5a53;
+
+  /* --- The welcome (DESIGN.md §25) ----------------------------------------
+   * The gradient and the confetti on the card a new laboratory is greeted
+   * with and on its guide, Getting started: no other screen may take one. None of them means
+   * anything. White is 5.89:1 or better on every stop but the last. */
+  --color-welcome-violet: #54479f;
+  --color-welcome-plum: #9a4585;
+  --color-welcome-coral: #d9785f;
+  --color-confetti-gold: #f4c95d;
+  --color-confetti-coral: #ff9478;
+  --color-confetti-sky: #7cc4f5;
+  --color-confetti-mint: #7fdcb8;
+  --color-confetti-paper: #ffffff;
 
   /* --- Synchronisation status (DESIGN.md §7) -----------------------------
    * Deliberately a separate visual language from business status: the UI
@@ -469,6 +485,50 @@
     color-mix(in srgb, var(--color-sidebar-deep) 40%, transparent)
   );
   background-origin: border-box;
+}
+
+/* The same in a soft red, over `bg-error`, for Sign out. White on the lit
+ * corner, its lowest: 4.53:1. Hover and press deepen it, so it only improves. */
+@utility bg-exit-gradient {
+  background-image: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--color-error-bright) 50%, transparent),
+    transparent
+  );
+  background-origin: border-box;
+}
+
+/* The welcome (DESIGN.md §25), laid over `bg-sidebar-deep`. The greeting is over
+ * the blue of it. */
+@utility bg-welcome {
+  background-image: linear-gradient(
+    115deg,
+    var(--color-sidebar-deep),
+    var(--color-primary) 34%,
+    var(--color-welcome-violet) 62%,
+    var(--color-welcome-plum) 84%,
+    var(--color-welcome-coral)
+  );
+}
+
+/* It falls once, when the card arrives, and never for somebody who has asked
+ * for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .confetti-piece {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: confetti-fall 1.5s cubic-bezier(0.2, 0.6, 0.35, 1) var(--confetti-delay) both;
+  }
+}
+
+@keyframes confetti-fall {
+  from {
+    opacity: 0;
+    transform: translateY(-220px) rotate(-280deg);
+  }
+  30% {
+    opacity: 1;
+  }
 }
 
 @layer utilities {

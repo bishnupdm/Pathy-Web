@@ -80,6 +80,8 @@ export interface RecentPayment {
 export interface DashboardSummary {
   date: string;
   branchIds: string[];
+  /** The first steps, sent to the owner of a new laboratory. */
+  setup?: { details: boolean; tests: boolean; team: boolean; firstCase: boolean };
   orders?: {
     today: number;
     active: number;

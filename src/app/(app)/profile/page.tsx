@@ -1,8 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import { LogOut } from "lucide-react";
 
 import { useAuth } from "@/lib/auth-context";
+import { SignOutDialog } from "@/components/shell/sign-out-dialog";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { AccessCard } from "@/features/profile/access-card";
@@ -41,7 +43,8 @@ import { SecurityCard } from "@/features/profile/security-card";
  * (`nav-items.ts`), and `/profile` is what every bookmark points at.
  */
 export default function ProfilePage() {
-  const { user, signOut } = useAuth();
+  const { user } = useAuth();
+  const [leaving, setLeaving] = useState(false);
 
   // The shell redirects an unauthenticated caller and renders its own screen
   // when no laboratory is selected, so neither is reachable here. Narrowed
@@ -57,7 +60,7 @@ export default function ProfilePage() {
           <Button
             variant="secondary"
             icon={<LogOut aria-hidden="true" className="size-4" />}
-            onClick={() => void signOut()}
+            onClick={() => setLeaving(true)}
           >
             Sign out
           </Button>
@@ -70,6 +73,8 @@ export default function ProfilePage() {
       </div>
 
       <SecurityCard />
+
+      <SignOutDialog open={leaving} onClose={() => setLeaving(false)} />
     </div>
   );
 }

@@ -1,10 +1,12 @@
 "use client";
 
+import { useState } from "react";
 import { Building2, CreditCard, LogOut, UserRound } from "lucide-react";
 
 import { useAuth } from "@/lib/auth-context";
 import { Avatar } from "@/components/ui/avatar";
 import { Menu, MenuChevron, MenuItem, MenuLink, MenuSeparator } from "@/components/ui/menu";
+import { SignOutDialog } from "./sign-out-dialog";
 
 /**
  * Who is signed in, and the way out — docs/DESIGN.md §15, §61.
@@ -42,7 +44,8 @@ import { Menu, MenuChevron, MenuItem, MenuLink, MenuSeparator } from "@/componen
  * so rather than by a permission somebody could be given.
  */
 export function UserMenu() {
-  const { user, signOut, can } = useAuth();
+  const { user, can } = useAuth();
+  const [leaving, setLeaving] = useState(false);
   if (!user) return null;
 
   const tenant = user.activeTenant;
@@ -50,73 +53,76 @@ export function UserMenu() {
   const role = tenant?.roles[0]?.name;
 
   return (
-    <Menu
-      label={`Account: ${name}`}
-      trigger={
-        <>
-          <Avatar name={user.name} email={user.email} />
-          <span className="hidden max-w-[180px] flex-col items-start leading-tight tablet:flex">
-            <span className="max-w-full truncate font-medium text-ink">{name}</span>
-            {role ? (
-              <span className="max-w-full truncate text-caption text-ink-muted">{role}</span>
-            ) : null}
-          </span>
-          <MenuChevron />
-        </>
-      }
-    >
-      <div className="w-72 max-w-full">
-        <div className="flex items-center gap-md px-lg pt-md pb-lg">
-          <Avatar name={user.name} email={user.email} size="lg" />
-          <div className="min-w-0">
-            <p className="truncate text-body font-semibold text-ink">{name}</p>
-            {user.name ? (
-              <p className="truncate text-small text-ink-secondary">{user.email}</p>
-            ) : null}
-            {role ? <p className="truncate text-caption text-ink-muted">{role}</p> : null}
+    <>
+      <Menu
+        label={`Account: ${name}`}
+        trigger={
+          <>
+            <Avatar name={user.name} email={user.email} />
+            <span className="hidden max-w-[180px] flex-col items-start leading-tight tablet:flex">
+              <span className="max-w-full truncate font-medium text-ink">{name}</span>
+              {role ? (
+                <span className="max-w-full truncate text-caption text-ink-muted">{role}</span>
+              ) : null}
+            </span>
+            <MenuChevron />
+          </>
+        }
+      >
+        <div className="w-72 max-w-full">
+          <div className="flex items-center gap-md px-lg pt-md pb-lg">
+            <Avatar name={user.name} email={user.email} size="lg" />
+            <div className="min-w-0">
+              <p className="truncate text-body font-semibold text-ink">{name}</p>
+              {user.name ? (
+                <p className="truncate text-small text-ink-secondary">{user.email}</p>
+              ) : null}
+              {role ? <p className="truncate text-caption text-ink-muted">{role}</p> : null}
+            </div>
           </div>
+
+          {tenant ? (
+            <dl className="mx-lg mb-md grid grid-cols-[auto_1fr] gap-x-lg gap-y-xs rounded-md bg-surface-subtle px-md py-sm text-caption">
+              <dt className="text-ink-muted">Lab ID</dt>
+              <dd className="truncate text-right font-mono text-ink">{tenant.tenantCode}</dd>
+              <dt className="text-ink-muted">
+                {tenant.branches.length === 1 ? "Branch" : "Branches"}
+              </dt>
+              <dd className="truncate text-right text-ink">{branchSummary(tenant.branches)}</dd>
+            </dl>
+          ) : null}
+
+          <MenuSeparator />
+
+          <MenuLink href="/profile">
+            <UserRound aria-hidden="true" className={ICON} />
+            My account
+          </MenuLink>
+
+          {can("tenant:read") ? (
+            <MenuLink href="/settings/account">
+              <Building2 aria-hidden="true" className={ICON} />
+              Lab account
+            </MenuLink>
+          ) : null}
+
+          {tenant?.isOwner ? (
+            <MenuLink href="/settings/plan">
+              <CreditCard aria-hidden="true" className={ICON} />
+              Plan and payments
+            </MenuLink>
+          ) : null}
+
+          <MenuSeparator />
+
+          <MenuItem tone="danger" onSelect={() => setLeaving(true)}>
+            <LogOut aria-hidden="true" className="size-4 shrink-0" />
+            Sign out
+          </MenuItem>
         </div>
-
-        {tenant ? (
-          <dl className="mx-lg mb-md grid grid-cols-[auto_1fr] gap-x-lg gap-y-xs rounded-md bg-surface-subtle px-md py-sm text-caption">
-            <dt className="text-ink-muted">Lab ID</dt>
-            <dd className="truncate text-right font-mono text-ink">{tenant.tenantCode}</dd>
-            <dt className="text-ink-muted">
-              {tenant.branches.length === 1 ? "Branch" : "Branches"}
-            </dt>
-            <dd className="truncate text-right text-ink">{branchSummary(tenant.branches)}</dd>
-          </dl>
-        ) : null}
-
-        <MenuSeparator />
-
-        <MenuLink href="/profile">
-          <UserRound aria-hidden="true" className={ICON} />
-          My account
-        </MenuLink>
-
-        {can("tenant:read") ? (
-          <MenuLink href="/settings/account">
-            <Building2 aria-hidden="true" className={ICON} />
-            Lab account
-          </MenuLink>
-        ) : null}
-
-        {tenant?.isOwner ? (
-          <MenuLink href="/settings/plan">
-            <CreditCard aria-hidden="true" className={ICON} />
-            Plan and payments
-          </MenuLink>
-        ) : null}
-
-        <MenuSeparator />
-
-        <MenuItem tone="danger" onSelect={() => void signOut()}>
-          <LogOut aria-hidden="true" className="size-4 shrink-0" />
-          Sign out
-        </MenuItem>
-      </div>
-    </Menu>
+      </Menu>
+      <SignOutDialog open={leaving} onClose={() => setLeaving(false)} />
+    </>
   );
 }
 

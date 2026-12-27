@@ -24,6 +24,7 @@ import type { QueueRow } from "@/features/dashboard/queue-panel";
 import { derivePersona, metricRank, orderBy, panelRank } from "@/features/dashboard/use-persona";
 import type { PanelKey } from "@/features/dashboard/use-persona";
 import type { DashboardSummary } from "@/features/dashboard/types";
+import { WelcomeCard } from "@/features/dashboard/welcome-card";
 import { describeAction } from "@/features/activity/describe";
 import type { ActivityEntry } from "@/features/activity/describe";
 import { METHOD_LABEL } from "@/features/billing/types";
@@ -57,8 +58,8 @@ function waitingFor(iso: string): string {
  *
  * Asked for directly, 2026-12-26; there were none before. They read the
  * Business endpoints, so they need `business:read`, and nothing waits for them:
- * the rest of the page is drawn first. There is no greeting: the date is
- * context, and it stays.
+ * the rest of the page is drawn first. Only the owner of a new laboratory is
+ * greeted (`WelcomeCard`): the date is context, and it stays.
  *
  * ## Absent is not empty
  *
@@ -382,6 +383,8 @@ export default function DashboardPage() {
           </time>
         }
       />
+
+      {summary.setup ? <WelcomeCard setup={summary.setup} /> : null}
 
       {summary.branchIds.length === 0 ? (
         <Alert tone="info" title="No branch access">

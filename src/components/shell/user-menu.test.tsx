@@ -45,7 +45,24 @@ describe("the account menu", () => {
     expect(screen.getByText("asha@lab.test")).toBeTruthy();
     expect(screen.getByText("DEMO00001")).toBeTruthy();
     expect(screen.getByText("Andheri")).toBeTruthy();
-    fireEvent.click(screen.getByRole("menuitem", { name: "Sign out" }));
+  });
+
+  it("asks before signing out, and stays when told to", () => {
+    render(<UserMenu />);
+    const ask = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Account: Asha Rao" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Sign out" }));
+    };
+
+    ask();
+    expect(signOut).not.toHaveBeenCalled();
+    expect(document.activeElement?.textContent).toBe("Stay signed in");
+    fireEvent.click(screen.getByRole("button", { name: "Stay signed in" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(signOut).not.toHaveBeenCalled();
+
+    ask();
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     expect(signOut).toHaveBeenCalledOnce();
   });
 

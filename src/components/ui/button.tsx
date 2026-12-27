@@ -1,6 +1,6 @@
 import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
 
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "destructive";
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "destructive" | "exit";
 export type ButtonSize = "sm" | "md" | "lg";
 
 /**
@@ -21,6 +21,10 @@ const VARIANTS: Record<ButtonVariant, string> = {
   secondary: "border border-border-strong bg-surface text-ink hover:bg-surface-subtle",
   ghost: "text-ink-secondary hover:bg-surface-subtle hover:text-ink",
   destructive: "bg-error text-surface hover:bg-error/90 active:bg-error/80",
+  /** Signing out: a soft red, because it is a way out and destroys nothing. */
+  exit:
+    "bg-error bg-exit-gradient text-surface hover:bg-[color-mix(in_srgb,var(--color-error),black_12%)] " +
+    "active:bg-[color-mix(in_srgb,var(--color-error),black_24%)]",
 };
 
 /**

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 import DashboardPage from "@/app/(app)/dashboard/page";
 import type { ActivityEntry } from "@/features/activity/describe";
@@ -212,5 +212,48 @@ describe("the dashboard body", () => {
     expect(screen.queryByText("Billed today")).toBeNull();
     expect(screen.queryByRole("heading", { name: "Business" })).toBeNull();
     expect(asked.filter((path) => /business|invoices/.test(path))).toEqual([]);
+  });
+});
+
+describe("a new laboratory's welcome", () => {
+  const setup = { details: true, tests: false, team: false, firstCase: false };
+  const heading = () => screen.queryByRole("heading", { name: /^Welcome to/ });
+
+  afterEach(() => window.localStorage.clear());
+
+  it("greets nobody the server sent no steps for", async () => {
+    summary = { ...base, orders: { today: 0, active: 0, urgent: [] } };
+    render(<DashboardPage />);
+    expect(await screen.findByText("Cases today")).toBeTruthy();
+    expect(heading()).toBeNull();
+  });
+
+  it("says what is done and opens the screen for what is left", async () => {
+    summary = { ...base, setup };
+    render(<DashboardPage />);
+
+    expect(await screen.findByText(/1 of 4 steps done/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: /your lab's details.*Done/ })).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Add your tests/ }).getAttribute("href")).toBe(
+      "/master-data/tests",
+    );
+  });
+
+  it("stays, and says so, when everything is done", async () => {
+    summary = { ...base, setup: { details: true, tests: true, team: true, firstCase: true } };
+    render(<DashboardPage />);
+    expect(await screen.findByText(/All four steps are done/)).toBeTruthy();
+  });
+
+  it("stays closed once it is closed", async () => {
+    summary = { ...base, setup };
+    const { unmount } = render(<DashboardPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Close this welcome" }));
+    expect(heading()).toBeNull();
+
+    unmount();
+    render(<DashboardPage />);
+    expect(await screen.findByText("Dashboard")).toBeTruthy();
+    expect(heading()).toBeNull();
   });
 });

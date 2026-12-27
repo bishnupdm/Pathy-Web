@@ -53,7 +53,7 @@ export function ConfirmDialog({
   /** Repeats the verb. Never "OK". */
   confirmLabel: string;
   cancelLabel?: string;
-  tone?: "primary" | "destructive";
+  tone?: "primary" | "destructive" | "exit";
   busy?: boolean;
   busyLabel?: string;
   /** A refusal that came back from the server, shown in place. */

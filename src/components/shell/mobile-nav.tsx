@@ -98,7 +98,9 @@ export function MobileNav({
         >
           {groups.map((group) => (
             <div key={group.id} className="flex shrink-0 flex-col gap-[2px]">
-              <p className={"flex h-7 items-center px-sm " + NAV_HEADING}>{group.label}</p>
+              {group.label === undefined ? null : (
+                <p className={"flex h-7 items-center px-sm " + NAV_HEADING}>{group.label}</p>
+              )}
               {group.items.map((item) => {
                 const Icon = item.icon;
                 const active = isActive(pathname, item.href);

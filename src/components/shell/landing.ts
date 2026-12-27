@@ -101,6 +101,8 @@ function preferred(persona: Persona, can: (permission: string) => boolean): read
 /** Every navigation entry, in declared order: operations, then settings. */
 const ALL_ITEMS: readonly NavItem[] = NAV_GROUPS.flatMap((group) => [...group.items]);
 
+const GUIDE = "/getting-started";
+
 const ITEM_BY_HREF = new Map(ALL_ITEMS.map((item) => [item.href, item]));
 
 /**
@@ -127,7 +129,9 @@ export function landingPath(can: (permission: string) => boolean): string | null
     // Named, because `Cases` sits above it in the rail: where an entry is
     // placed there should not move anybody's first screen.
     "/patients",
-    ...ALL_ITEMS.map((item) => item.href),
+    ...ALL_ITEMS.map((item) => item.href).filter((href) => href !== GUIDE),
+    // First in the menu and last here: it is a guide, not where a day starts.
+    GUIDE,
   ];
 
   for (const href of candidates) {

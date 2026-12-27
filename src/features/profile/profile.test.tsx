@@ -289,10 +289,12 @@ describe("ProfilePage", () => {
     });
   });
 
-  it("signs out through the shared session action", async () => {
+  it("asks, then signs out through the shared session action", async () => {
     render(<ProfilePage />);
 
-    screen.getByRole("button", { name: "Sign out" }).click();
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(signOut).not.toHaveBeenCalled();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Sign out" }));
     expect(signOut).toHaveBeenCalledTimes(1);
   });
 

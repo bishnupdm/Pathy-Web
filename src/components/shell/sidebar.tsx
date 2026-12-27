@@ -221,7 +221,7 @@ export function Sidebar({
                     : "mt-lg")
               }
             >
-              {collapsed ? (
+              {group.label === undefined ? null : collapsed ? (
                 <p className="sr-only-label">{group.label}</p>
               ) : group.collapsible ? (
                 <button

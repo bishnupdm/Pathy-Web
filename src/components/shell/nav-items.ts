@@ -15,6 +15,7 @@ import {
   Handshake,
   Hourglass,
   LayoutDashboard,
+  ListChecks,
   Package,
   PackageCheck,
   PackageOpen,
@@ -101,6 +102,20 @@ export interface NavItem {
    */
   badge?: "worklist" | "reports" | "deliveries";
 }
+
+/**
+ * The way from an empty laboratory to a first report (§BD), above everything by
+ * explicit instruction. For whoever sets a laboratory up, so nobody at the
+ * counter or the bench sees it.
+ */
+export const START: readonly NavItem[] = [
+  {
+    href: "/getting-started",
+    label: "Getting started",
+    permission: "tenant:manage",
+    icon: ListChecks,
+  },
+];
 
 export const OPERATIONS: readonly NavItem[] = [
   // First, and the landing route: it exists to stop the day beginning with
@@ -313,8 +328,9 @@ export const ADMINISTRATION: readonly NavItem[] = [
 ];
 
 export interface NavGroup {
-  id: "operations" | "business" | "master-data" | "administration";
-  label: string;
+  id: "start" | "operations" | "business" | "master-data" | "administration";
+  /** Absent over a single entry, which its own name already heads. */
+  label?: string;
   items: readonly NavItem[];
   /**
    * Whether the group starts collapsed once the user is working elsewhere.
@@ -324,6 +340,7 @@ export interface NavGroup {
 }
 
 export const NAV_GROUPS: readonly NavGroup[] = [
+  { id: "start", items: START, collapsible: false },
   { id: "operations", label: "Operations", items: OPERATIONS, collapsible: false },
   { id: "business", label: "Business", items: BUSINESS, collapsible: true },
   // "Laboratory settings", not "Master data": the people who open this group
