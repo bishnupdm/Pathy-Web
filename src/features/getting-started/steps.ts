@@ -104,7 +104,7 @@ export const PARTS: readonly { title: string; about: string; steps: readonly Ste
         why: "A bill is made by choosing from this list, at the prices you set here.",
         how: [
           "For one test, press New test and give it a name, code, department and price.",
-          "Open the test and press Add parameter for each value you report.",
+          "On its Parameters tab, press Add parameter for each value you report.",
           "For many tests, press Bulk import and choose a file instead.",
         ],
         action: "Open Tests",
@@ -117,13 +117,13 @@ export const PARTS: readonly { title: string; about: string; steps: readonly Ste
         title: "Check your tests and prices",
         why: "A test priced at 0.00 is billed at nothing, and one with no specimen type cannot be ordered.",
         how: [
-          "Open Tests and read down the Price column. Press Edit to change a price.",
-          "In the Specimen column, press Edit on any test that says Not configured and choose its specimen type.",
-          "Press Configure on a test to check its parameters and normal ranges.",
-          "Press Retire on any test you do not offer.",
+          "Open Tests. Under Show, Needs attention lists the ones with no price or no specimen.",
+          "Press a test, then Edit, and fill in what is missing.",
+          "On its Parameters tab, check the normal ranges.",
+          "Under Show, choose Active to read down all your prices. Retire any test you do not offer.",
         ],
         action: "Open Tests",
-        href: "/master-data/tests",
+        href: "/master-data/tests?show=ATTENTION",
         permission: "masterdata:manage",
       },
       {

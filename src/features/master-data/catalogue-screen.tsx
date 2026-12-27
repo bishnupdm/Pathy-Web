@@ -9,7 +9,6 @@ import { useAuth } from "@/lib/auth-context";
 import { useToast } from "@/lib/use-toast";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DataTable, EmptyState } from "@/components/ui/data-table";
 import type { Column } from "@/components/ui/data-table";
 import { Drawer } from "@/components/ui/drawer";
@@ -20,6 +19,7 @@ import { Pagination } from "@/components/ui/pagination";
 import { SearchInput } from "@/components/ui/search-input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { StatusBadge } from "@/components/status-badge";
+import { RetireDialog } from "./retire-dialog";
 import { useCatalogue } from "./use-catalogue";
 import type { CatalogueRecord, StatusFilter } from "./use-catalogue";
 
@@ -58,38 +58,19 @@ export interface ExtraField {
    * so, and omitting it makes the control one-way.
    */
   clearable?: boolean;
-  /**
-   * Required only in some states of the form — read from the whole form
-   * rather than declared up front.
-   *
-   * A test's specimen type is the case this exists for: it is mandatory when
-   * the test says it needs a specimen and meaningless when it says it does
-   * not, and the two are a sibling field away. The server refuses the
-   * incomplete pair either way (`assertSpecimenStated`); this is what puts
-   * the requirement on screen while somebody is still filling the drawer in,
-   * instead of after a refused save.
-   *
-   * Unlike `required`, it does **not** remove the blank option. A select with
-   * no blank option shows its first value, so removing it here would silently
-   * adopt a specimen type nobody chose — the opposite of asking for one. The
-   * field is marked, and said to be missing, and left unset.
-   */
-  requiredWhen?: (form: Record<string, string>) => boolean;
-  /** The message shown under a `requiredWhen` field that is still blank. */
-  requiredMessage?: string;
 }
 
 /**
  * The shared master-data screen: search, dense table, drawer editor.
  *
- * **Nine routes render this one component** — departments, sample types,
- * containers, packages, doctors, organisms, antibiotics, narrative templates
- * and tests — because they differ only in their extra fields. A change here
- * is a change to all nine, which is the leverage and also the risk
+ * **Eight routes render this one component** — departments, sample types,
+ * containers, packages, doctors, organisms, antibiotics and narrative
+ * templates — because they differ only in their extra fields. A change here
+ * is a change to all eight, which is the leverage and also the risk
  * (docs/UI_IMPLEMENTATION_PLAN.md UI-10 risk row: walk them all).
  *
- * Tests additionally have a configuration page of their own, linked from
- * the row, because parameters and reference ranges are not fields.
+ * Tests have a list and a page of their own (`tests-screen.tsx`), because
+ * parameters and reference ranges are not fields.
  *
  * ## Retiring, never deleting
  *
@@ -112,7 +93,6 @@ export function CatalogueScreen<T extends CatalogueRecord>({
   columns,
   extraFields = [],
   hasCode = true,
-  secondaryAction,
 }: {
   resource: string;
   title: string;
@@ -122,14 +102,6 @@ export function CatalogueScreen<T extends CatalogueRecord>({
   columns?: readonly Column<T>[];
   extraFields?: readonly ExtraField[];
   hasCode?: boolean;
-  /**
-   * An extra header action, shown only to someone who may manage the
-   * resource — tests link to their bulk import this way.
-   *
-   * Nine routes render this component, so it is additive and optional: the
-   * eight that pass nothing are unchanged by its existence.
-   */
-  secondaryAction?: React.ReactNode;
 }) {
   const { can } = useAuth();
   const toast = useToast();
@@ -324,7 +296,6 @@ export function CatalogueScreen<T extends CatalogueRecord>({
       <PageHeader
         title={title}
         description={description}
-        secondaryAction={canManage ? secondaryAction : undefined}
         action={
           canManage ? (
             <Button
@@ -425,28 +396,8 @@ export function CatalogueScreen<T extends CatalogueRecord>({
         onPageChange={list.setPage}
       />
 
-      {/* Retirement is confirmed, and the consequence is stated rather than
-          implied: this is configuration the whole laboratory orders
-          against (docs/DESIGN.md §44, §45). It is a modal and not a second
-          drawer — nothing else is open behind it. */}
-      <ConfirmDialog
-        open={retiring !== null}
-        title={`Retire ${retiring?.name ?? ""}?`}
-        tone="destructive"
-        consequence={
-          <div className="flex flex-col gap-sm">
-            <p className="text-body text-ink">
-              It stops appearing anywhere new work is created, from the moment you confirm.
-            </p>
-            <ul className="flex list-inside list-disc flex-col gap-xs text-small text-ink-secondary">
-              <li>Existing cases, samples, results and reports keep pointing at it, unchanged.</li>
-              <li>It stays in this list under Retired, and can be reinstated at any time.</li>
-              <li>Nothing is deleted — history has to keep resolving.</li>
-            </ul>
-          </div>
-        }
-        confirmLabel="Retire"
-        busyLabel="Retiring…"
+      <RetireDialog
+        name={retiring?.name ?? null}
         busy={saving}
         error={statusError}
         onConfirm={() => retiring && void toggleStatus(retiring)}
@@ -514,7 +465,6 @@ export function CatalogueScreen<T extends CatalogueRecord>({
             <ExtraFieldControl
               key={field.name}
               field={field}
-              form={form}
               value={form[field.name] ?? ""}
               onChange={(value) => setForm({ ...form, [field.name]: value })}
             />
@@ -549,35 +499,22 @@ export function CatalogueScreen<T extends CatalogueRecord>({
  */
 function ExtraFieldControl({
   field,
-  form,
   value,
   onChange,
 }: {
   field: ExtraField;
-  /**
-   * The whole form, for `requiredWhen` — the only thing that reads a sibling
-   * field. Passed rather than lifted into a context: one field type needs it
-   * and the drawer is a single component away.
-   */
-  form: Record<string, string>;
   value: string;
   onChange: (value: string) => void;
 }) {
   if (field.type === "select") {
-    const conditionallyRequired = field.requiredWhen?.(form) ?? false;
-
     return (
       <SelectField
         label={field.label}
         hint={field.hint}
-        required={field.required ?? conditionallyRequired}
-        // Stated while the drawer is still open, so the save is not the
-        // first time anybody hears about it.
-        error={conditionallyRequired && value === "" ? field.requiredMessage : undefined}
+        required={field.required}
         value={value}
         onChange={(event) => onChange(event.target.value)}
       >
-        {/* Keyed on the static `required` alone — see `requiredWhen`. */}
         {field.required ? null : <option value="">—</option>}
         {(field.options ?? []).map((option) => (
           <option key={option.value} value={option.value}>

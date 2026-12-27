@@ -170,7 +170,7 @@ function AddReferrer({
       setName("");
       setRegistration("");
       setPhone("");
-      onCreated({ value: created.id, label: created.name });
+      onCreated({ value: created.id, label: created.name, name: created.name, retired: false });
     } catch (caught) {
       setError(
         caught instanceof ApiError ? caught.message : "Could not add that referrer. Try again.",

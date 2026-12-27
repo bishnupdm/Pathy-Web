@@ -115,6 +115,12 @@ export default function SignupPage() {
     </Link>
   );
 
+  const prices = (
+    <Link href="/pricing" className={SIGN_IN_LINK}>
+      See plans and prices
+    </Link>
+  );
+
   if (sent) {
     return (
       <SignInFrame title="Check your email" description="The link works once, for 24 hours.">
@@ -137,7 +143,10 @@ export default function SignupPage() {
   if (open === false) {
     return (
       <SignInFrame title="Sign-up is not open" description="New laboratories cannot join just now.">
-        <div className={SIGN_IN_FORM}>{back}</div>
+        <div className={SIGN_IN_FORM}>
+          {prices}
+          {back}
+        </div>
       </SignInFrame>
     );
   }
@@ -173,9 +182,7 @@ export default function SignupPage() {
         >
           Email me a link
         </Button>
-        <Link href="/pricing" className={SIGN_IN_LINK}>
-          See plans and prices
-        </Link>
+        {prices}
         {back}
       </form>
     </SignInFrame>

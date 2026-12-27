@@ -10,6 +10,7 @@ import { QuickBillButton } from "./quick-bill";
 import { isActive, isVisible, NAV_GROUPS } from "./nav-items";
 import { MenuLink } from "./menu-link";
 import { NAV_HEADING, navIconTone, navRowTone } from "./nav-row";
+import { RailArt } from "./rail-art";
 import { tenantIdentity } from "./tenant-identity";
 import { ConnectionIndicator } from "./connection-indicator";
 
@@ -69,8 +70,10 @@ export function MobileNav({
         aria-modal="true"
         aria-label="Navigation"
         tabIndex={-1}
-        className="relative flex h-full w-[280px] max-w-[85vw] flex-col bg-sidebar-gradient shadow-dialog outline-none"
+        className="relative flex h-full w-[280px] max-w-[85vw] flex-col overflow-hidden bg-sidebar-gradient shadow-dialog outline-none"
       >
+        <RailArt className="bottom-[42px]" />
+
         <div className="flex shrink-0 items-center justify-between gap-sm border-b border-sidebar-border px-md py-md">
           <div className="min-w-0">
             <BrandLockup wordmark />
@@ -94,7 +97,7 @@ export function MobileNav({
 
         <nav
           aria-label="Main navigation"
-          className="sidebar-scroll flex min-h-0 flex-1 flex-col gap-lg overflow-y-auto px-sm pt-sm pb-lg"
+          className="sidebar-scroll relative flex min-h-0 flex-1 flex-col gap-lg overflow-y-auto px-sm pt-sm pb-lg"
         >
           {groups.map((group) => (
             <div key={group.id} className="flex shrink-0 flex-col gap-[2px]">
@@ -127,7 +130,7 @@ export function MobileNav({
           ))}
         </nav>
 
-        <div className="shrink-0 border-t border-sidebar-border px-lg py-md">
+        <div className="relative shrink-0 border-t border-sidebar-border px-lg py-md">
           <ConnectionIndicator rail />
         </div>
       </div>

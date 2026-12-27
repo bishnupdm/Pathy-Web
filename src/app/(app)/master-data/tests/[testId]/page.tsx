@@ -1,12 +1,14 @@
 "use client";
 
-import { use, useCallback, useEffect, useState } from "react";
+import { use, useState } from "react";
 import { FlaskConical, Plus } from "lucide-react";
 
 import { ApiError, apiData } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
 import { formatDecimal } from "@/lib/format";
+import { useApi } from "@/lib/use-api";
 import { useToast } from "@/lib/use-toast";
+import { useUrlFilter } from "@/lib/use-url-filter";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { DescriptionList, Fact } from "@/components/ui/description-list";
@@ -18,6 +20,11 @@ import { DetailSkeleton } from "@/components/ui/skeleton";
 import { Surface } from "@/components/ui/surface";
 import { TabPanel, Tabs } from "@/components/ui/tabs";
 import { StatusBadge } from "@/components/status-badge";
+import { oneOf } from "@/features/business/period";
+import { RetireDialog } from "@/features/master-data/retire-dialog";
+import { TestDetails } from "@/features/master-data/test-details";
+import { RESULT_TYPE_LABEL } from "@/features/master-data/test-record";
+import type { TestRecord } from "@/features/master-data/test-record";
 import { TestTemplates } from "@/features/master-data/test-templates";
 
 interface ReferenceRange {
@@ -54,35 +61,38 @@ interface TestParameter {
   referenceRanges: ReferenceRange[];
 }
 
-interface TestDetail {
-  id: string;
-  name: string;
-  code: string;
-  status: "ACTIVE" | "INACTIVE";
-  price: string;
-  resultType: "QUANTITATIVE" | "MICROBIOLOGY" | "NARRATIVE";
-  method: string | null;
+interface TestDetail extends TestRecord {
   parameters: TestParameter[];
 }
 
-const RESULT_TYPE_LABEL: Record<TestDetail["resultType"], string> = {
-  QUANTITATIVE: "Quantitative",
-  MICROBIOLOGY: "Microbiology",
-  NARRATIVE: "Narrative",
-};
-
 const DATA_TYPE_LABEL: Record<TestParameter["dataType"], string> = {
-  NUMERIC: "Numeric",
+  NUMERIC: "Number",
   TEXT: "Text",
-  OPTION: "Option",
-  BOOLEAN: "Boolean",
+  OPTION: "Choice from a list",
+  BOOLEAN: "Yes or no",
 };
 
-type Tab = "parameters" | "templates";
+const GROUP_LABEL: Record<string, string> = {
+  ANY: "All patients",
+  MALE: "Male",
+  FEMALE: "Female",
+  OTHER: "Other",
+};
+
+/** `" · 18 years and over"`, or nothing where every age is meant. */
+function agesOf({ ageMin, ageMax, ageUnit }: ReferenceRange): string {
+  const unit = `${ageUnit.toLowerCase()}s`;
+  if (ageMax !== null) return ` · ${String(ageMin ?? 0)}–${String(ageMax)} ${unit}`;
+  return ageMin === null ? "" : ` · ${String(ageMin)} ${unit} and over`;
+}
+
+/** On the address, and Back still leaves the test in one press. */
+const tabOf = oneOf("details", "parameters", "templates");
+type Tab = ReturnType<typeof tabOf>;
 
 /**
- * A test's parameters, their options and their reference ranges —
- * docs/UI_IMPLEMENTATION_PLAN.md §F.20, §F.21.
+ * Everything about one test: its own facts, its parameters with their normal
+ * ranges, and its wording — docs/UI_IMPLEMENTATION_PLAN.md §F.20, §F.21, §BE.
  *
  * ## A list and a detail, not a stack
  *
@@ -97,7 +107,7 @@ type Tab = "parameters" | "templates";
  * Publishing a revision supersedes the current range and keeps the old one,
  * so a result reported last year can still be reprinted with the
  * interpretation it was given (docs/DATABASE.md §13, §43). The screen says
- * so plainly — "Save" would imply otherwise — and the superseded versions
+ * so plainly — "Save" would imply otherwise — and the earlier ones
  * are available behind a disclosure rather than hidden, because "when did
  * this change" is the question an audit asks.
  *
@@ -111,10 +121,12 @@ export default function TestDetailPage({ params }: { params: Promise<{ testId: s
   const toast = useToast();
   const canManage = can("masterdata:manage");
 
-  const [test, setTest] = useState<TestDetail | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<Tab>("parameters");
+  const {
+    data: test,
+    error,
+    loading,
+  } = useApi<TestDetail>(can("masterdata:read") ? `/api/v1/tests/${testId}` : null);
+  const [tab, setTab] = useUrlFilter<Tab>("tab", tabOf, { history: "replace" });
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const [addingParameter, setAddingParameter] = useState(false);
@@ -122,35 +134,26 @@ export default function TestDetailPage({ params }: { params: Promise<{ testId: s
   const [form, setForm] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  /** Bumped to refetch after a mutation. */
-  const [refreshToken, setRefreshToken] = useState(0);
+  const [retiring, setRetiring] = useState(false);
+  const [statusError, setStatusError] = useState<string | null>(null);
 
-  const reload = useCallback(() => setRefreshToken((token) => token + 1), []);
-
-  /**
-   * Fetched directly in the effect, with state touched only once it
-   * resolves — a synchronous loading flag here would cascade a render
-   * before the request began. `active` discards a response that arrives
-   * after the component moved on.
-   */
-  useEffect(() => {
-    const controller = new AbortController();
-
-    apiData<TestDetail>(`/api/v1/tests/${testId}`, { signal: controller.signal })
-      .then((detail) => {
-        if (controller.signal.aborted) return;
-        setTest(detail);
-        setError(null);
-        setLoading(false);
-      })
-      .catch((caught: unknown) => {
-        if (controller.signal.aborted) return;
-        setError(caught instanceof ApiError ? caught.message : "Could not load this test.");
-        setLoading(false);
-      });
-
-    return () => controller.abort();
-  }, [testId, refreshToken]);
+  async function setStatus(status: TestRecord["status"], done: string): Promise<void> {
+    setSaving(true);
+    setStatusError(null);
+    try {
+      await apiData(`/api/v1/tests/${testId}/status`, { method: "PUT", body: { status } });
+      setRetiring(false);
+      toast.success(done);
+    } catch (caught) {
+      setStatusError(
+        caught instanceof ApiError
+          ? caught.message
+          : "Could not change this test. Check the connection and try again.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
 
   /**
    * `booleans` names fields the form holds as strings but the API expects
@@ -178,7 +181,6 @@ export default function TestDetailPage({ params }: { params: Promise<{ testId: s
       setAddingParameter(false);
       setRangeFor(null);
       setForm({});
-      reload();
       toast.success(done);
     } catch (caught) {
       setFormError(caught instanceof ApiError ? caught.message : "Could not save.");
@@ -189,15 +191,17 @@ export default function TestDetailPage({ params }: { params: Promise<{ testId: s
 
   if (loading) return <DetailSkeleton label="Loading the test" />;
 
-  if (error) {
+  if (!test) {
     return (
       <Alert tone="error" title="Test not available">
-        {error}
+        {error instanceof ApiError
+          ? error.message
+          : can("masterdata:read")
+            ? "Could not load this test."
+            : "You do not have permission to view it. An administrator can grant it."}
       </Alert>
     );
   }
-
-  if (!test) return null;
 
   /**
    * The parameter being read.
@@ -219,12 +223,22 @@ export default function TestDetailPage({ params }: { params: Promise<{ testId: s
             {test.status === "ACTIVE" ? "Active" : "Retired"}
           </StatusBadge>
         }
-        meta={
-          <>
-            <span className="font-mono">{test.code}</span>
-            <span>{RESULT_TYPE_LABEL[test.resultType]}</span>
-            {test.method ? <span>{test.method}</span> : null}
-          </>
+        meta={<span className="font-mono">{test.code}</span>}
+        secondaryAction={
+          canManage ? (
+            <Button
+              type="button"
+              disabled={saving}
+              // Retiring asks first; undoing it needs no ceremony.
+              onClick={() =>
+                test.status === "ACTIVE"
+                  ? setRetiring(true)
+                  : void setStatus("ACTIVE", `${test.name} reinstated`)
+              }
+            >
+              {test.status === "ACTIVE" ? "Retire" : "Reinstate"}
+            </Button>
+          ) : undefined
         }
         action={
           canManage && tab === "parameters" ? (
@@ -244,17 +258,24 @@ export default function TestDetailPage({ params }: { params: Promise<{ testId: s
         }
       />
 
+      {statusError && !retiring ? <Alert tone="error">{statusError}</Alert> : null}
+
       <Tabs<Tab>
-        label="Test configuration"
+        label="About this test"
         value={tab}
         onChange={setTab}
         tabs={[
+          { value: "details", label: "Details" },
           { value: "parameters", label: "Parameters", count: test.parameters.length },
           { value: "templates", label: "Templates" },
         ]}
       />
 
-      {tab === "parameters" ? (
+      {tab === "details" ? (
+        <TabPanel>
+          <TestDetails test={test} canManage={canManage} />
+        </TabPanel>
+      ) : tab === "parameters" ? (
         <TabPanel>
           {test.parameters.length === 0 ? (
             <Surface level="outline" className="px-xxl py-huge">
@@ -263,8 +284,8 @@ export default function TestDetailPage({ params }: { params: Promise<{ testId: s
                 title="This test has no parameters yet."
                 description={
                   test.resultType === "QUANTITATIVE"
-                    ? "Until one exists there is nothing to enter a result against."
-                    : `A ${RESULT_TYPE_LABEL[test.resultType].toLowerCase()} test reports without parameters, so this may be deliberate.`
+                    ? "Add one for each value you report, such as Haemoglobin."
+                    : `Its result type is ${RESULT_TYPE_LABEL[test.resultType]}, which needs none.`
                 }
               />
             </Surface>
@@ -278,10 +299,7 @@ export default function TestDetailPage({ params }: { params: Promise<{ testId: s
 
               {selected ? (
                 <ParameterDetail
-                  // Remounted per parameter, so the fetched history and the
-                  // disclosure state start fresh without an effect writing
-                  // them back — which the React Compiler lint rejects, and
-                  // rightly: it is a cascading render.
+                  // Remounted per parameter, so the disclosure starts closed.
                   key={selected.id}
                   testId={testId}
                   parameter={selected}
@@ -301,6 +319,17 @@ export default function TestDetailPage({ params }: { params: Promise<{ testId: s
           <TestTemplates testId={testId} canManage={canManage} />
         </TabPanel>
       )}
+
+      <RetireDialog
+        name={retiring ? test.name : null}
+        busy={saving}
+        error={statusError}
+        onConfirm={() => void setStatus("INACTIVE", `${test.name} retired`)}
+        onClose={() => {
+          setRetiring(false);
+          setStatusError(null);
+        }}
+      />
 
       <Drawer
         open={addingParameter}
@@ -344,24 +373,23 @@ export default function TestDetailPage({ params }: { params: Promise<{ testId: s
           <TextField
             label="Code"
             required
-            hint="Referenced by a formula in brackets — [ALB]."
+            hint="A short name of your own, such as HGB. A formula uses it."
             value={form.code ?? ""}
             onChange={(event) => setForm({ ...form, code: event.target.value })}
           />
           <SelectField
-            label="Data type"
-            hint="OPTION parameters take a fixed list of allowed values."
+            label="What is typed in"
             value={form.dataType ?? "NUMERIC"}
             onChange={(event) => setForm({ ...form, dataType: event.target.value })}
           >
-            <option value="NUMERIC">Numeric</option>
-            <option value="TEXT">Text</option>
-            <option value="OPTION">Option</option>
-            <option value="BOOLEAN">Boolean</option>
+            <option value="NUMERIC">{DATA_TYPE_LABEL.NUMERIC}</option>
+            <option value="TEXT">{DATA_TYPE_LABEL.TEXT}</option>
+            <option value="OPTION">{DATA_TYPE_LABEL.OPTION}</option>
+            <option value="BOOLEAN">{DATA_TYPE_LABEL.BOOLEAN}</option>
           </SelectField>
           <TextField
             label="Unit"
-            hint="For example mg/dL. Leave empty for text and boolean parameters."
+            hint="Such as mg/dL. Leave it empty if there is none."
             value={form.unit ?? ""}
             onChange={(event) => setForm({ ...form, unit: event.target.value })}
           />
@@ -390,7 +418,7 @@ export default function TestDetailPage({ params }: { params: Promise<{ testId: s
             <span>
               <span className="text-body text-ink">Calculated from other parameters</span>
               <span className="mt-xs block text-caption text-ink-muted">
-                Derived rather than measured — an A:G ratio, LDL, eGFR. It is never keyed in.
+                Worked out for you, such as LDL or an A:G ratio. Nobody types it in.
               </span>
             </span>
           </label>
@@ -399,7 +427,7 @@ export default function TestDetailPage({ params }: { params: Promise<{ testId: s
             <TextField
               label="Formula"
               required
-              hint="Reference other parameters of this test by code in brackets — ([ALB] / ([TP] - [ALB]))."
+              hint="Write each parameter's code in square brackets, such as [ALB] / ([TP] - [ALB])."
               value={form.formula ?? ""}
               onChange={(event) => setForm({ ...form, formula: event.target.value })}
             />
@@ -409,7 +437,7 @@ export default function TestDetailPage({ params }: { params: Promise<{ testId: s
 
       <Drawer
         open={rangeFor !== null}
-        title={rangeFor ? `Publish range — ${rangeFor.name}` : ""}
+        title={rangeFor ? `Set normal range: ${rangeFor.name}` : ""}
         onClose={() => setRangeFor(null)}
         footer={
           <>
@@ -421,9 +449,9 @@ export default function TestDetailPage({ params }: { params: Promise<{ testId: s
               form="range-form"
               variant="primary"
               loading={saving}
-              loadingLabel="Publishing…"
+              loadingLabel="Setting…"
             >
-              Publish
+              Set normal range
             </Button>
           </>
         }
@@ -435,14 +463,14 @@ export default function TestDetailPage({ params }: { params: Promise<{ testId: s
             void submit(
               event,
               `/api/v1/tests/${testId}/parameters/${rangeFor?.id ?? ""}/reference-ranges`,
-              "Reference range published",
+              "Normal range set",
             )
           }
           className="flex flex-col gap-lg"
         >
           <Alert tone="info">
-            Publishing supersedes the current range for this group. The previous range is kept so
-            existing results keep the interpretation they were given.
+            This replaces the normal range this group has now. The old one is kept, so earlier
+            results still show the range they were read against.
           </Alert>
 
           {formError ? <Alert tone="error">{formError}</Alert> : null}
@@ -452,10 +480,10 @@ export default function TestDetailPage({ params }: { params: Promise<{ testId: s
             value={form.gender ?? "ANY"}
             onChange={(event) => setForm({ ...form, gender: event.target.value })}
           >
-            <option value="ANY">All patients</option>
-            <option value="MALE">Male</option>
-            <option value="FEMALE">Female</option>
-            <option value="OTHER">Other</option>
+            <option value="ANY">{GROUP_LABEL.ANY}</option>
+            <option value="MALE">{GROUP_LABEL.MALE}</option>
+            <option value="FEMALE">{GROUP_LABEL.FEMALE}</option>
+            <option value="OTHER">{GROUP_LABEL.OTHER}</option>
           </SelectField>
 
           <div className="grid grid-cols-2 gap-md">
@@ -590,25 +618,12 @@ function ParameterDetail({
   canManage: boolean;
   onPublish: () => void;
 }) {
-  const [history, setHistory] = useState<ReferenceRange[] | null>(null);
   const [showSuperseded, setShowSuperseded] = useState(false);
-
-  useEffect(() => {
-    const controller = new AbortController();
-
-    apiData<ReferenceRange[]>(
-      `/api/v1/tests/${testId}/parameters/${parameter.id}/reference-ranges`,
-      { query: { history: "true" }, signal: controller.signal },
-    )
-      .then((rows) => {
-        if (!controller.signal.aborted) setHistory(rows);
-      })
-      // A failure leaves the in-force ranges from the test payload on
-      // screen. The history is context; the current ranges are the answer.
-      .catch(() => undefined);
-
-    return () => controller.abort();
-  }, [testId, parameter.id]);
+  // If it fails, the ranges in force are still on screen: they came with the test.
+  const { data: history } = useApi<ReferenceRange[]>(
+    `/api/v1/tests/${testId}/parameters/${parameter.id}/reference-ranges`,
+    { query: { history: "true" } },
+  );
 
   const inForce = parameter.referenceRanges;
   const superseded = (history ?? []).filter((range) => range.effectiveTo !== null);
@@ -632,7 +647,7 @@ function ParameterDetail({
 
         {canManage && parameter.dataType === "NUMERIC" ? (
           <Button type="button" onClick={onPublish}>
-            Publish reference range
+            Set normal range
           </Button>
         ) : null}
       </div>
@@ -649,8 +664,8 @@ function ParameterDetail({
 
       {parameter.isCalculated && parameter.formula ? (
         <p className="text-small text-ink-secondary">
-          Computed as <code className="font-mono text-ink">{parameter.formula}</code> — never keyed
-          in. Evaluated by the database, so the arithmetic is exact.
+          Worked out as <code className="font-mono text-ink">{parameter.formula}</code>. Nobody
+          types it in.
         </p>
       ) : null}
 
@@ -669,17 +684,15 @@ function ParameterDetail({
         </div>
       ) : parameter.dataType !== "NUMERIC" ? (
         <p className="text-small text-ink-secondary">
-          A {DATA_TYPE_LABEL[parameter.dataType].toLowerCase()} parameter has no numeric band, so
-          nothing is flagged against it.
+          Only a number has a normal range, so nothing is marked high or low here.
         </p>
       ) : inForce.length === 0 ? (
         <Alert tone="warning">
-          No reference range in force. Results for this parameter will have no normal band to
-          compare against, and nothing will be flagged.
+          No normal range yet. Results for this parameter will not be marked high or low.
         </Alert>
       ) : (
         <div className="flex flex-col gap-md">
-          <RangeTable label={`Reference ranges in force for ${parameter.name}`} ranges={inForce} />
+          <RangeTable label={`Normal ranges for ${parameter.name}`} ranges={inForce} />
 
           {superseded.length > 0 ? (
             <div className="flex flex-col gap-sm">
@@ -692,13 +705,13 @@ function ParameterDetail({
                 onClick={() => setShowSuperseded((open) => !open)}
               >
                 {showSuperseded
-                  ? "Hide superseded ranges"
-                  : `Show ${String(superseded.length)} superseded ${superseded.length === 1 ? "range" : "ranges"}`}
+                  ? "Hide earlier ranges"
+                  : `Show ${String(superseded.length)} earlier ${superseded.length === 1 ? "range" : "ranges"}`}
               </Button>
 
               {showSuperseded ? (
                 <RangeTable
-                  label={`Superseded reference ranges for ${parameter.name}`}
+                  label={`Earlier normal ranges for ${parameter.name}`}
                   ranges={superseded}
                   superseded
                 />
@@ -742,7 +755,7 @@ function RangeTable({
               Critical
             </th>
             <th scope="col" className="pb-xs font-semibold">
-              {superseded ? "In force" : "Since"}
+              {superseded ? "Used" : "Since"}
             </th>
           </tr>
         </thead>
@@ -750,10 +763,8 @@ function RangeTable({
           {ranges.map((range) => (
             <tr key={range.id} className="border-t border-border">
               <td className={`py-sm ${superseded ? "text-ink-muted" : "text-ink-secondary"}`}>
-                {range.gender === "ANY" ? "All patients" : range.gender}
-                {range.ageMin !== null || range.ageMax !== null
-                  ? ` · ${String(range.ageMin ?? 0)}–${String(range.ageMax ?? "∞")} ${range.ageUnit.toLowerCase()}s`
-                  : ""}
+                {GROUP_LABEL[range.gender] ?? range.gender}
+                {agesOf(range)}
               </td>
               <td className={`py-sm ${superseded ? "text-ink-muted" : "text-ink"}`} data-numeric>
                 {formatDecimal(range.lowValue)} to {formatDecimal(range.highValue)}

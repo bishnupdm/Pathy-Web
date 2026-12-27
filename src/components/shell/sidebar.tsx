@@ -10,6 +10,7 @@ import { QuickBillButton } from "./quick-bill";
 import type { NavItem } from "./nav-items";
 import { MenuLink } from "./menu-link";
 import { NAV_HEADING, navIconTone, navRowTone } from "./nav-row";
+import { RailArt } from "./rail-art";
 import { tenantIdentity } from "./tenant-identity";
 
 /**
@@ -160,11 +161,14 @@ export function Sidebar({
   return (
     <aside
       className={
-        "no-print hidden shrink-0 flex-col overflow-hidden bg-sidebar-gradient " +
+        "no-print relative hidden shrink-0 flex-col overflow-hidden bg-sidebar-gradient " +
         "transition-[width] duration-default tablet:flex " +
         (collapsed ? "w-[72px]" : "w-[232px]")
       }
     >
+      {/* No room for it at 72px. */}
+      {collapsed ? null : <RailArt className="bottom-[53px]" />}
+
       <div
         className={
           // 56px is the header's own height, so the two rules meet as one line
@@ -198,7 +202,7 @@ export function Sidebar({
       <nav
         aria-label="Main navigation"
         onScroll={() => setTooltip(null)}
-        className="sidebar-scroll flex min-h-0 flex-1 flex-col overflow-y-auto px-sm pt-sm pb-lg"
+        className="sidebar-scroll relative flex min-h-0 flex-1 flex-col overflow-y-auto px-sm pt-sm pb-lg"
       >
         {groups.map((group, index) => {
           const closed = group.collapsible && closedGroups.includes(group.id);
@@ -296,7 +300,7 @@ export function Sidebar({
           Collapsed the two stack, which keeps both on the icon column. */}
       <div
         className={
-          "flex shrink-0 items-center border-t border-sidebar-border py-sm " +
+          "relative flex shrink-0 items-center border-t border-sidebar-border py-sm " +
           (collapsed ? "flex-col gap-xs px-sm" : "justify-between gap-sm pr-sm pl-lg")
         }
       >

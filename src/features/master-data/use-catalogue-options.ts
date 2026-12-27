@@ -19,15 +19,26 @@ export interface CatalogueOption {
    * `undefined` for exactly the rows whose label is the bare name.
    */
   code?: string;
+  /** The label without its code, for a list that has no room for both. */
+  name: string;
+  /** No longer offered. Only ever true for a caller that asked for these. */
+  retired: boolean;
 }
 
 interface Row {
   id: string;
   name: string;
   code?: string;
+  status?: "ACTIVE" | "INACTIVE";
+}
+
+interface OptionsAsked {
+  /** The retired ones too, for a screen that has to name what a record holds. */
+  retired?: boolean;
 }
 
 const ACTIVE = { status: "ACTIVE", pageSize: 100 };
+const EVERY = { status: "ALL", pageSize: 100 };
 /** Set-up lists hardly change, and changing one here is seen at once anyway. */
 const FRESH_MS = 60_000;
 
@@ -36,6 +47,8 @@ const toOptions = (rows: readonly Row[]): CatalogueOption[] =>
     value: row.id,
     label: row.code ? `${row.name} (${row.code})` : row.name,
     code: row.code,
+    name: row.name,
+    retired: row.status === "INACTIVE",
   }));
 
 /**
@@ -50,8 +63,8 @@ const toOptions = (rows: readonly Row[]): CatalogueOption[] =>
  * optional, and a configuration screen that will not open because a
  * dropdown could not load is worse than one offering an empty dropdown.
  */
-export function useCatalogueOptions(resource: string): CatalogueOption[] {
-  return useCatalogueOptionsState(resource).options;
+export function useCatalogueOptions(resource: string, asked?: OptionsAsked): CatalogueOption[] {
+  return useCatalogueOptionsState(resource, asked).options;
 }
 
 /**
@@ -64,13 +77,16 @@ export function useCatalogueOptions(resource: string): CatalogueOption[] {
  * both cases cannot choose between them. Both are served by one fetch so
  * neither can drift from the other.
  */
-export function useCatalogueOptionsState(resource: string): {
+export function useCatalogueOptionsState(
+  resource: string,
+  { retired = false }: OptionsAsked = {},
+): {
   options: CatalogueOption[];
   /** True until the request has answered, successfully or not. */
   loading: boolean;
 } {
   const { data, error, loading } = useApi<Row[]>(`/api/v1/${resource}`, {
-    query: ACTIVE,
+    query: retired ? EVERY : ACTIVE,
     freshFor: FRESH_MS,
   });
   // A failure has answered too: the screen should say there is nothing rather
