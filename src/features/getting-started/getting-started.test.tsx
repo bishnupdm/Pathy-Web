@@ -41,8 +41,8 @@ describe("the Getting started guide", () => {
     progress = { ...all(false), details: true, logo: true, tests: true };
     render(<GettingStarted />);
 
-    expect(await screen.findByText("30%")).toBeTruthy();
-    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("30");
+    expect(await screen.findByText("27%")).toBeTruthy();
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("27");
     // The first one left, though a later one is done.
     expect(screen.getByRole("heading", { name: "Next: add who signs your reports" })).toBeTruthy();
     expect((await step(/who signs your reports.*Next/)).getAttribute("aria-expanded")).toBe("true");

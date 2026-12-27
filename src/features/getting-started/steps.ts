@@ -7,6 +7,7 @@ import {
   PenLine,
   ReceiptText,
   Stethoscope,
+  Tag,
   UsersRound,
   Wallet,
 } from "lucide-react";
@@ -22,6 +23,7 @@ export type StepKey =
   | "logo"
   | "signatory"
   | "tests"
+  | "prices"
   | "doctor"
   | "team"
   | "firstCase"
@@ -104,6 +106,21 @@ export const PARTS: readonly { title: string; about: string; steps: readonly Ste
           "For one test, press New test and give it a name, code, department and price.",
           "Open the test and press Add parameter for each value you report.",
           "For many tests, press Bulk import and choose a file instead.",
+        ],
+        action: "Open Tests",
+        href: "/master-data/tests",
+        permission: "masterdata:manage",
+      },
+      {
+        key: "prices",
+        icon: Tag,
+        title: "Check your tests and prices",
+        why: "A test priced at 0.00 is billed at nothing, and one with no specimen type cannot be ordered.",
+        how: [
+          "Open Tests and read down the Price column. Press Edit to change a price.",
+          "In the Specimen column, press Edit on any test that says Not configured and choose its specimen type.",
+          "Press Configure on a test to check its parameters and normal ranges.",
+          "Press Retire on any test you do not offer.",
         ],
         action: "Open Tests",
         href: "/master-data/tests",
