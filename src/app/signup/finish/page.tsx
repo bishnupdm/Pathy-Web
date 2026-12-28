@@ -10,9 +10,10 @@ import { AcceptBox } from "@/features/public/accept-box";
 import type { LegalDocument } from "@/features/public/legal";
 import { newPasswordError, NewPasswordFields } from "@/features/sign-in/new-password";
 import {
-  SIGN_IN_CONTROL,
   SIGN_IN_FORM,
   SIGN_IN_LINK,
+  SIGN_IN_SUBMIT,
+  SignInFields,
   SignInFrame,
 } from "@/features/sign-in/sign-in-frame";
 import { useLinkToken } from "@/features/sign-in/use-link-token";
@@ -158,14 +159,15 @@ export default function FinishSignupPage() {
       <form onSubmit={submit} noValidate className={SIGN_IN_FORM}>
         {error ? <Alert tone="error">{error}</Alert> : null}
         {signup.hasAccount ? null : (
-          <NewPasswordFields
-            password={password}
-            again={again}
-            attempted={attempted}
-            className={SIGN_IN_CONTROL}
-            onPassword={setPassword}
-            onAgain={setAgain}
-          />
+          <SignInFields>
+            <NewPasswordFields
+              password={password}
+              again={again}
+              attempted={attempted}
+              onPassword={setPassword}
+              onAgain={setAgain}
+            />
+          </SignInFields>
         )}
         {signup.agreements.length > 0 ? (
           <AcceptBox
@@ -179,7 +181,7 @@ export default function FinishSignupPage() {
           type="submit"
           variant="primary"
           size="lg"
-          className="mt-sm min-h-[52px] w-full"
+          className={SIGN_IN_SUBMIT}
           loading={busy}
           loadingLabel="Setting up…"
         >

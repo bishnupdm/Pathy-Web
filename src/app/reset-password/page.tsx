@@ -8,9 +8,10 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { newPasswordError, NewPasswordFields } from "@/features/sign-in/new-password";
 import {
-  SIGN_IN_CONTROL,
   SIGN_IN_FORM,
   SIGN_IN_LINK,
+  SIGN_IN_SUBMIT,
+  SignInFields,
   SignInFrame,
 } from "@/features/sign-in/sign-in-frame";
 import { useLinkToken } from "@/features/sign-in/use-link-token";
@@ -79,19 +80,20 @@ export default function ResetPasswordPage() {
     <SignInFrame title="Choose a new password" description="Then sign in with it.">
       <form onSubmit={submit} noValidate className={SIGN_IN_FORM}>
         {error ? <Alert tone="error">{error}</Alert> : null}
-        <NewPasswordFields
-          password={password}
-          again={again}
-          attempted={attempted}
-          className={SIGN_IN_CONTROL}
-          onPassword={setPassword}
-          onAgain={setAgain}
-        />
+        <SignInFields>
+          <NewPasswordFields
+            password={password}
+            again={again}
+            attempted={attempted}
+            onPassword={setPassword}
+            onAgain={setAgain}
+          />
+        </SignInFields>
         <Button
           type="submit"
           variant="primary"
           size="lg"
-          className="mt-sm min-h-[52px] w-full"
+          className={SIGN_IN_SUBMIT}
           disabled={token === null}
           loading={busy}
           loadingLabel="Saving…"

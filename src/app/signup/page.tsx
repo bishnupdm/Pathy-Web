@@ -1,25 +1,38 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Building2, Mail, Phone, User } from "lucide-react";
+import type { InputHTMLAttributes } from "react";
 import Link from "next/link";
 
 import { ApiError, apiData } from "@/lib/api-client";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/field";
+import { LinkButton } from "@/components/ui/link-button";
 import {
-  SIGN_IN_CONTROL,
   SIGN_IN_FORM,
   SIGN_IN_LINK,
+  SIGN_IN_SUBMIT,
+  SignInFields,
   SignInFrame,
 } from "@/features/sign-in/sign-in-frame";
+
+interface FormField extends Pick<
+  InputHTMLAttributes<HTMLInputElement>,
+  "type" | "autoComplete" | "maxLength" | "placeholder"
+> {
+  name: string;
+  label: string;
+  missing: string;
+  /** Shares its line with the next one, where there is room for two. */
+  half?: boolean;
+}
 
 const FIELDS = [
   {
     name: "labName",
     label: "Laboratory name",
-    icon: <Building2 />,
+    placeholder: "Sunrise Diagnostics",
     autoComplete: "organization",
     maxLength: 180,
     missing: "Enter your laboratory's name.",
@@ -27,7 +40,8 @@ const FIELDS = [
   {
     name: "ownerName",
     label: "Your name",
-    icon: <User />,
+    placeholder: "Asha Verma",
+    half: true,
     autoComplete: "name",
     maxLength: 200,
     missing: "Enter your name.",
@@ -35,8 +49,9 @@ const FIELDS = [
   {
     name: "phone",
     label: "Telephone",
+    placeholder: "98765 43210",
     type: "tel",
-    icon: <Phone />,
+    half: true,
     autoComplete: "tel",
     maxLength: 30,
     missing: "Enter your telephone number.",
@@ -45,12 +60,12 @@ const FIELDS = [
     name: "email",
     label: "Email",
     type: "email",
-    icon: <Mail />,
+    placeholder: "name@laboratory.com",
     autoComplete: "email",
     maxLength: 255,
     missing: "Enter your email address.",
   },
-] as const;
+] as const satisfies readonly FormField[];
 
 type Values = Record<(typeof FIELDS)[number]["name"], string>;
 
@@ -115,12 +130,6 @@ export default function SignupPage() {
     </Link>
   );
 
-  const prices = (
-    <Link href="/pricing" className={SIGN_IN_LINK}>
-      See plans and prices
-    </Link>
-  );
-
   if (sent) {
     return (
       <SignInFrame title="Check your email" description="The link works once, for 24 hours.">
@@ -142,10 +151,15 @@ export default function SignupPage() {
 
   if (open === false) {
     return (
-      <SignInFrame title="Sign-up is not open" description="New laboratories cannot join just now.">
+      <SignInFrame
+        otherWay={{ question: "Already have an account?", label: "Sign in", href: "/login" }}
+        title="Sign-up is not open"
+        description="New laboratories cannot join just now."
+      >
         <div className={SIGN_IN_FORM}>
-          {prices}
-          {back}
+          <LinkButton href="/pricing" size="lg" className={SIGN_IN_SUBMIT}>
+            See plans and prices
+          </LinkButton>
         </div>
       </SignInFrame>
     );
@@ -153,37 +167,41 @@ export default function SignupPage() {
 
   return (
     <SignInFrame
-      title="Open your laboratory"
-      description="We will email you a link to finish setting it up."
+      otherWay={{ question: "Already have an account?", label: "Sign in", href: "/login" }}
+      title="Create your account"
+      description="We will email you a link to finish setting up."
     >
       <form onSubmit={submit} noValidate className={SIGN_IN_FORM} aria-busy={open === null}>
         {error ? <Alert tone="error">{error}</Alert> : null}
-        {FIELDS.map(({ missing, name, ...field }, index) => (
-          <TextField
-            key={name}
-            {...field}
-            name={name}
-            aria-required
-            autoFocus={index === 0}
-            className={SIGN_IN_CONTROL}
-            error={attempted && !values[name].trim() ? missing : undefined}
-            value={values[name]}
-            onChange={(event) => setValues((now) => ({ ...now, [name]: event.target.value }))}
-          />
-        ))}
+        <SignInFields>
+          {FIELDS.map((field: FormField & { name: keyof Values }, index) => {
+            const { missing, name, half, ...input } = field;
+            return (
+              <TextField
+                key={name}
+                className={half ? "half" : ""}
+                {...input}
+                name={name}
+                aria-required
+                autoFocus={index === 0}
+                error={attempted && !values[name].trim() ? missing : undefined}
+                value={values[name]}
+                onChange={(event) => setValues((now) => ({ ...now, [name]: event.target.value }))}
+              />
+            );
+          })}
+        </SignInFields>
         <Button
           type="submit"
           variant="primary"
           size="lg"
-          className="mt-sm min-h-[52px] w-full"
+          className={SIGN_IN_SUBMIT}
           disabled={open === null}
           loading={busy}
           loadingLabel="Sending…"
         >
           Email me a link
         </Button>
-        {prices}
-        {back}
       </form>
     </SignInFrame>
   );

@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Lock, Mail, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
@@ -11,12 +10,12 @@ import { landingPath } from "@/components/shell/landing";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { PasswordField, TextField } from "@/components/ui/field";
-import { LinkButton } from "@/components/ui/link-button";
 import { appConfig } from "@/config/app";
 import {
-  SIGN_IN_CONTROL,
   SIGN_IN_FORM,
   SIGN_IN_LINK,
+  SIGN_IN_SUBMIT,
+  SignInFields,
   SignInFrame,
 } from "@/features/sign-in/sign-in-frame";
 
@@ -135,21 +134,23 @@ export default function LoginPage() {
         <form ref={form} onSubmit={onSubmit} noValidate className={SIGN_IN_FORM}>
           {error ? <Alert tone="error">{error}</Alert> : null}
 
-          <TextField
-            label="Code"
-            name="code"
-            autoComplete="one-time-code"
-            inputMode={recovering ? "text" : "numeric"}
-            aria-required
-            autoFocus
-            maxLength={40}
-            icon={<ShieldCheck />}
-            className={SIGN_IN_CONTROL}
-            hint={recovering ? "One of the recovery codes you saved. Each works once." : undefined}
-            error={attempted && !code.trim() ? "Enter the code." : undefined}
-            value={code}
-            onChange={(event) => setCode(event.target.value)}
-          />
+          <SignInFields>
+            <TextField
+              label="Code"
+              name="code"
+              autoComplete="one-time-code"
+              inputMode={recovering ? "text" : "numeric"}
+              aria-required
+              autoFocus
+              maxLength={40}
+              hint={
+                recovering ? "One of the recovery codes you saved. Each works once." : undefined
+              }
+              error={attempted && !code.trim() ? "Enter the code." : undefined}
+              value={code}
+              onChange={(event) => setCode(event.target.value)}
+            />
+          </SignInFields>
 
           <SubmitButton submitting={submitting} />
 
@@ -176,52 +177,51 @@ export default function LoginPage() {
   }
 
   return (
-    <SignInFrame title="Welcome back" description="Sign in to continue to your laboratory.">
+    <SignInFrame
+      title={`Sign in to ${appConfig.shortName}`}
+      description="Use the email and password for your laboratory."
+      otherWay={{
+        question: "Don't have an account?",
+        label: "Create account",
+        href: "/signup",
+      }}
+    >
       <form ref={form} onSubmit={onSubmit} noValidate className={SIGN_IN_FORM}>
         {error ? <Alert tone="error">{error}</Alert> : null}
 
-        <TextField
-          label="Email"
-          type="email"
-          name="email"
-          autoComplete="username"
-          // Both fields are required and there are only two, so it is
-          // stated to assistive technology without an asterisk on each.
-          aria-required
-          autoFocus
-          icon={<Mail />}
-          placeholder="name@laboratory.com"
-          className={SIGN_IN_CONTROL}
-          error={attempted && !email.trim() ? "Enter your email address." : undefined}
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-        />
-
-        <PasswordField
-          label="Password"
-          name="password"
-          autoComplete="current-password"
-          aria-required
-          icon={<Lock />}
-          className={SIGN_IN_CONTROL}
-          error={attempted && !password ? "Enter your password." : undefined}
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-        />
-
-        <SubmitButton submitting={submitting} />
-
-        <Link href="/forgot-password" className={SIGN_IN_LINK}>
-          Forgot your password?
+        <SignInFields>
+          <TextField
+            label="Email"
+            type="email"
+            name="email"
+            autoComplete="username"
+            // Both fields are required and there are only two, so it is
+            // stated to assistive technology without an asterisk on each.
+            aria-required
+            autoFocus
+            placeholder="name@laboratory.com"
+            error={attempted && !email.trim() ? "Enter your email address." : undefined}
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+          />
+          <PasswordField
+            label="Password"
+            name="password"
+            autoComplete="current-password"
+            aria-required
+            error={attempted && !password ? "Enter your password." : undefined}
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+          />
+        </SignInFields>
+        <Link
+          href="/forgot-password"
+          className="-mt-xs self-end text-small font-medium text-primary underline-offset-2 hover:underline"
+        >
+          Forgot password?
         </Link>
 
-        {/* Always here. Where signing up is closed, that page says so. */}
-        <div className="flex flex-col gap-md border-t border-border pt-xl">
-          <p className="text-small text-ink-secondary">New to {appConfig.shortName}?</p>
-          <LinkButton href="/signup" size="lg" className="min-h-[52px] w-full">
-            Sign up
-          </LinkButton>
-        </div>
+        <SubmitButton submitting={submitting} />
       </form>
     </SignInFrame>
   );
@@ -233,7 +233,7 @@ function SubmitButton({ submitting }: { submitting: boolean }) {
       type="submit"
       variant="primary"
       size="lg"
-      className="mt-sm min-h-[52px] w-full"
+      className={SIGN_IN_SUBMIT}
       loading={submitting}
       loadingLabel="Signing in…"
     >

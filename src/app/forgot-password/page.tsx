@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Mail } from "lucide-react";
 import Link from "next/link";
 
 import { ApiError, apiData } from "@/lib/api-client";
@@ -9,9 +8,10 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/field";
 import {
-  SIGN_IN_CONTROL,
   SIGN_IN_FORM,
   SIGN_IN_LINK,
+  SIGN_IN_SUBMIT,
+  SignInFields,
   SignInFrame,
 } from "@/features/sign-in/sign-in-frame";
 
@@ -112,25 +112,25 @@ export default function ForgotPasswordPage() {
     >
       <form onSubmit={submit} noValidate className={SIGN_IN_FORM} aria-busy={byEmail === null}>
         {error ? <Alert tone="error">{error}</Alert> : null}
-        <TextField
-          label="Email"
-          type="email"
-          name="email"
-          autoComplete="username"
-          aria-required
-          autoFocus
-          icon={<Mail />}
-          placeholder="name@laboratory.com"
-          className={SIGN_IN_CONTROL}
-          error={attempted && !email.trim() ? "Enter your email address." : undefined}
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-        />
+        <SignInFields>
+          <TextField
+            label="Email"
+            type="email"
+            name="email"
+            autoComplete="username"
+            aria-required
+            autoFocus
+            placeholder="name@laboratory.com"
+            error={attempted && !email.trim() ? "Enter your email address." : undefined}
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+          />
+        </SignInFields>
         <Button
           type="submit"
           variant="primary"
           size="lg"
-          className="mt-sm min-h-[52px] w-full"
+          className={SIGN_IN_SUBMIT}
           disabled={byEmail === null}
           loading={busy}
           loadingLabel="Sending…"

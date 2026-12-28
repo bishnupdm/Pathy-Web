@@ -2034,6 +2034,116 @@ html:has(.app-shell) body {
   box-shadow: inset 0 0 0 1px var(--color-error);
 }
 
+/* The fields on the screens in front of the app (UI_IMPLEMENTATION_PLAN.md §AM):
+ * one ruled block, a label inside each row. It dresses the ordinary fields of
+ * `components/ui/field.tsx`, so their errors, hints and Caps Lock warning are
+ * the same ones. Unlayered, to beat the control's own border and height.
+ *
+ * The rules between rows are the block's ground showing through the gaps. */
+.sign-in-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-xl);
+  background: color-mix(in srgb, var(--color-border-strong) 45%, var(--color-surface));
+}
+
+.sign-in-fields > * {
+  position: relative;
+  grid-column: 1 / -1;
+  gap: 2px;
+  padding: 10px 16px;
+  background: var(--color-surface);
+}
+
+@media (min-width: 768px) {
+  .sign-in-fields > :has(.half) {
+    grid-column: auto;
+  }
+}
+
+.sign-in-fields > :first-child {
+  border-top-left-radius: calc(var(--radius-xl) - 1px);
+  border-top-right-radius: calc(var(--radius-xl) - 1px);
+}
+
+.sign-in-fields > :last-child {
+  border-bottom-right-radius: calc(var(--radius-xl) - 1px);
+  border-bottom-left-radius: calc(var(--radius-xl) - 1px);
+}
+
+.sign-in-fields label {
+  color: var(--color-ink-secondary);
+  font-size: 13px;
+}
+
+/* The whole row is the target, not the one line of text in it. */
+.sign-in-fields label::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.sign-in-fields input {
+  position: relative;
+  height: 28px;
+  padding-left: 0;
+  border: 0;
+  background: transparent;
+  font-weight: 500;
+}
+
+.sign-in-fields input::placeholder {
+  font-weight: 400;
+}
+
+/* The row shows focus instead, below. The class is doubled to outrank the rules
+ * for a field's own edge, above. A saved login keeps the shadow that covers it. */
+.sign-in-fields.sign-in-fields input:focus-visible {
+  outline: none;
+}
+
+.sign-in-fields.sign-in-fields input:not(:autofill):focus-visible {
+  box-shadow: none;
+}
+
+/* The glyph a field may carry inside its edge: there is no edge here. */
+.sign-in-fields span[aria-hidden="true"]:has(svg) {
+  display: none;
+}
+
+.sign-in-fields button {
+  top: -22px;
+  right: -8px;
+  bottom: -8px;
+}
+
+.sign-in-fields > :has([aria-invalid="true"]) {
+  background: var(--color-error-soft);
+}
+
+.sign-in-fields > :has(input:focus-visible) {
+  z-index: 1;
+  outline: 2px solid transparent;
+  box-shadow: 0 0 0 2px var(--color-primary);
+}
+
+.sign-in-fields > :has([aria-invalid="true"]:focus-visible) {
+  box-shadow: 0 0 0 2px var(--color-error);
+}
+
+/* Chrome paints a saved login pale blue, and only a shadow covers it. */
+.sign-in-fields input:autofill {
+  box-shadow: inset 0 0 0 100px var(--color-surface);
+}
+
+/* One flat blue, cornered as the block above it: it has the screen to itself. */
+.sign-in-palette .bg-button-gradient {
+  border-radius: var(--radius-xl);
+  background-image: none;
+}
+
 /* Something is being fetched. Shown only after it has taken a moment. */
 .waiting-bar {
   position: absolute;

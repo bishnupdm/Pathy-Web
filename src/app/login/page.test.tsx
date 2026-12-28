@@ -42,7 +42,9 @@ afterEach(() => {
 describe("the sign-in screen", () => {
   it("offers signing up", () => {
     render(<LoginPage />);
-    expect(screen.getByRole("link", { name: "Sign up" }).getAttribute("href")).toBe("/signup");
+    expect(screen.getByRole("link", { name: "Create account" }).getAttribute("href")).toBe(
+      "/signup",
+    );
   });
 
   it("names blank fields and sends nothing", async () => {
