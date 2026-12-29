@@ -330,10 +330,8 @@ export default function RolesPage() {
 
           {editing && canManage ? (
             <div className="flex flex-col gap-md border-t border-border pt-lg">
-              {/* Confirmed in place rather than in a modal over this
-                  drawer: Escape closes both, so a nested dialog would take
-                  the drawer and the unsaved permission set with it. Pinned
-                  by a test in `administration.test.tsx`. */}
+              {/* Confirmed in place, beside the permission set it is about,
+                  rather than in a modal over this drawer. */}
               {confirmingDelete ? (
                 <Surface level="band" padding="sm" className="flex flex-col gap-md">
                   <p className="text-small text-ink">

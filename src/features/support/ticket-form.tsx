@@ -6,6 +6,7 @@ import { apiData } from "@/lib/api-client";
 import { Alert } from "@/components/ui/alert";
 import { TextAreaField, TextField } from "@/components/ui/field";
 import { ModalActions, reasonOf } from "@/features/profile/steps";
+import type { Problem } from "./report-problem";
 import type { Ticket } from "./support";
 
 /** The server's own rule (`ticket.dto.ts`), said before anything is sent. */
@@ -16,15 +17,18 @@ export function isMobile(typed: string): boolean {
 
 export function TicketForm({
   phone: known,
+  about,
   onClose,
   onRaised,
 }: {
   /** Theirs, when their account has one. They can give another. */
   phone: string;
+  /** Something that broke. Then it is known what it is about, and it is not asked. */
+  about?: Problem;
   onClose: () => void;
   onRaised: (ticket: Ticket) => void;
 }) {
-  const [subject, setSubject] = useState("");
+  const [subject, setSubject] = useState(about?.subject ?? "");
   const [message, setMessage] = useState("");
   const [phone, setPhone] = useState(known);
   const [attempted, setAttempted] = useState(false);
@@ -33,7 +37,7 @@ export function TicketForm({
 
   const wrong = {
     subject: subject.trim() ? undefined : "Say what the problem is about.",
-    message: message.trim() ? undefined : "Say what happened.",
+    message: message.trim() ? undefined : about ? "Say what you were doing." : "Say what happened.",
     phone: !phone.trim()
       ? "Enter your mobile number."
       : isMobile(phone)
@@ -51,7 +55,8 @@ export function TicketForm({
       onRaised(
         await apiData<Ticket>("/api/v1/account/tickets", {
           method: "POST",
-          body: { subject, message, phone },
+          // With what broke, when that is known, so nobody has to look for it.
+          body: { subject, message, phone, reference: about?.reference ?? undefined },
         }),
       );
     } catch (caught) {
@@ -63,16 +68,18 @@ export function TicketForm({
   return (
     <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-lg">
       {error ? <Alert tone="error">{error}</Alert> : null}
-      <TextField
-        label="What is the problem about?"
-        required
-        maxLength={120}
-        error={attempted ? wrong.subject : undefined}
-        value={subject}
-        onChange={(event) => setSubject(event.target.value)}
-      />
+      {about ? null : (
+        <TextField
+          label="What is the problem about?"
+          required
+          maxLength={120}
+          error={attempted ? wrong.subject : undefined}
+          value={subject}
+          onChange={(event) => setSubject(event.target.value)}
+        />
+      )}
       <TextAreaField
-        label="What happened?"
+        label={about ? "What were you doing?" : "What happened?"}
         required
         maxLength={2000}
         hint="Please leave out patients' names and results."

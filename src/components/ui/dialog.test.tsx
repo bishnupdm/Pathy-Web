@@ -168,6 +168,38 @@ describe("Modal", () => {
   });
 });
 
+describe("one dialog over another", () => {
+  it("gives the keyboard to the top one, and leaves the one below open", async () => {
+    const user = userEvent.setup();
+    const closeDrawer = vi.fn();
+    const Both = () => {
+      const [open, setOpen] = useState(true);
+      return (
+        <>
+          <Drawer open title="Edit patient" onClose={closeDrawer}>
+            <input aria-label="Given name" />
+          </Drawer>
+          <Modal open={open} title="Report the problem" onClose={() => setOpen(false)}>
+            <input aria-label="What were you doing?" />
+            <input aria-label="Mobile number" />
+          </Modal>
+        </>
+      );
+    };
+    render(<Both />);
+
+    expect(document.activeElement).toBe(screen.getByLabelText("What were you doing?"));
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByLabelText("Mobile number"));
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Report the problem" })).toBeNull();
+    expect(closeDrawer).not.toHaveBeenCalled();
+    await user.keyboard("{Escape}");
+    expect(closeDrawer).toHaveBeenCalledOnce();
+  });
+});
+
 describe("ConfirmDialog", () => {
   it("opens focus on Cancel, so a stray Enter dismisses rather than commits", () => {
     render(

@@ -21,6 +21,7 @@ import { Notices } from "@/components/shell/notices";
 import { Sidebar, useSidebarCollapsed } from "@/components/shell/sidebar";
 import { RightPanelOutlet, RightPanelProvider } from "@/components/shell/right-panel";
 import type { NavBadges } from "@/components/shell/sidebar";
+import { Faults } from "@/features/support/faults";
 
 /**
  * Authenticated application shell — docs/DESIGN.md §13, §14, §15.
@@ -217,6 +218,7 @@ function Shell({
         </div>
 
         <KeepPages />
+        <Faults />
         <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
       </div>
     </RightPanelProvider>

@@ -6,6 +6,7 @@ import {
   serverSilent,
   setHealthCheck,
 } from "./connection";
+import { answeredWith } from "./faults";
 import { answersChanged, forgetAnswers } from "./query-client";
 
 /** Error envelope from the API (docs/API.md §4). */
@@ -204,6 +205,9 @@ export function setAccessToken(token: string | null): void {
   unanswered.clear();
 }
 
+/** Whether a request made now would say who is asking. */
+export const signedIn = (): boolean => accessToken !== null;
+
 export function setUnauthenticatedHandler(handler: (() => void) | null): void {
   onUnauthenticated = handler;
 }
@@ -283,6 +287,8 @@ interface RequestOptions {
    * `AbortError`, which callers are expected to ignore rather than show.
    */
   signal?: AbortSignal;
+  /** Sent, and nothing any screen shows is different for it. */
+  changesNothing?: boolean;
   /** Internal: prevents a refresh loop when the retry also fails. */
   retrying?: boolean;
 }
@@ -356,14 +362,16 @@ export async function apiRequest<T>(
   const payload = parsed(text);
 
   if (!response.ok) {
-    const body = (payload as { error?: ApiErrorBody } | null)?.error;
-    throw new ApiError(
-      response.status,
-      body ?? { code: "INTERNAL_ERROR", message: "Something went wrong.", requestId: "unknown" },
-    );
+    const body = (payload as { error?: ApiErrorBody } | null)?.error ?? {
+      code: "INTERNAL_ERROR",
+      message: "Something went wrong.",
+      requestId: "unknown",
+    };
+    answeredWith(response.status, { method, path, requestId: body.requestId });
+    throw new ApiError(response.status, body);
   }
 
-  if (method !== "GET") answersChanged();
+  if (method !== "GET" && !options.changesNothing) answersChanged();
   return (payload ?? { data: null }) as ApiResult<T>;
 }
 
@@ -411,14 +419,13 @@ export async function apiBlob(path: string, options: { signal?: AbortSignal } = 
       onUnauthenticated?.();
     }
 
-    throw new ApiError(
-      response.status,
-      payload?.error ?? {
-        code: "INTERNAL_ERROR",
-        message: "Something went wrong.",
-        requestId: "unknown",
-      },
-    );
+    const error = payload?.error ?? {
+      code: "INTERNAL_ERROR",
+      message: "Something went wrong.",
+      requestId: "unknown",
+    };
+    answeredWith(response.status, { method: "GET", path, requestId: error.requestId });
+    throw new ApiError(response.status, error);
   }
 
   return body;

@@ -274,8 +274,7 @@ export function MemberDrawer({
               </SelectField>
 
               {/* Confirmation appears in place rather than as a second
-                  overlay: two stacked drawers would both close on Escape
-                  (docs/DESIGN.md §44). */}
+                  overlay (docs/DESIGN.md §44). */}
               {confirming === "status" ? (
                 <Consequence
                   text={
@@ -405,13 +404,9 @@ function SectionAction({
 /**
  * A consequence stated in words, then the action — docs/DESIGN.md §44.
  *
- * In place rather than in a `ConfirmDialog` over this drawer, and that is
- * deliberate: a dialog opened inside a drawer closes **both** on Escape —
- * `useDialog` registers each handler on `document`, so `stopPropagation`
- * cannot stop the drawer's own listener from firing too. Withdrawing
- * somebody's access would then dismiss the drawer and whatever else was
- * part-filled in it. Pinned by a test in `administration.test.tsx`; if that
- * ever changes, these can become modals and should.
+ * In place rather than in a `ConfirmDialog` over this drawer. It had to be while
+ * Escape closed both; since `useDialog` answers for the one on top only, a
+ * `ConfirmDialog` would do as well.
  */
 function Consequence({
   text,

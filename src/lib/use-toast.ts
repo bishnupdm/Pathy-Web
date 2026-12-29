@@ -33,6 +33,8 @@ export interface Toast {
   message: string;
   /** One line of detail — an identifier, a count, the server's own words. */
   detail?: string;
+  /** The one thing to do about it. Pressing it puts the toast away. */
+  action?: { label: string; onPress: () => void };
 }
 
 export interface ToastApi {

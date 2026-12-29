@@ -7,6 +7,7 @@ import type { ComponentType, ReactNode } from "react";
 import { ToastContext } from "@/lib/use-toast";
 import type { Toast, ToastApi, ToastTone } from "@/lib/use-toast";
 
+import { Button } from "./button";
 import { IconButton } from "./icon-button";
 
 /**
@@ -96,8 +97,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
 
       {/* `no-print`: a transient notice is not part of a label sheet or a
-          report. Bottom-centre on a phone, bottom-right on a workstation. */}
-      <div className="no-print pointer-events-none fixed inset-x-lg bottom-lg z-(--z-toast) flex flex-col items-stretch gap-sm tablet:inset-x-auto tablet:right-xxl tablet:bottom-xxl tablet:w-[380px]">
+          report. Bottom-centre on a phone, bottom-right on a workstation, and
+          above the buttons at the foot of a drawer: an error stays until it is
+          dismissed, and would keep somebody from pressing Save again. */}
+      <div className="no-print pointer-events-none fixed inset-x-lg bottom-lg z-(--z-toast) flex flex-col items-stretch gap-sm tablet:inset-x-auto tablet:right-xxl tablet:bottom-xxl tablet:w-[380px] [body:has([role=dialog])_&]:bottom-[88px]">
         <div aria-live="polite" aria-atomic="false" className="flex flex-col gap-sm">
           {polite.map((toast) => (
             <ToastRow key={toast.id} toast={toast} onDismiss={dismiss} />
@@ -126,6 +129,18 @@ function ToastRow({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string) 
       <div className="min-w-0 flex-1">
         <p className="text-body font-medium">{toast.message}</p>
         {toast.detail ? <p className="mt-xs text-small opacity-80">{toast.detail}</p> : null}
+        {toast.action ? (
+          <Button
+            size="sm"
+            className="mt-sm"
+            onClick={() => {
+              onDismiss(toast.id);
+              toast.action?.onPress();
+            }}
+          >
+            {toast.action.label}
+          </Button>
+        ) : null}
       </div>
       <IconButton
         size="sm"

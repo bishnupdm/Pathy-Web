@@ -70,6 +70,13 @@ export interface DialogOptions {
   initialFocus?: RefObject<HTMLElement | null>;
 }
 
+/**
+ * The panels that are open, the newest last. Only that one answers the keyboard:
+ * otherwise Escape in a small dialog also closed the drawer under it, and took
+ * whatever had been typed there with it.
+ */
+const openPanels: HTMLElement[] = [];
+
 export function useDialog(
   panelRef: RefObject<HTMLElement | null>,
   { open, onClose, initialFocus }: DialogOptions,
@@ -110,7 +117,10 @@ export function useDialog(
       panel;
     target.focus();
 
+    openPanels.push(panel);
+
     const onKeyDown = (event: KeyboardEvent) => {
+      if (openPanels.at(-1) !== panel) return;
       if (event.key === "Escape") {
         // An open dropdown takes the first Escape, as a native one does.
         if (panel.querySelector('button[role="combobox"][aria-expanded="true"]')) return;
@@ -163,6 +173,7 @@ export function useDialog(
     body.style.overflow = "hidden";
 
     return () => {
+      openPanels.splice(openPanels.indexOf(panel), 1);
       document.removeEventListener("keydown", onKeyDown, true);
       body.style.overflow = previousOverflow;
 

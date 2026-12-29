@@ -111,7 +111,7 @@ function NestedConfirmation({ onDrawerClose }: { onDrawerClose: () => void }) {
 }
 
 describe("a confirmation dialog opened inside a drawer", () => {
-  it("is dismissed by Escape together with the drawer behind it", async () => {
+  it("is dismissed by Escape, and the drawer behind it stays", async () => {
     const onDrawerClose = vi.fn();
     const user = userEvent.setup();
     render(<NestedConfirmation onDrawerClose={onDrawerClose} />);
@@ -121,12 +121,13 @@ describe("a confirmation dialog opened inside a drawer", () => {
 
     await user.keyboard("{Escape}");
 
-    // Both close: `useDialog` puts each handler on `document`, so
-    // `stopPropagation` cannot stop a sibling listener on the same target.
-    // This is why the member drawer and the role editor confirm in place —
-    // a nested modal would take the part-filled drawer with it.
+    // Only the one on top hears the keyboard (`use-dialog.ts`). Both used to
+    // close, and whatever had been typed in the drawer went with it.
     expect(screen.queryByRole("dialog", { name: "Withdraw access?" })).toBeNull();
-    expect(onDrawerClose).toHaveBeenCalled();
+    expect(onDrawerClose).not.toHaveBeenCalled();
+
+    await user.keyboard("{Escape}");
+    expect(onDrawerClose).toHaveBeenCalledOnce();
   });
 });
 
