@@ -13,7 +13,13 @@ import { ROW_ACTION } from "@/components/ui/icon-link";
 import { resultHref } from "@/features/results/types";
 import type { SpecimenSituation } from "@/features/samples/lineage";
 import { SpecimenNote } from "@/features/samples/specimen-note";
-import { ORDER_ITEM_TONE, isPackageCharge, itemLabel, orderItemStatusLabel } from "./types";
+import {
+  ORDER_ITEM_TONE,
+  includedIn,
+  isPackageCharge,
+  itemLabel,
+  orderItemStatusLabel,
+} from "./types";
 import type { Order, OrderItem } from "./types";
 
 interface Line {
@@ -28,9 +34,7 @@ function linesOf(items: readonly OrderItem[]): Line[] {
   return [
     ...charges.flatMap((charge) => [
       { item: charge, included: false },
-      ...items
-        .filter((item) => item.testId !== null && item.packageId === charge.packageId)
-        .map((item) => ({ item, included: true })),
+      ...includedIn(items, charge).map((item) => ({ item, included: true })),
     ]),
     ...items
       .filter((item) => item.testId !== null && item.packageId === null)
@@ -129,10 +133,21 @@ export function CaseTests({
   );
 }
 
+/** Taken off the case. It stays listed, and is no part of what is owed. */
+const REMOVED = "text-ink-muted line-through";
+
 function Name({ line, situation }: { line: Line; situation: SpecimenSituation }) {
   return (
     <div className={line.included ? "tablet:pl-lg" : undefined}>
-      <span className={line.included ? "text-ink-secondary" : "font-medium text-ink"}>
+      <span
+        className={
+          line.item.status === "CANCELLED"
+            ? REMOVED
+            : line.included
+              ? "text-ink-secondary"
+              : "font-medium text-ink"
+        }
+      >
         {itemLabel(line.item)}
       </span>
       {isPackageCharge(line.item) ? (
@@ -147,7 +162,10 @@ function Price({ line, amount }: { line: Line; amount: string }) {
   return line.included ? (
     <span className="text-caption text-ink-muted">Included</span>
   ) : (
-    <span className="whitespace-nowrap text-ink" data-numeric>
+    <span
+      className={`whitespace-nowrap ${line.item.status === "CANCELLED" ? REMOVED : "text-ink"}`}
+      data-numeric
+    >
       {formatMoney(amount)}
     </span>
   );

@@ -1163,12 +1163,6 @@ main .rounded-xl.border.border-border.bg-surface:not(.shadow-popover, [role="dia
   font-size: 7.5pt;
 }
 
-.bill-cancelled td:nth-child(2),
-.bill-cancelled .bill-amount {
-  text-decoration: line-through;
-  color: #777777;
-}
-
 .bill-totals {
   margin-top: 2mm;
 }

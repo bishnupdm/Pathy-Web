@@ -11,6 +11,8 @@ import { useCatalogueCursor } from "@/features/orders/use-catalogue-cursor";
 import { useCatalogueSearch } from "@/features/orders/use-catalogue-search";
 import type { Choice } from "@/features/orders/use-order-selection";
 
+const NONE: ReadonlySet<string> = new Set();
+
 /**
  * One box for every test and package.
  *
@@ -23,10 +25,16 @@ export function TestPicker({
   chosen,
   onChange,
   error,
+  already = NONE,
+  listLabel = "On this bill",
 }: {
   chosen: readonly Choice[];
   onChange: (next: readonly Choice[]) => void;
   error?: string;
+  /** Tests and packages the case has before any of this. They cannot be picked. */
+  already?: ReadonlySet<string>;
+  /** Names the list of what has been picked, for a screen reader. */
+  listLabel?: string;
 }) {
   const baseId = useId();
   const listId = `${baseId}-list`;
@@ -46,7 +54,10 @@ export function TestPicker({
     ],
     [packages, tests],
   );
-  const chosenIds = useMemo(() => new Set(chosen.map((choice) => choice.item.id)), [chosen]);
+  const chosenIds = useMemo(
+    () => new Set([...already, ...chosen.map((choice) => choice.item.id)]),
+    [already, chosen],
+  );
 
   const cursor = useCatalogueCursor({
     flattened: options,
@@ -171,7 +182,11 @@ export function TestPicker({
                       >
                         <ChoiceName choice={choice} />
                         <span data-numeric className="shrink-0">
-                          {added ? "Added" : formatMoney(choice.item.price)}
+                          {already.has(choice.item.id)
+                            ? "On this case"
+                            : added
+                              ? "Added"
+                              : formatMoney(choice.item.price)}
                         </span>
                       </li>
                     );
@@ -209,7 +224,7 @@ export function TestPicker({
       )}
 
       {chosen.length === 0 ? null : (
-        <ul aria-label="On this bill" className="divide-y divide-border">
+        <ul aria-label={listLabel} className="divide-y divide-border">
           {chosen.map((choice) => (
             <li key={choice.item.id} className="flex items-center gap-md py-xs text-body text-ink">
               <ChoiceName choice={choice} />

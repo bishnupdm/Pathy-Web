@@ -57,7 +57,6 @@ export interface BillLine {
   price: string;
   discount: string;
   netAmount: string;
-  cancelled: boolean;
   departmentName: string | null;
 }
 

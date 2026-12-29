@@ -59,7 +59,7 @@ const bill = {
   status: "PARTIALLY_PAID",
 };
 
-const { api, denied, push } = vi.hoisted(() => ({
+const { api, denied, push, replace, address } = vi.hoisted(() => ({
   api: {
     order: {} as Record<string, unknown>,
     bills: [] as unknown[],
@@ -70,9 +70,14 @@ const { api, denied, push } = vi.hoisted(() => ({
   },
   denied: new Set<string>(),
   push: vi.fn(),
+  replace: vi.fn(),
+  address: { search: "" },
 }));
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push, replace }),
+  useSearchParams: () => new URLSearchParams(address.search),
+}));
 vi.mock("@/lib/auth-context", () => ({
   useAuth: () => ({ can: (code: string) => !denied.has(code) }),
 }));
@@ -196,7 +201,12 @@ describe("the case page", () => {
     await open();
     fireEvent.click(button("More actions")!);
     expect(screen.queryByRole("menuitem", { name: "Cancel case…" })).toBeNull();
-    expect(card("Bill").getByText(/cancel its bill first/)).toBeTruthy();
+    expect(card("Bill").getByText(/Money has been received/)).toBeTruthy();
+    cleanup();
+
+    api.bills = [{ ...bill, paidAmount: "0.00", balanceAmount: "800.00", status: "ISSUED" }];
+    await open();
+    expect(await card("Bill").findByText(/cancel its bill first/)).toBeTruthy();
     cleanup();
 
     api.bills = [];

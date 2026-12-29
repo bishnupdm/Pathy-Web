@@ -92,6 +92,7 @@ export interface OrderItem {
    */
   test: { id: string; name: string; code: string; resultType?: ResultType } | null;
   package: { id: string; name: string; code: string } | null;
+  createdAt?: string;
 }
 
 /**
@@ -249,6 +250,26 @@ export function orderItemStatusLabel(status: string): string {
  */
 export function isPackageCharge(item: OrderItem): boolean {
   return item.testId === null && item.packageId !== null;
+}
+
+/**
+ * The tests a package's price paid for.
+ *
+ * Matched on when they were added as well: a package taken off a case and put
+ * back is on it twice, and each has its own tests.
+ */
+export function includedIn(items: readonly OrderItem[], charge: OrderItem): OrderItem[] {
+  return items.filter(
+    (item) =>
+      item.testId !== null &&
+      item.packageId === charge.packageId &&
+      item.createdAt === charge.createdAt,
+  );
+}
+
+/** Whether its tests can still be changed. A finished or cancelled case is a record. */
+export function isOpenCase(order: Pick<Order, "status">): boolean {
+  return order.status === "CONFIRMED" || order.status === "IN_PROGRESS";
 }
 
 /** What a line is for, in one string. */

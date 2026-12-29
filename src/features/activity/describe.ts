@@ -81,6 +81,7 @@ const ACTIONS: Record<string, string> = {
   "account two-step.recovery-code": "Signed in with a recovery code",
   "patients delivery-consent.update": "Changed report sending consent",
   "orders cancel": "Cancelled case",
+  "orders tests": "Changed the tests on case",
   "orders items": "Added a test to case",
   "orders items.update": "Changed a test on case",
   "orders items.status.update": "Changed a test's status on case",

@@ -58,7 +58,6 @@ const document: BillDocument = {
       price: "600.00",
       discount: "0.00",
       netAmount: "600.00",
-      cancelled: false,
       departmentName: null,
     },
     {
@@ -69,7 +68,6 @@ const document: BillDocument = {
       price: "0.00",
       discount: "0.00",
       netAmount: "0.00",
-      cancelled: false,
       departmentName: null,
     },
     {
@@ -80,7 +78,6 @@ const document: BillDocument = {
       price: "100.00",
       discount: "0.00",
       netAmount: "100.00",
-      cancelled: false,
       departmentName: null,
     },
   ],

@@ -7,7 +7,7 @@ import { ApiError, apiData } from "@/lib/api-client";
 import { useApi } from "@/lib/use-api";
 import { useAuth } from "@/lib/auth-context";
 import { formatDateTime } from "@/lib/format";
-import { formatMoney, sumMoney } from "@/lib/money";
+import { formatMoney, sumMoney, toMinorUnits } from "@/lib/money";
 import { useToast } from "@/lib/use-toast";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -20,6 +20,7 @@ import { SurfacePanel } from "@/components/ui/surface";
 import { Timeline } from "@/components/ui/timeline";
 import type { TimelineEntry } from "@/components/ui/timeline";
 import { StatusBadge } from "@/components/status-badge";
+import { isOpenCase } from "@/features/orders/types";
 import type { Order } from "@/features/orders/types";
 import { PaymentForm } from "@/features/billing/payment-form";
 import { BillPreview } from "@/features/billing/bill-preview";
@@ -325,17 +326,17 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
               </Button>
             ) : null}
 
-            {/* "Amend order", never "Modify bill". A paid invoice cannot
-              be rewritten — `lockUninvoiced` serialises an amendment
-              against billing — so the control goes to the thing that can
-              change, and only while nothing has been received (§T.4
-              note 3). */}
-            {invoice.status === "ISSUED" &&
-            invoice.paidAmount === "0.00" &&
-            invoice.order &&
-            can("order:update") ? (
+            {/* The case, never "Modify bill": a bill is not rewritten. Changing
+              the tests cancels this one and makes another, so it is offered
+              only while nothing has been received (§BL). */}
+            {invoice.status !== "CANCELLED" &&
+            toMinorUnits(invoice.paidAmount) === 0n &&
+            order !== null &&
+            isOpenCase(order) &&
+            can("order:update") &&
+            can("billing:create") ? (
               <Link
-                href={`/orders/${invoice.order.id}`}
+                href={`/orders/${order.id}?edit=1`}
                 className={
                   "inline-flex items-center justify-center gap-sm rounded-md " +
                   "border border-border bg-surface px-lg py-sm text-small font-medium " +

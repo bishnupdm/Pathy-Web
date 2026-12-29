@@ -17,6 +17,7 @@ import { REPORT_LABEL, REPORT_TONE } from "@/features/reports/types";
 import type { ReportDetail } from "@/features/reports/types";
 import { SAMPLE_LABEL, SAMPLE_TONE } from "@/features/samples/types";
 import type { Sample } from "@/features/samples/types";
+import { isOpenCase } from "./types";
 import type { Order } from "./types";
 
 const LINK_BUTTON =
@@ -149,8 +150,12 @@ export function BillCard({
             View bill
           </Link>
           <p className="text-caption text-ink-muted">
-            <span className="whitespace-nowrap">{raised.invoiceNumber}</span>. To change or cancel
-            this case, cancel its bill first.
+            <span className="whitespace-nowrap">{raised.invoiceNumber}</span>
+            {!isOpenCase(order)
+              ? null
+              : toMinorUnits(raised.paidAmount) > 0n
+                ? ". Money has been received, so the tests cannot be changed. For another test, make a new case."
+                : ". To cancel this case, cancel its bill first."}
           </p>
         </>
       ) : null}

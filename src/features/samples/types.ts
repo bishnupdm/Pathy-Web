@@ -103,9 +103,10 @@ export const EVENT_LABEL: Record<SampleEventType, string> = {
   REJECTED: "Rejected",
 };
 
-/** The tests a sample is carrying, named. */
+/** The tests a sample is for, named. One taken off the case is not drawn for. */
 export function sampleTests(sample: Sample): string[] {
   return (sample.items ?? [])
+    .filter((item) => item.orderItem?.status !== "CANCELLED")
     .map((item) => item.orderItem?.test?.name)
     .filter((name): name is string => Boolean(name));
 }

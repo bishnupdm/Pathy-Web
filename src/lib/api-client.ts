@@ -150,6 +150,8 @@ async function persist<T>(
  * names them (docs/API.md §13): sending the same id again returns the first.
  */
 const NAMED_BY_US = /^\/api\/v1\/(patients|visits|orders|invoices|payments)$/;
+/** The bill that takes the old one's place. With no bill, nothing marks a repeat. */
+const CASE_TESTS = /^\/api\/v1\/orders\/[^/]+\/tests$/;
 const SAMPLE_EVENT = /^\/api\/v1\/samples\/[^/]+\/(collect|receive)$/;
 
 /**
@@ -163,11 +165,12 @@ const unanswered = new Map<string, string>();
 function named(path: string, body: unknown): { body: unknown; settle: () => void } | null {
   if (typeof body !== "object" || body === null) return null;
   const hasId = "id" in body && typeof body.id === "string";
-  if (SAMPLE_EVENT.test(path) || (hasId && NAMED_BY_US.test(path))) {
+  const nameable = NAMED_BY_US.test(path) || (CASE_TESTS.test(path) && "replaces" in body);
+  if (SAMPLE_EVENT.test(path) || (hasId && nameable)) {
     return hasId ? { body, settle: () => undefined } : null;
   }
   // Missing on a page served without HTTPS.
-  if (!NAMED_BY_US.test(path) || typeof crypto.randomUUID !== "function") return null;
+  if (!nameable || typeof crypto.randomUUID !== "function") return null;
 
   const key = path + JSON.stringify(body);
   const id = unanswered.get(key) ?? crypto.randomUUID();

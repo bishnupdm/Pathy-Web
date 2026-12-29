@@ -123,7 +123,7 @@ export function useDialog(
       if (openPanels.at(-1) !== panel) return;
       if (event.key === "Escape") {
         // An open dropdown takes the first Escape, as a native one does.
-        if (panel.querySelector('button[role="combobox"][aria-expanded="true"]')) return;
+        if (panel.querySelector('[role="combobox"][aria-expanded="true"]')) return;
         event.stopPropagation();
         onCloseRef.current();
         return;

@@ -18,7 +18,7 @@ import type { ContextSection } from "@/components/shell/context-sidebar";
 import { createPortal, useRightPanel } from "@/components/shell/right-panel";
 import { StatusBadge } from "@/components/status-badge";
 import { genderLabel, knownBirthDate, patientName } from "@/features/patients/types";
-import { isPackageCharge, itemLabel } from "@/features/orders/types";
+import { includedIn, isPackageCharge, itemLabel } from "@/features/orders/types";
 import type { OrderItem } from "@/features/orders/types";
 import { SAMPLE_LABEL, SAMPLE_TONE } from "@/features/samples/types";
 import { INVOICE_LABEL, INVOICE_TONE, isOutstanding } from "@/features/billing/types";
@@ -256,17 +256,15 @@ export function CaseContextPanel({
             <li key={charge.id} className="py-sm">
               <Line item={charge} money={money} />
               <ul className="mt-xs flex flex-col gap-xs pl-md">
-                {order.items
-                  .filter((item) => item.packageId === charge.packageId && item.testId !== null)
-                  .map((item) => (
-                    <li
-                      key={item.id}
-                      className="flex items-baseline justify-between gap-sm text-caption text-ink-muted"
-                    >
-                      <span className="min-w-0 truncate">{itemLabel(item)}</span>
-                      <span>included</span>
-                    </li>
-                  ))}
+                {includedIn(order.items, charge).map((item) => (
+                  <li
+                    key={item.id}
+                    className="flex items-baseline justify-between gap-sm text-caption text-ink-muted"
+                  >
+                    <span className="min-w-0 truncate">{itemLabel(item)}</span>
+                    <span>included</span>
+                  </li>
+                ))}
               </ul>
             </li>
           ))}

@@ -2,12 +2,13 @@
 
 import { use, useCallback, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import { useRouter } from "next/navigation";
-import { ClipboardList, Ellipsis, FilePlus2, FileText } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ClipboardList, Ellipsis, FilePlus2, FileText, Pencil } from "lucide-react";
 
 import { ApiError, apiData } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
 import { formatDateTime } from "@/lib/format";
+import { toMinorUnits } from "@/lib/money";
 import { useApi } from "@/lib/use-api";
 import { usePart } from "@/lib/use-part";
 import type { Part } from "@/lib/use-part";
@@ -23,7 +24,8 @@ import { raiseInvoice } from "@/features/billing/raise-invoice";
 import type { Invoice } from "@/features/billing/types";
 import { BillCard, ReportCard, SamplesCard } from "@/features/orders/case-rail";
 import { CaseTests } from "@/features/orders/case-tests";
-import { ORDER_LABEL, ORDER_TONE, PRIORITY_LABEL } from "@/features/orders/types";
+import { EditCaseDrawer } from "@/features/orders/edit-case-drawer";
+import { ORDER_LABEL, ORDER_TONE, PRIORITY_LABEL, isOpenCase } from "@/features/orders/types";
 import type { Order, OrderItem } from "@/features/orders/types";
 import { PatientIdentityCard } from "@/features/patients/patient-identity-card";
 import { patientName } from "@/features/patients/types";
@@ -58,9 +60,12 @@ const refusedAs =
  * grant, so each loads on its own and says so when it did not: a bill that
  * could not be read once looked like a case that had none.
  *
- * Money is shown as the server totalled it. Once billed the case is frozen,
- * and the server refuses to change or cancel it until the bill is cancelled
- * (docs/PHASES.md §15).
+ * Money is shown as the server totalled it. A billed case is changed together with
+ * its bill (`EditCaseDrawer`), only until money is received, and cannot be
+ * cancelled until the bill is (docs/PHASES.md §15).
+ *
+ * `?edit=1` opens it already being edited, which is where a bill's `Edit case`
+ * leads.
  */
 export default function CasePage({ params }: { params: Promise<{ orderId: string }> }) {
   const { orderId } = use(params);
@@ -72,6 +77,8 @@ export default function CasePage({ params }: { params: Promise<{ orderId: string
   const [failure, setFailure] = useState<RenderFailure | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
+  const linkedToEdit = useSearchParams().get("edit") !== null;
+  const [editing, setEditing] = useState<"asked" | "open" | null>(linkedToEdit ? "asked" : null);
 
   const base = `/api/v1/orders/${orderId}`;
   const { data: order, error: unread, reload: reloadOrder } = useApi<Order>(base);
@@ -132,7 +139,7 @@ export default function CasePage({ params }: { params: Promise<{ orderId: string
   }
 
   const live = order.status !== "CANCELLED";
-  const open = order.status === "CONFIRMED" || order.status === "IN_PROGRESS";
+  const open = isOpenCase(order);
   const coverage = reportCoverage(order.items);
 
   /** Every write reads the case back, so a refusal shows what is really so. */
@@ -243,9 +250,28 @@ export default function CasePage({ params }: { params: Promise<{ orderId: string
   const startable = order.status === "CONFIRMED" && can("order:update");
   const previewable = live && can("report:read");
 
+  // Changing the tests replaces the bill, so it takes both grants, and stops once
+  // money has been received on it.
+  const editable =
+    open &&
+    can("order:update") &&
+    bill.state === "ready" &&
+    (bill.data === null || (toMinorUnits(bill.data.paidAmount) === 0n && can("billing:create")));
+
+  // A link opens it once it is known that it may be.
+  if (editing === "asked" && bill.state !== "loading") setEditing(editable ? "open" : null);
+
+  function stopEditing() {
+    setEditing(null);
+    // Or a reload would open it again.
+    if (linkedToEdit) router.replace(`/orders/${orderId}`, { scroll: false });
+  }
+
   // Without `sample:read` the tubes are unknown, not absent, so nothing is said.
   const situationFor = (item: OrderItem) =>
-    samples.data === null ? null : specimenSituation(samples.data, item.id);
+    samples.data === null || item.status === "CANCELLED"
+      ? null
+      : specimenSituation(samples.data, item.id);
 
   const problem = failure ?? preview.failure;
 
@@ -367,9 +393,21 @@ export default function CasePage({ params }: { params: Promise<{ orderId: string
           ) : null}
 
           <section aria-labelledby="tests-heading" className="flex flex-col gap-md">
-            <h2 id="tests-heading" className="text-section-title text-ink">
-              Tests
-            </h2>
+            <div className="flex min-h-[32px] items-center justify-between gap-md">
+              <h2 id="tests-heading" className="text-section-title text-ink">
+                Tests
+              </h2>
+              {editable ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  icon={<Pencil aria-hidden="true" className="size-4" />}
+                  onClick={() => setEditing("open")}
+                >
+                  Edit case
+                </Button>
+              ) : null}
+            </div>
             <CaseTests order={order} situationFor={situationFor} />
           </section>
         </div>
@@ -387,6 +425,24 @@ export default function CasePage({ params }: { params: Promise<{ orderId: string
           <SamplesCard orderId={order.id} samples={samples} onRetry={reloadSamples} />
         </div>
       </div>
+
+      {editing === "open" ? (
+        <EditCaseDrawer
+          order={order}
+          bill={bill.data}
+          samples={samples.data ?? []}
+          onClose={stopEditing}
+          onRefused={reload}
+          onSaved={({ invoice }) => {
+            stopEditing();
+            toast.success(
+              "Case changed",
+              invoice === null ? order.orderNumber : `New bill ${invoice.invoiceNumber}`,
+            );
+            reload();
+          }}
+        />
+      ) : null}
 
       <ConfirmDialog
         open={cancelling}

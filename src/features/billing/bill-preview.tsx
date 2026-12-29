@@ -275,12 +275,11 @@ function LineRow({ line }: { line: BillLine }) {
   }
 
   return (
-    <tr className={line.cancelled ? "bill-cancelled" : undefined}>
+    <tr>
       <td className="bill-serial">{line.serial}.</td>
       <td>
         {line.label}
         {line.isPackage ? <span className="bill-quiet"> package</span> : null}
-        {line.cancelled ? <span className="bill-quiet"> cancelled</span> : null}
       </td>
       <td className="bill-amount" data-numeric>
         {formatMoney(line.price)}
