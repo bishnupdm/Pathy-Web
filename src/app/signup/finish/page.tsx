@@ -6,6 +6,7 @@ import Link from "next/link";
 import { ApiError, apiData } from "@/lib/api-client";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { LinkButton } from "@/components/ui/link-button";
 import { AcceptBox } from "@/features/public/accept-box";
 import type { LegalDocument } from "@/features/public/legal";
 import { newPasswordError, NewPasswordFields } from "@/features/sign-in/new-password";
@@ -16,6 +17,7 @@ import {
   SignInFields,
   SignInFrame,
 } from "@/features/sign-in/sign-in-frame";
+import { ApprovalSteps } from "@/features/sign-in/steps";
 import { useLinkToken } from "@/features/sign-in/use-link-token";
 
 interface Signup {
@@ -101,20 +103,24 @@ export default function FinishSignupPage() {
 
   if (done && signup) {
     return done.waitingForApproval ? (
-      <SignInFrame title="Waiting for approval" description={signup.labName}>
+      <SignInFrame
+        title="Waiting for approval"
+        description={`${signup.labName} is with us now. There is nothing more for you to do.`}
+      >
         <div className={SIGN_IN_FORM}>
-          <Alert tone="success">
-            Your laboratory is set up. We will email {signup.email} as soon as it is approved, and
-            then you can sign in.
-          </Alert>
+          <ApprovalSteps email={signup.email} />
           {toSignIn}
         </div>
       </SignInFrame>
     ) : (
-      <SignInFrame title="Your laboratory is ready" description={signup.labName}>
+      <SignInFrame
+        title="Your laboratory is ready"
+        description={`Sign in to ${signup.labName} as ${signup.email}.`}
+      >
         <div className={SIGN_IN_FORM}>
-          <Alert tone="success">Sign in as {signup.email}.</Alert>
-          {toSignIn}
+          <LinkButton href="/login" variant="primary" size="lg" className={SIGN_IN_SUBMIT}>
+            Sign in
+          </LinkButton>
         </div>
       </SignInFrame>
     );
@@ -128,9 +134,9 @@ export default function FinishSignupPage() {
         description={refused ?? (answer && "refused" in answer ? answer.refused : "")}
       >
         <div className={SIGN_IN_FORM}>
-          <Link href="/signup" className={SIGN_IN_LINK}>
+          <LinkButton href="/signup" variant="primary" size="lg" className={SIGN_IN_SUBMIT}>
             Sign up again
-          </Link>
+          </LinkButton>
           {toSignIn}
         </div>
       </SignInFrame>

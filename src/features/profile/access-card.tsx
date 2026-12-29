@@ -47,9 +47,6 @@ export function AccessCard({ tenant }: { tenant: ActiveTenant | null }) {
           </Row>
         </dl>
       )}
-      <p className="mt-lg text-caption text-ink-muted">
-        Your role and your branches are changed by an administrator.
-      </p>
     </SurfacePanel>
   );
 }

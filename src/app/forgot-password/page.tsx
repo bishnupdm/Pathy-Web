@@ -14,6 +14,7 @@ import {
   SignInFields,
   SignInFrame,
 } from "@/features/sign-in/sign-in-frame";
+import { Address, Steps } from "@/features/sign-in/steps";
 
 /**
  * Asking for a new password — docs/API.md §9.1.
@@ -74,15 +75,24 @@ export default function ForgotPasswordPage() {
 
   if (sent) {
     return (
-      <SignInFrame title="Check your email" description="The link works once, for 30 minutes.">
+      <SignInFrame title="Check your email" description="One link lets you choose a new password.">
         <div className={SIGN_IN_FORM}>
-          <Alert tone="success">
-            If {email.trim()} has an account, we have sent it a link to choose a new password.
-          </Alert>
-          <p className="text-small text-ink-secondary">
-            Nothing after a few minutes? Look in the spam folder, or ask your administrator to reset
-            it for you.
-          </p>
+          <Steps
+            now={0}
+            steps={[
+              {
+                title: "Open the link we sent you",
+                note: (
+                  <>
+                    If <Address>{email.trim()}</Address> has an account, the link is on its way. It
+                    works once, for 30 minutes. Not there yet? Look in the spam folder, or ask your
+                    administrator to reset it for you.
+                  </>
+                ),
+              },
+              { title: "Choose a new password" },
+            ]}
+          />
           {back}
         </div>
       </SignInFrame>

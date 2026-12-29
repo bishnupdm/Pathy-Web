@@ -3,6 +3,8 @@
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { SIGN_IN_FORM, SIGN_IN_SUBMIT, SignInFrame } from "@/features/sign-in/sign-in-frame";
+import { ApprovalSteps } from "@/features/sign-in/steps";
 import { useAuth } from "@/lib/auth-context";
 import type { CurrentUser } from "@/lib/auth-context";
 
@@ -19,7 +21,7 @@ export function NoLaboratory({ user }: { user: CurrentUser }) {
   const [title, words] = waiting
     ? [
         "Waiting for approval",
-        `${waiting.name} is set up. We will email you as soon as it is approved.`,
+        `${waiting.name} is with us now. There is nothing more for you to do.`,
       ]
     : closed[0]
       ? [
@@ -34,25 +36,29 @@ export function NoLaboratory({ user }: { user: CurrentUser }) {
         ];
 
   return (
-    <main className="flex min-h-dvh items-center justify-center px-lg text-center">
-      <div className="max-w-120">
-        <h1 className="text-section-title text-ink">{title}</h1>
-        <p className="mt-sm text-body text-ink-secondary">{words}</p>
-        <div className="mt-xl flex justify-center gap-sm">
-          {/* A reload renews the session, which is what notices an approval. */}
-          <Button onClick={() => window.location.reload()}>Check again</Button>
-          <Button
-            variant="ghost"
-            loading={leaving}
-            onClick={() => {
-              setLeaving(true);
-              void signOut();
-            }}
-          >
-            Sign out
-          </Button>
-        </div>
+    <SignInFrame title={title} description={words}>
+      <div className={SIGN_IN_FORM}>
+        {waiting ? <ApprovalSteps email={user.email} /> : null}
+        {/* A reload renews the session, which is what notices an approval. */}
+        <Button
+          variant="primary"
+          size="lg"
+          className={SIGN_IN_SUBMIT}
+          onClick={() => window.location.reload()}
+        >
+          Check again
+        </Button>
+        <Button
+          variant="ghost"
+          loading={leaving}
+          onClick={() => {
+            setLeaving(true);
+            void signOut();
+          }}
+        >
+          Sign out
+        </Button>
       </div>
-    </main>
+    </SignInFrame>
   );
 }

@@ -129,7 +129,8 @@ describe("a forgotten password", () => {
     await userEvent.type(await screen.findByLabelText("Email"), "a@lab.test");
     await userEvent.click(await screen.findByRole("button", { name: "Email me a link" }));
 
-    expect(await screen.findByText(/If a@lab.test has an account/)).toBeTruthy();
+    expect(await screen.findByText(/^If.*has an account/)).toBeTruthy();
+    expect(screen.getByText("a@lab.test")).toBeTruthy();
   });
 
   it("sends them to an administrator when the server cannot email", async () => {

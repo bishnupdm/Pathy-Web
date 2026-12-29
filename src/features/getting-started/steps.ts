@@ -119,7 +119,7 @@ export const PARTS: readonly { title: string; about: string; steps: readonly Ste
         how: [
           "Open Tests. Under Show, Needs attention lists the ones with no price or no specimen.",
           "Press a test, then Edit, and fill in what is missing.",
-          "On its Parameters tab, check the normal ranges.",
+          "On its Parameters tab, check the normal ranges. They depend on your machine and method.",
           "Under Show, choose Active to read down all your prices. Retire any test you do not offer.",
         ],
         action: "Open Tests",

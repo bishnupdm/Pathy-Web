@@ -16,6 +16,7 @@ import {
   SignInFields,
   SignInFrame,
 } from "@/features/sign-in/sign-in-frame";
+import { Address, Steps } from "@/features/sign-in/steps";
 
 interface FormField extends Pick<
   InputHTMLAttributes<HTMLInputElement>,
@@ -132,17 +133,30 @@ export default function SignupPage() {
 
   if (sent) {
     return (
-      <SignInFrame title="Check your email" description="The link works once, for 24 hours.">
+      <SignInFrame
+        title="Check your email"
+        description={`One link finishes setting up ${values.labName.trim()}.`}
+      >
         <div className={SIGN_IN_FORM}>
-          <Alert tone="success">
-            We have sent {values.email.trim()} a link to finish setting up {values.labName.trim()}.
-          </Alert>
-          <p className="text-small text-ink-secondary">
-            Nothing after a few minutes? Look in the spam folder.
-          </p>
-          <button type="button" className={SIGN_IN_LINK} onClick={() => setSent(false)}>
+          <Steps
+            now={1}
+            steps={[
+              { title: "You gave your details" },
+              {
+                title: "Open the link we sent you",
+                note: (
+                  <>
+                    It went to <Address>{values.email.trim()}</Address> and works once, for 24
+                    hours. Nothing after a few minutes? Look in the spam folder.
+                  </>
+                ),
+              },
+              { title: "Choose your password" },
+            ]}
+          />
+          <Button size="lg" className={SIGN_IN_SUBMIT} onClick={() => setSent(false)}>
             Use a different email
-          </button>
+          </Button>
           {back}
         </div>
       </SignInFrame>

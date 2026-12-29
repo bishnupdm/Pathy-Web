@@ -232,12 +232,12 @@ describe("ProfilePage", () => {
     expect(screen.getByText("Technician, Verifier")).toBeTruthy();
   });
 
-  it("says what an administrator still decides, rather than offering it", () => {
+  it("never offers a field for what an administrator decides", () => {
     render(<ProfilePage />);
+    fireEvent.click(screen.getAllByRole("button", { name: /Edit/ })[0]!);
 
-    expect(
-      screen.getByText(/Your role and your branches are changed by an administrator/),
-    ).toBeTruthy();
+    expect(screen.getAllByRole("textbox").length).toBeGreaterThan(0);
+    expect(screen.queryByLabelText(/role|branch/i)).toBeNull();
   });
 
   it("falls back to the usual em dash for a membership holding no role", () => {

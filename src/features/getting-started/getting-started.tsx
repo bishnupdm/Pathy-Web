@@ -97,25 +97,24 @@ function Overall({ done, of, next }: { done: number; of: number; next: Step | un
   return (
     <section
       aria-label="Your progress"
-      className="relative isolate flex flex-col gap-xl overflow-hidden rounded-xl bg-sidebar-deep bg-welcome p-xl tablet:flex-row tablet:items-center tablet:gap-xxxl tablet:p-xxl"
+      className="@container relative isolate overflow-hidden rounded-xl bg-sidebar-deep bg-welcome"
     >
-      {/* Only once it is earned. */}
-      {next ? null : (
-        <Confetti className="absolute top-0 right-0 -z-10 h-[84px] w-1/2 mask-b-from-60% tablet:h-full tablet:mask-none" />
-      )}
-      <Ring percent={percent} />
-      <div className="min-w-0 flex-1">
-        <p className="text-small font-medium text-surface">
-          {done} of {of} steps done
-        </p>
-        <h2 className="mt-xs text-page-title text-surface">
-          {next ? `Next: ${lowerFirst(next.title)}` : "Your laboratory is up and running"}
-        </h2>
-        <p className="mt-xs max-w-[52ch] text-body text-surface">
-          {next ? next.why : "Come back whenever you want to look a step up."}
-        </p>
+      <Confetti className="absolute top-0 right-0 -z-10 h-[84px] w-1/2 mask-b-from-60% @4xl:h-full @4xl:w-[36%] @4xl:mask-none @5xl:w-[40%]" />
+      <div className="flex flex-col gap-xl p-xl @4xl:flex-row @4xl:items-center @4xl:gap-xxxl @4xl:p-xxl">
+        <Ring percent={percent} />
+        <div className="min-w-0 flex-1">
+          <p className="text-small font-medium text-surface">
+            {done} of {of} steps done
+          </p>
+          <h2 className="mt-xs text-page-title text-surface">
+            {next ? `Next: ${lowerFirst(next.title)}` : "Your laboratory is up and running"}
+          </h2>
+          <p className="mt-xs max-w-[52ch] text-body text-surface">
+            {next ? next.why : "Come back whenever you want to look a step up."}
+          </p>
+        </div>
+        {next ? <StepLink step={next} onDark /> : null}
       </div>
-      {next ? <StepLink step={next} onDark /> : null}
     </section>
   );
 }
@@ -290,9 +289,7 @@ function StepLink({ step, onDark = false }: { step: Step; onDark?: boolean }) {
   return (
     <LinkButton
       href={step.href}
-      className={
-        onDark ? "shrink-0 self-start focus-visible:outline-surface tablet:self-center" : ""
-      }
+      className={onDark ? "shrink-0 self-start focus-visible:outline-surface @4xl:self-center" : ""}
     >
       {step.action}
       <ArrowRight aria-hidden="true" className="size-4" />
