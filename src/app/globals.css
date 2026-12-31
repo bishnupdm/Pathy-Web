@@ -1365,6 +1365,22 @@ main .rounded-xl.border.border-border.bg-surface:not(.shadow-popover, [role="dia
   zoom: var(--template-fit, 1);
 }
 
+/*
+ * A result sheet's header stays over what scrolls (docs/UI_IMPLEMENTATION_PLAN.md
+ * §Z.7). This keeps a box being tabbed to, and the line being typed in a long
+ * text, from ending up under it.
+ */
+main:has(.sheet-header) {
+  scroll-padding-top: 6rem;
+}
+
+/* Where the buttons go under the breadcrumb. */
+@media (min-width: 768px) and (max-width: 1279px) {
+  main:has(.sheet-header) {
+    scroll-padding-top: 9rem;
+  }
+}
+
 /* The shell owns the viewport; the page itself never scrolls.
  *
  * `.app-shell` is `h-dvh overflow-hidden` and every scrollport lives

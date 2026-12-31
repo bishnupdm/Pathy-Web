@@ -7,6 +7,7 @@ import { CornerDownLeft, Search } from "lucide-react";
 import { apiRequest } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
 import { tabHref } from "@/features/operations/tabs";
+import { labelsOffered } from "@/features/samples/labels-offered";
 import { branchFilter, useBranch } from "@/lib/branch-context";
 import { useDialog } from "@/components/ui/use-dialog";
 
@@ -81,12 +82,16 @@ const COMMANDS: readonly Command[] = [
     href: tabHref("collection"),
     permission: "sample:read",
   },
-  {
-    id: "labels",
-    label: "Print sample labels",
-    href: "/samples/labels",
-    permission: "sample:read",
-  },
+  ...(labelsOffered()
+    ? [
+        {
+          id: "labels",
+          label: "Print sample labels",
+          href: "/samples/labels",
+          permission: "sample:read",
+        },
+      ]
+    : []),
   {
     id: "report-register",
     // Named as the rail names it (`Reports`), so the palette and the

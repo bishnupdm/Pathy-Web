@@ -14,7 +14,6 @@ import { StatusBadge } from "@/components/status-badge";
 import { NarrativeEntry } from "@/features/results/narrative-entry";
 import { NextInWorklist } from "@/features/results/next-in-worklist";
 import { CaseContext } from "@/features/case-context/case-context";
-import { SheetHeaderPanel } from "@/features/results/sheet-header";
 import { VerificationPanel } from "@/features/results/verification-panel";
 import { RESULT_LABEL, RESULT_TONE, VERSION_TONE } from "@/features/results/types";
 import type { NarrativeSheet, NarrativeVersion } from "@/features/results/types";
@@ -95,8 +94,6 @@ export default function NarrativeResultPage({
 
   return (
     <div className="flex flex-col gap-xl">
-      <SheetHeaderPanel sheet={sheet} />
-
       <NarrativeEntry
         sheet={sheet}
         amending={amending}

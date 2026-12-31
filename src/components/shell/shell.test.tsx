@@ -164,6 +164,15 @@ describe("CommandPalette", () => {
     expect(screen.queryByText("Open the laboratory worklist")).toBeNull();
   });
 
+  it("does not offer label printing while it is hidden", async () => {
+    permissions.current = ["sample:read"];
+    const { CommandPalette } = await import("./command-palette");
+    render(<CommandPalette open onClose={vi.fn()} />);
+
+    expect(screen.getByText("Open the collection worklist")).toBeTruthy();
+    expect(screen.queryByText("Print sample labels")).toBeNull();
+  });
+
   it("is a focus-trapped dialog with the field focused", async () => {
     permissions.current = [];
     const { CommandPalette } = await import("./command-palette");

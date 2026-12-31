@@ -12,6 +12,7 @@ import { Surface } from "@/components/ui/surface";
 import { Select } from "@/components/ui/select";
 import { BlockedNotice } from "./blocked-notice";
 import { SheetDocumentHead } from "./sheet-document-head";
+import { SheetHeaderPanel } from "./sheet-header";
 import { StaleSheet, isStale } from "./stale-sheet";
 import { NARRATIVE_SECTIONS, submitWording } from "./types";
 import type { NarrativeSection, NarrativeSheet } from "./types";
@@ -181,169 +182,152 @@ export function NarrativeEntry({
   }
 
   return (
-    <section className="flex flex-col gap-lg">
-      {/* The test, its status and its method — said once, by the component
-          all three disciplines share. Flush rather than inset: there is no
-          single table here for it to sit on. */}
-      <SheetDocumentHead sheet={sheet} status={sheet.result?.status ?? null} inset={false} />
-
-      {error ? <Alert tone="error">{error}</Alert> : null}
-      {stale ? (
-        <StaleSheet<NarrativeSheet>
-          reason={stale}
-          path={`/api/v1/order-items/${sheet.orderItem.id}/narrative-result`}
-          onTheirs={(latest) => {
-            onSaved(latest);
-            setSections(seedSections(latest));
-            setStale(null);
-          }}
-          onMine={(latest) => {
-            onSaved(latest);
-            setStale(null);
-          }}
-        />
-      ) : null}
-
-      <BlockedNotice sheet={sheet} />
-
-      {/* Applying a template overwrites what it has text for and leaves the
-          rest alone, so the warning is about overwriting rather than losing
-          everything. */}
-      {editable && sheet.templates.length > 0 && can("result:enter") ? (
-        <Surface className="flex flex-wrap items-end gap-md px-lg py-md">
-          <label className="flex min-w-65 flex-1 flex-col gap-xs">
-            <span className="text-label text-ink">Start from a template</span>
-            <Select
-              value={templateId}
-              onChange={(event) => setTemplateId(event.target.value)}
-              className={`${CONTROL_BASE} ${controlBorder(false)}`}
-            >
-              <option value="">Choose a template…</option>
-              {sheet.templates.map((template) => (
-                <option key={template.id} value={template.id}>
-                  {template.name}
-                </option>
-              ))}
-            </Select>
-          </label>
-
-          <Button
-            type="button"
-            loading={busy === "template"}
-            loadingLabel="Applying…"
-            disabled={busy !== null || templateId === ""}
-            onClick={() => void applyTemplate()}
-          >
-            Apply
-          </Button>
-
-          <p className="w-full text-caption text-ink-muted">
-            The template&rsquo;s text is copied in and becomes yours to edit. Sections it says
-            nothing about are left as they are.
+    <>
+      <SheetHeaderPanel
+        sheet={sheet}
+        entry={
+          editable && !amending
+            ? { busy, canSubmit: hasImpression, onSend: (action) => void send(action) }
+            : null
+        }
+      >
+        {editable && !amending && !hasImpression && can("result:submit") ? (
+          <p className="text-small text-ink-secondary tablet:text-right">
+            The impression is the diagnosis, and a report cannot be submitted without one.
           </p>
-        </Surface>
-      ) : null}
-
-      <div className="flex flex-col gap-xl">
-        {NARRATIVE_SECTIONS.map((section) => (
-          <div key={section.key} className="flex flex-col gap-xs">
-            {editable ? (
-              <TextAreaField
-                label={section.label}
-                required={section.required}
-                value={sections[section.key]}
-                onChange={(event) =>
-                  setSections((current) => ({ ...current, [section.key]: event.target.value }))
-                }
-                rows={section.key === "microscopy" ? 10 : 5}
-                className={PROSE}
-              />
-            ) : (
-              <>
-                <span className="text-label text-ink">{section.label}</span>
-                {/* `whitespace-pre-wrap` is the whole rendering contract: the
-                    paragraph breaks somebody typed are the paragraph breaks
-                    the report prints. */}
-                <p
-                  className={`rounded-md border border-border bg-surface px-md py-sm whitespace-pre-wrap text-ink ${PROSE}`}
-                >
-                  {sections[section.key] || "—"}
-                </p>
-              </>
-            )}
-          </div>
-        ))}
-      </div>
-
-      {amending ? (
-        <div className="flex flex-col gap-md rounded-xl border border-error bg-error-soft p-xl">
-          {/* Still on the sheet rather than in a drawer: a narrative report
-              is written **whole**, so the values an amendment collects are
-              the four sections above. Only the reason is new. */}
-          <TextAreaField
-            label="Reason for the amendment"
-            required
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-            rows={3}
-            hint={
-              sheet.requiresVerification
-                ? "The corrected report becomes a new version carrying this reason. The previous one is kept exactly as it read, and the correction has to be verified again."
-                : "The corrected report becomes a new version carrying this reason. The previous one is kept exactly as it read, and the correction is signed off in your name as you submit it."
-            }
+        ) : null}
+        {error ? <Alert tone="error">{error}</Alert> : null}
+        {stale ? (
+          <StaleSheet<NarrativeSheet>
+            reason={stale}
+            path={`/api/v1/order-items/${sheet.orderItem.id}/narrative-result`}
+            onTheirs={(latest) => {
+              onSaved(latest);
+              setSections(seedSections(latest));
+              setStale(null);
+            }}
+            onMine={(latest) => {
+              onSaved(latest);
+              setStale(null);
+            }}
           />
+        ) : null}
+      </SheetHeaderPanel>
 
-          <div className="flex justify-end gap-sm">
-            <Button type="button" onClick={onCancelAmend}>
-              Cancel
-            </Button>
+      <section className="flex flex-col gap-lg">
+        {/* The test, its status and its method — said once, by the component
+            all three disciplines share. Flush rather than inset: there is no
+            single table here for it to sit on. */}
+        <SheetDocumentHead sheet={sheet} status={sheet.result?.status ?? null} inset={false} />
+
+        <BlockedNotice sheet={sheet} />
+
+        {/* Applying a template overwrites what it has text for and leaves the
+            rest alone, so the warning is about overwriting rather than losing
+            everything. */}
+        {editable && sheet.templates.length > 0 && can("result:enter") ? (
+          <Surface className="flex flex-wrap items-end gap-md px-lg py-md">
+            <label className="flex min-w-65 flex-1 flex-col gap-xs">
+              <span className="text-label text-ink">Start from a template</span>
+              <Select
+                value={templateId}
+                onChange={(event) => setTemplateId(event.target.value)}
+                className={`${CONTROL_BASE} ${controlBorder(false)}`}
+              >
+                <option value="">Choose a template…</option>
+                {sheet.templates.map((template) => (
+                  <option key={template.id} value={template.id}>
+                    {template.name}
+                  </option>
+                ))}
+              </Select>
+            </label>
+
             <Button
               type="button"
-              variant="destructive"
-              loading={busy === "amend"}
-              loadingLabel="Amending…"
-              disabled={busy !== null || reason.trim() === "" || !hasImpression}
-              onClick={() => void send("amend")}
+              loading={busy === "template"}
+              loadingLabel="Applying…"
+              disabled={busy !== null || templateId === ""}
+              onClick={() => void applyTemplate()}
             >
-              Amend report
+              Apply
             </Button>
-          </div>
-        </div>
-      ) : editable ? (
-        <div className="flex flex-wrap items-center justify-end gap-sm">
-          {!hasImpression ? (
-            <p className="mr-auto text-small text-ink-secondary">
-              The impression is the diagnosis, and a report cannot be submitted without one.
+
+            <p className="w-full text-caption text-ink-muted">
+              The template&rsquo;s text is copied in and becomes yours to edit. Sections it says
+              nothing about are left as they are.
             </p>
-          ) : null}
+          </Surface>
+        ) : null}
 
-          {can("result:enter") ? (
-            <Button
-              type="button"
-              loading={busy === "save"}
-              loadingLabel="Saving…"
-              disabled={busy !== null}
-              onClick={() => void send("save")}
-            >
-              Save draft
-            </Button>
-          ) : null}
-
-          {can("result:enter") && can("result:submit") ? (
-            <Button
-              type="button"
-              variant="primary"
-              loading={busy === "submit"}
-              loadingLabel="Submitting…"
-              disabled={busy !== null || !hasImpression}
-              onClick={() => void send("submit")}
-            >
-              {wording.action}
-            </Button>
-          ) : null}
+        <div className="flex flex-col gap-xl">
+          {NARRATIVE_SECTIONS.map((section) => (
+            <div key={section.key} className="flex flex-col gap-xs">
+              {editable ? (
+                <TextAreaField
+                  label={section.label}
+                  required={section.required}
+                  value={sections[section.key]}
+                  onChange={(event) =>
+                    setSections((current) => ({ ...current, [section.key]: event.target.value }))
+                  }
+                  rows={section.key === "microscopy" ? 10 : 5}
+                  className={PROSE}
+                />
+              ) : (
+                <>
+                  <span className="text-label text-ink">{section.label}</span>
+                  {/* `whitespace-pre-wrap` is the whole rendering contract: the
+                      paragraph breaks somebody typed are the paragraph breaks
+                      the report prints. */}
+                  <p
+                    className={`rounded-md border border-border bg-surface px-md py-sm whitespace-pre-wrap text-ink ${PROSE}`}
+                  >
+                    {sections[section.key] || "—"}
+                  </p>
+                </>
+              )}
+            </div>
+          ))}
         </div>
-      ) : null}
-    </section>
+
+        {amending ? (
+          <div className="flex flex-col gap-md rounded-xl border border-error bg-error-soft p-xl">
+            {/* Still on the sheet rather than in a drawer: a narrative report
+                is written **whole**, so the values an amendment collects are
+                the four sections above. Only the reason is new. */}
+            <TextAreaField
+              label="Reason for the amendment"
+              required
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+              rows={3}
+              hint={
+                sheet.requiresVerification
+                  ? "The corrected report becomes a new version carrying this reason. The previous one is kept exactly as it read, and the correction has to be verified again."
+                  : "The corrected report becomes a new version carrying this reason. The previous one is kept exactly as it read, and the correction is signed off in your name as you submit it."
+              }
+            />
+
+            <div className="flex justify-end gap-sm">
+              <Button type="button" onClick={onCancelAmend}>
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                loading={busy === "amend"}
+                loadingLabel="Amending…"
+                disabled={busy !== null || reason.trim() === "" || !hasImpression}
+                onClick={() => void send("amend")}
+              >
+                Amend report
+              </Button>
+            </div>
+          </div>
+        ) : null}
+      </section>
+    </>
   );
 }
 

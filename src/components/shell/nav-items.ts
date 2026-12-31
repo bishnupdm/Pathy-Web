@@ -395,6 +395,10 @@ const HIDDEN_HREFS: ReadonlySet<string> = new Set([
   "/master-data/organisms",
   "/master-data/antibiotics",
   "/master-data/narrative-templates",
+  // **Sample labels**, not offered to laboratories for now (the owner's
+  // decision, 2026-12-31). It was never a menu entry: `labelsOffered` reads
+  // this for the buttons and the search box that lead to it.
+  "/samples/labels",
 ]);
 
 /** Exported so `landing.ts` can keep its own `/operations` tab resolution

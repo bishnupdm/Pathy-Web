@@ -902,6 +902,19 @@ describe("the collection list", () => {
     expect(listCalls()[0]).not.toContain("from=");
   });
 
+  it("offers no labels, and nothing to tick for them, while they are hidden", async () => {
+    answers.current["/api/v1/samples"] = { data: [sample()], meta: { total: 1 } };
+    await renderList();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: /^Show the tubes/ }));
+    await user.click(screen.getByRole("button", { name: /^More actions for/ }));
+
+    expect(screen.getByText("Open the specimen")).toBeTruthy();
+    expect(screen.queryByText(/label/i)).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
   it("still narrows to a planned day when one is asked for, and says which", async () => {
     answers.current["/api/v1/samples"] = { data: [sample()], meta: { total: 1 } };
     await renderList();
@@ -1005,6 +1018,15 @@ describe("Specimen lineage", () => {
       replacesSampleId: "s-1",
       collectedAt: "2026-11-30T10:00:00.000Z",
     });
+
+  it("does not offer to print the label while labels are hidden", async () => {
+    answers.current = {
+      "/api/v1/samples/s-1": { data: rejected() },
+      "/api/v1/samples/s-1/events": { data: [] },
+    };
+    await renderDetail();
+    expect(screen.queryByText(/print/i)).toBeNull();
+  });
 
   it("derives the forward link from the order's specimens, with no new endpoint", async () => {
     answers.current = {

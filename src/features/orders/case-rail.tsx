@@ -15,6 +15,7 @@ import { INVOICE_LABEL, INVOICE_TONE } from "@/features/billing/types";
 import type { Invoice } from "@/features/billing/types";
 import { REPORT_LABEL, REPORT_TONE } from "@/features/reports/types";
 import type { ReportDetail } from "@/features/reports/types";
+import { labelsOffered } from "@/features/samples/labels-offered";
 import { SAMPLE_LABEL, SAMPLE_TONE } from "@/features/samples/types";
 import type { Sample } from "@/features/samples/types";
 import { isOpenCase } from "./types";
@@ -239,12 +240,14 @@ export function SamplesCard({
     <RailCard
       title="Samples"
       badge={
-        <Link
-          href={`/samples/labels?orderId=${orderId}`}
-          className="text-small font-medium text-primary hover:underline"
-        >
-          Print labels
-        </Link>
+        labelsOffered() ? (
+          <Link
+            href={`/samples/labels?orderId=${orderId}`}
+            className="text-small font-medium text-primary hover:underline"
+          >
+            Print labels
+          </Link>
+        ) : undefined
       }
     >
       <ul className="-my-sm divide-y divide-border">

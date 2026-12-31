@@ -357,6 +357,20 @@ describe("choosing tests", () => {
 });
 
 describe("creating the bill", () => {
+  it("has the total, Create and what went wrong beside the title", async () => {
+    await openOnRamesh();
+    const title = screen.getByRole("heading", { level: 1, name: "Quick Bill" });
+    const top = title.closest<HTMLElement>(".sticky");
+    if (top === null) throw new Error("expected the page header to be pinned");
+
+    fireEvent.click(within(top).getByRole("button", { name: "Create bill" }));
+    expect(within(top).getByRole("alert").textContent).toBe("Fill in the boxes marked in red.");
+
+    await add(/ADA/);
+    // The total, and the balance while nothing has been received.
+    expect(within(top).getAllByText("₹100.00")).toHaveLength(2);
+  });
+
   it("uses Self, the current branch and Routine unless told otherwise", async () => {
     await openOnRamesh();
     await add(/ADA/);

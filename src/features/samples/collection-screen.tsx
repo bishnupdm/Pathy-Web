@@ -24,6 +24,7 @@ import { TableSkeleton } from "@/components/ui/skeleton";
 import { Select } from "@/components/ui/select";
 import { tabHref } from "@/features/operations/tabs";
 import { CollectionGroup, groupSamples } from "@/features/samples/collection-group";
+import { labelsOffered } from "@/features/samples/labels-offered";
 import { RejectSampleForm } from "@/features/samples/reject-form";
 import { ScanNotice } from "@/features/samples/scan-notice";
 import { useScan } from "@/features/samples/use-scan";
@@ -94,6 +95,8 @@ function statusFrom(requested: string | null): StatusFilter {
  * outcomes.
  *
  * ## Selection still exists to print labels
+ *
+ * So it goes when they do (HIDDEN_PAGES.md).
  *
  * A collection room labels a tray at a time, not a tube at a time
  * (docs/PHASES.md Phase 10.1), and selection deliberately **survives paging
@@ -386,6 +389,7 @@ export function CollectionScreen() {
         </Alert>
       )}
 
+      {/* Nothing can be ticked while labels are not offered, so this stays shut. */}
       <SelectionToolbar
         count={selected.size}
         visibleCount={selectedHere}
@@ -432,7 +436,7 @@ export function CollectionScreen() {
               key={group.orderId}
               group={group}
               selected={selected}
-              onSelect={select}
+              onSelect={labelsOffered() ? select : undefined}
               onReject={setRejecting}
               onChanged={list.reload}
               canCollect={canCollect}

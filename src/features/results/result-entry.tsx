@@ -9,7 +9,6 @@ import { useToast } from "@/lib/use-toast";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { CONTROL_BASE, controlBorder } from "@/components/ui/field";
-import { StickyBar } from "@/components/ui/sticky-bar";
 import { Surface } from "@/components/ui/surface";
 import { Select } from "@/components/ui/select";
 import { StatusBadge } from "@/components/status-badge";
@@ -30,6 +29,7 @@ import {
 } from "./types";
 import { BlockedNotice } from "./blocked-notice";
 import { SheetDocumentHead } from "./sheet-document-head";
+import { SheetHeaderPanel } from "./sheet-header";
 import { StaleSheet, isStale } from "./stale-sheet";
 import type { EntrySheet, RowState, SheetRow } from "./types";
 
@@ -217,234 +217,205 @@ export function ResultEntry({
   );
 
   return (
-    <section className="flex flex-col gap-lg">
-      {error ? <Alert tone="error">{error}</Alert> : null}
-      {stale ? (
-        <StaleSheet<EntrySheet>
-          reason={stale}
-          path={`/api/v1/order-items/${sheet.orderItem.id}/results`}
-          onTheirs={(latest) => {
-            onSaved(latest);
-            setTyped(seedValues(latest));
-            setStale(null);
-          }}
-          onMine={(latest) => {
-            onSaved(latest);
-            // Only what this person typed: a box they left alone takes the
-            // value somebody else has put there since.
-            const [before, after] = [seedValues(sheet), seedValues(latest)];
-            setTyped((mine) =>
-              Object.fromEntries(
-                Object.entries(after).map(([id, value]) => [
-                  id,
-                  mine[id] === undefined || mine[id] === before[id] ? value : mine[id],
-                ]),
-              ),
-            );
-            setStale(null);
-          }}
-        />
-      ) : null}
-
-      <BlockedNotice sheet={sheet} />
-
-      {/* A critical value is a telephone call, not a bold number. The alert
-          stays until the call has been recorded, because Phase 12 refuses to
-          release a report carrying an unacknowledged one. */}
-      {criticalUnacknowledged.length > 0 ? (
-        <Alert
-          tone="error"
-          title="A clinician has to be told"
-          action={
-            can("result:enter") ? (
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                onClick={() => {
-                  const first = criticalUnacknowledged[0];
-                  if (first) onAcknowledge(first);
-                }}
-              >
-                Record the call
-              </Button>
-            ) : null
-          }
-        >
-          {criticalUnacknowledged.length === 1
-            ? `${criticalUnacknowledged[0]?.parameter.name ?? "A parameter"} is a critical value. A clinician has to be told before this report can be released.`
-            : `${String(criticalUnacknowledged.length)} critical values need a clinician told before this report can be released.`}
-        </Alert>
-      ) : null}
-
-      {/* The sheet reads as the page of a report it will become: the test
-          named at the head, then the four columns §33 names, set the way
-          the printed document sets them
-          (docs/UI_IMPLEMENTATION_PLAN.md §Z).
-
-          It is **not** a second rendering of the report. The report's
-          layout belongs to `ReportHtmlService` and `report-sheet.tsx`, and
-          nothing here is derived from the document model: these are the
-          laboratory's own working columns — the previous value and the
-          flag among them — set in the printed document's idiom so that a
-          technologist is reading the same shape they will sign. */}
-      <Surface level="outline" className="overflow-hidden">
-        {/* The section heading a report prints above its columns — the
-            test, its status and its method, said once for all three
-            disciplines (`sheet-document-head.tsx`). */}
-        <SheetDocumentHead
-          sheet={sheet}
-          status={sheetStatus(sheet)}
-          trailing={
-            sheet.rows.length === 0 ? null : (
-              <span data-numeric>
-                {sheet.rows.length} {sheet.rows.length === 1 ? "parameter" : "parameters"}
-              </span>
-            )
-          }
-        />
-
-        {/* Which date the Reference column was resolved against.
-            A paediatric range picked against today rather than the draw
-            date is a wrong report, so the date it was picked against sits
-            with the column it governs — on this sheet rather than in the
-            case sidebar, which is about the registration and is the same on
-            every screen (§AC).
-
-            What that date *is* depends on whether there is a tube: the
-            server uses the specimen's `collectedAt` and falls back to the
-            order's own timestamp where there is none — a test that needs no
-            specimen, or a laboratory that does not track collection (§V).
-            The sentence says which, because "when the specimen was taken"
-            about a specimen nobody drew is a claim it cannot support. */}
-        <p className="border-b border-border px-lg py-sm text-caption text-ink-muted">
-          Reference ranges are those in force for this patient on{" "}
-          <span data-numeric>{formatDateTime(sheet.drawnAt)}</span>,
-          {sheet.sample === null
-            ? " when the test was registered."
-            : " when the specimen was taken."}
-        </p>
-
-        {/* Wide content scrolls inside its own container, with the parameter
-            column frozen: below 1024px the grid is read sideways, and a
-            number is meaningless once its parameter name has scrolled off
-            (docs/UI_IMPLEMENTATION_PLAN.md §H.1). */}
-        <div className="isolate overflow-x-auto">
-          <table className="w-full border-collapse text-body">
-            <caption className="sr-only-label">
-              Results for {sheet.orderItem.test?.name ?? "this test"}
-            </caption>
-            <thead>
-              <tr className="text-left">
-                <th
-                  scope="col"
-                  className={`sticky left-0 z-(--z-table-header) bg-table-header ${HEADING}`}
-                >
-                  Parameter
-                </th>
-                {["Result", "Unit", "Reference", "Previous", "Flag"].map((heading) => (
-                  <th
-                    key={heading}
-                    scope="col"
-                    style={heading === "Result" ? { width: "220px" } : undefined}
-                    className={`bg-table-header whitespace-nowrap ${HEADING}`}
-                  >
-                    {heading}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {sheet.rows.map((row) => (
-                <ParameterRow
-                  key={row.parameter.id}
-                  row={row}
-                  sheet={sheet}
-                  typed={typed[row.parameter.id] ?? ""}
-                  error={invalid[row.parameter.id]}
-                  onChange={(value) =>
-                    setTyped((current) => ({ ...current, [row.parameter.id]: value }))
-                  }
-                  onAcknowledge={() => onAcknowledge(row)}
-                />
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Surface>
-
-      {sheet.rows.length === 0 ? (
-        <p className="text-small text-ink-secondary">
-          This test has no parameters configured, so there is nothing to enter against it. Add them
-          under Tests in master data.
-        </p>
-      ) : null}
-
-      {/* A verified value is corrected by amendment, never by editing. The
-          button appears only when there is something verified to correct,
-          so the ordinary path — enter, submit — is never cluttered by it. */}
-      {amendable(sheet).length > 0 && can("result:enter") && can("result:submit") ? (
-        <Surface className="flex flex-wrap items-center justify-between gap-md px-lg py-md">
-          <p className="text-small text-ink-secondary">
-            Signed-off values on this test can only be superseded by an amendment carrying a reason.
+    <>
+      <SheetHeaderPanel
+        sheet={sheet}
+        entry={
+          sheet.enterable && editable.length > 0
+            ? {
+                busy,
+                canSave: !hasInvalid,
+                canSubmit: hasAnything,
+                onSend: (action) => void send(action),
+              }
+            : null
+        }
+      >
+        {hasInvalid ? (
+          <p className="text-small text-error tablet:text-right">
+            Correct the highlighted values before saving.
           </p>
-          <Button type="button" onClick={onAmend}>
-            Amend results
-          </Button>
-        </Surface>
-      ) : null}
+        ) : null}
+        {error ? <Alert tone="error">{error}</Alert> : null}
+        {stale ? (
+          <StaleSheet<EntrySheet>
+            reason={stale}
+            path={`/api/v1/order-items/${sheet.orderItem.id}/results`}
+            onTheirs={(latest) => {
+              onSaved(latest);
+              setTyped(seedValues(latest));
+              setStale(null);
+            }}
+            onMine={(latest) => {
+              onSaved(latest);
+              // Only what this person typed: a box they left alone takes the
+              // value somebody else has put there since.
+              const [before, after] = [seedValues(sheet), seedValues(latest)];
+              setTyped((mine) =>
+                Object.fromEntries(
+                  Object.entries(after).map(([id, value]) => [
+                    id,
+                    mine[id] === undefined || mine[id] === before[id] ? value : mine[id],
+                  ]),
+                ),
+              );
+              setStale(null);
+            }}
+          />
+        ) : null}
+      </SheetHeaderPanel>
 
-      {/* Pinned to the foot of the scrollport.
+      <section className="flex flex-col gap-lg">
+        <BlockedNotice sheet={sheet} />
 
-          A panel of twenty parameters scrolls these two buttons off the
-          screen, and from that point a technologist who has just typed the
-          last value has to scroll back down to commit it. Who this is stays
-          reachable the other way round — in the sidebar beside the sheet,
-          which is full height and does not scroll with it (§Z.5).
+        {/* A critical value is a telephone call, not a bold number. The alert
+            stays until the call has been recorded, because Phase 12 refuses to
+            release a report carrying an unacknowledged one. */}
+        {criticalUnacknowledged.length > 0 ? (
+          <Alert
+            tone="error"
+            title="A clinician has to be told"
+            action={
+              can("result:enter") ? (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => {
+                    const first = criticalUnacknowledged[0];
+                    if (first) onAcknowledge(first);
+                  }}
+                >
+                  Record the call
+                </Button>
+              ) : null
+            }
+          >
+            {criticalUnacknowledged.length === 1
+              ? `${criticalUnacknowledged[0]?.parameter.name ?? "A parameter"} is a critical value. A clinician has to be told before this report can be released.`
+              : `${String(criticalUnacknowledged.length)} critical values need a clinician told before this report can be released.`}
+          </Alert>
+        ) : null}
 
-          `hasInvalid` reads here too, so the reason a disabled Submit is
-          disabled travels with the button rather than sitting somewhere up
-          the page (docs/DESIGN.md §45). */}
-      {sheet.enterable && editable.length > 0 ? (
-        <StickyBar
-          edge="bottom"
-          className="-mx-lg -mb-lg border-t border-border bg-surface px-lg py-md"
-        >
-          <div className="flex flex-wrap items-center justify-end gap-sm">
-            {hasInvalid ? (
-              <p className="mr-auto text-small text-error">
-                Correct the highlighted values before saving.
-              </p>
-            ) : null}
+        {/* The sheet reads as the page of a report it will become: the test
+            named at the head, then the four columns §33 names, set the way
+            the printed document sets them
+            (docs/UI_IMPLEMENTATION_PLAN.md §Z).
 
-            {can("result:enter") ? (
-              <Button
-                type="button"
-                loading={busy === "save"}
-                loadingLabel="Saving…"
-                disabled={busy !== null || hasInvalid}
-                onClick={() => void send("save")}
-              >
-                Save draft
-              </Button>
-            ) : null}
+            It is **not** a second rendering of the report. The report's
+            layout belongs to `ReportHtmlService` and `report-sheet.tsx`, and
+            nothing here is derived from the document model: these are the
+            laboratory's own working columns — the previous value and the
+            flag among them — set in the printed document's idiom so that a
+            technologist is reading the same shape they will sign. */}
+        <Surface level="outline" className="overflow-hidden">
+          {/* The section heading a report prints above its columns — the
+              test, its status and its method, said once for all three
+              disciplines (`sheet-document-head.tsx`). */}
+          <SheetDocumentHead
+            sheet={sheet}
+            status={sheetStatus(sheet)}
+            trailing={
+              sheet.rows.length === 0 ? null : (
+                <span data-numeric>
+                  {sheet.rows.length} {sheet.rows.length === 1 ? "parameter" : "parameters"}
+                </span>
+              )
+            }
+          />
 
-            {can("result:enter") && can("result:submit") ? (
-              <Button
-                type="button"
-                variant="primary"
-                loading={busy === "submit"}
-                loadingLabel="Submitting…"
-                disabled={busy !== null || hasInvalid || !hasAnything}
-                onClick={() => void send("submit")}
-              >
-                {wording.action}
-              </Button>
-            ) : null}
+          {/* Which date the Reference column was resolved against.
+              A paediatric range picked against today rather than the draw
+              date is a wrong report, so the date it was picked against sits
+              with the column it governs — on this sheet rather than in the
+              case sidebar, which is about the registration and is the same on
+              every screen (§AC).
+
+              What that date *is* depends on whether there is a tube: the
+              server uses the specimen's `collectedAt` and falls back to the
+              order's own timestamp where there is none — a test that needs no
+              specimen, or a laboratory that does not track collection (§V).
+              The sentence says which, because "when the specimen was taken"
+              about a specimen nobody drew is a claim it cannot support. */}
+          <p className="border-b border-border px-lg py-sm text-caption text-ink-muted">
+            Reference ranges are those in force for this patient on{" "}
+            <span data-numeric>{formatDateTime(sheet.drawnAt)}</span>,
+            {sheet.sample === null
+              ? " when the test was registered."
+              : " when the specimen was taken."}
+          </p>
+
+          {/* Wide content scrolls inside its own container, with the parameter
+              column frozen: below 1024px the grid is read sideways, and a
+              number is meaningless once its parameter name has scrolled off
+              (docs/UI_IMPLEMENTATION_PLAN.md §H.1). */}
+          <div className="isolate overflow-x-auto">
+            <table className="w-full border-collapse text-body">
+              <caption className="sr-only-label">
+                Results for {sheet.orderItem.test?.name ?? "this test"}
+              </caption>
+              <thead>
+                <tr className="text-left">
+                  <th
+                    scope="col"
+                    className={`sticky left-0 z-(--z-table-header) bg-table-header ${HEADING}`}
+                  >
+                    Parameter
+                  </th>
+                  {["Result", "Unit", "Reference", "Previous", "Flag"].map((heading) => (
+                    <th
+                      key={heading}
+                      scope="col"
+                      style={heading === "Result" ? { width: "220px" } : undefined}
+                      className={`bg-table-header whitespace-nowrap ${HEADING}`}
+                    >
+                      {heading}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {sheet.rows.map((row) => (
+                  <ParameterRow
+                    key={row.parameter.id}
+                    row={row}
+                    sheet={sheet}
+                    typed={typed[row.parameter.id] ?? ""}
+                    error={invalid[row.parameter.id]}
+                    onChange={(value) =>
+                      setTyped((current) => ({ ...current, [row.parameter.id]: value }))
+                    }
+                    onAcknowledge={() => onAcknowledge(row)}
+                  />
+                ))}
+              </tbody>
+            </table>
           </div>
-        </StickyBar>
-      ) : null}
-    </section>
+        </Surface>
+
+        {sheet.rows.length === 0 ? (
+          <p className="text-small text-ink-secondary">
+            This test has no parameters configured, so there is nothing to enter against it. Add
+            them under Tests in master data.
+          </p>
+        ) : null}
+
+        {/* A verified value is corrected by amendment, never by editing. The
+            button appears only when there is something verified to correct,
+            so the ordinary path — enter, submit — is never cluttered by it. */}
+        {amendable(sheet).length > 0 && can("result:enter") && can("result:submit") ? (
+          <Surface className="flex flex-wrap items-center justify-between gap-md px-lg py-md">
+            <p className="text-small text-ink-secondary">
+              Signed-off values on this test can only be superseded by an amendment carrying a
+              reason.
+            </p>
+            <Button type="button" onClick={onAmend}>
+              Amend results
+            </Button>
+          </Surface>
+        ) : null}
+      </section>
+    </>
   );
 }
 

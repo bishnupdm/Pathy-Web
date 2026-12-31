@@ -182,11 +182,57 @@ export function QuickBillSheet({ openWith }: { openWith: string }) {
   const partlySaved = !saving && sent.size > 0;
 
   return (
-    // The scroll margin keeps a box being tabbed to clear of the bar.
-    <div className="flex flex-col gap-lg [&_:is(input,textarea,button)]:scroll-mb-40" ref={sheet}>
-      <PageHeader title="Quick Bill" />
+    <div className="flex flex-col gap-lg" ref={sheet}>
+      {/* Pinned, so that the total is read and Create pressed from anywhere on
+          the page. Out through `main`'s own padding, so nothing shows above it
+          or beside it. Below `desktop` the title scrolls away, and the row under
+          it is what stays. */}
+      <StickyBar className="-top-xl! -mx-xxl -mt-xl bg-canvas px-xxl pt-xl max-desktop:-top-[75px]!">
+        <PageHeader
+          title="Quick Bill"
+          actionRow
+          secondaryAction={<Totals figures={figures} />}
+          action={
+            <Button
+              type="button"
+              variant="primary"
+              loading={saving}
+              loadingLabel="Saving…"
+              onClick={() => void create()}
+            >
+              Create bill
+            </Button>
+          }
+        />
+        {error !== null || partlySaved || patientSent ? (
+          <div className="flex flex-col gap-xs border-b border-border py-sm">
+            {error === null ? null : (
+              <p role="alert" className="text-small text-error">
+                {error}
+              </p>
+            )}
+            {partlySaved || patientSent ? (
+              <p className="text-small text-ink-secondary">
+                {invoiceId === null
+                  ? "Part of this bill may already be saved, so those boxes are locked. "
+                  : "The bill is saved, but the payment is not. "}
+                Press Create bill again to finish. Nothing is saved twice.
+                {invoiceId === null ? null : (
+                  <>
+                    {" "}
+                    <Link href={`/billing/${invoiceId}`} className="text-primary hover:underline">
+                      Open the bill
+                    </Link>
+                  </>
+                )}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+      </StickyBar>
 
-      <div className="grid grid-cols-1 items-start gap-lg desktop:grid-cols-[minmax(0,1fr)_22rem]">
+      {/* The scroll margin keeps a box being tabbed to clear of the bar. */}
+      <div className="grid grid-cols-1 items-start gap-lg desktop:grid-cols-[minmax(0,1fr)_22rem] [&_:is(input,textarea,button)]:scroll-mt-44">
         <div className="flex min-w-0 flex-col gap-lg">
           <Card title="Patient">
             <fieldset disabled={saving || patientSent || sent.has("visit")} className="min-w-0">
@@ -237,50 +283,6 @@ export function QuickBillSheet({ openWith }: { openWith: string }) {
           </Card>
         </div>
       </div>
-
-      <StickyBar
-        edge="bottom"
-        as="section"
-        aria-label="Bill total"
-        // Out through `main`'s own padding, so nothing shows below or beside it.
-        className="-mx-xxl -mb-xl -bottom-xl! flex flex-col gap-sm border-t border-border bg-surface px-xxl py-md"
-      >
-        {error === null ? null : (
-          <p role="alert" className="text-small text-error">
-            {error}
-          </p>
-        )}
-        {partlySaved || patientSent ? (
-          <p className="text-small text-ink-secondary">
-            {invoiceId === null
-              ? "Part of this bill may already be saved, so those boxes are locked. "
-              : "The bill is saved, but the payment is not. "}
-            Press Create bill again to finish. Nothing is saved twice.
-            {invoiceId === null ? null : (
-              <>
-                {" "}
-                <Link href={`/billing/${invoiceId}`} className="text-primary hover:underline">
-                  Open the bill
-                </Link>
-              </>
-            )}
-          </p>
-        ) : null}
-        <div className="flex flex-wrap items-center justify-between gap-x-xl gap-y-md">
-          <Totals figures={figures} />
-          <Button
-            type="button"
-            variant="primary"
-            size="lg"
-            className="max-tablet:w-full"
-            loading={saving}
-            loadingLabel="Saving…"
-            onClick={() => void create()}
-          >
-            Create bill
-          </Button>
-        </div>
-      </StickyBar>
     </div>
   );
 }
@@ -296,11 +298,17 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** Zeroes that say nothing are left out; the balance never is. */
+/**
+ * Zeroes that say nothing are left out; the balance never is. Side by side, or
+ * one under another on a phone.
+ */
 function Totals({ figures }: { figures: CaseFigures }) {
   const given = (value: string) => toMinorUnits(value) !== 0n;
   return (
-    <dl className="flex flex-wrap items-baseline gap-x-xl gap-y-xs">
+    <dl
+      aria-label="Bill total"
+      className="mr-md flex min-w-0 flex-1 flex-wrap gap-x-lg gap-y-xs max-tablet:flex-col"
+    >
       <Figure label="Total" value={formatMoney(figures.total)} />
       {given(figures.discount) ? (
         <Figure label="Discount" value={`−${formatMoney(figures.discount)}`} />
@@ -327,8 +335,8 @@ function Figure({
   tone?: string;
 }) {
   return (
-    <div className="flex items-baseline gap-sm">
-      <dt className="text-small text-ink-secondary">{label}</dt>
+    <div className="max-tablet:flex max-tablet:items-baseline max-tablet:justify-between max-tablet:gap-md">
+      <dt className="text-caption text-ink-muted">{label}</dt>
       <dd data-numeric className={`text-card-title ${tone}`}>
         {value}
       </dd>

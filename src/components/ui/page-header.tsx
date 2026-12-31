@@ -20,6 +20,7 @@ export function PageHeader({
   crumbs,
   meta,
   status,
+  actionRow = false,
 }: {
   title: string;
   description?: string;
@@ -37,6 +38,12 @@ export function PageHeader({
   meta?: ReactNode;
   /** A `StatusBadge` beside the title, where the record has a lifecycle. */
   status?: ReactNode;
+  /**
+   * Below `desktop`, the actions always have a row of their own under the title,
+   * from edge to edge. For a header that stays in view while the page scrolls:
+   * one that wraps only when it is full would move the page mid-word.
+   */
+  actionRow?: boolean;
 }) {
   return (
     <header className="flex flex-col gap-md border-b border-border pb-lg">
@@ -61,7 +68,9 @@ export function PageHeader({
         </div>
 
         {(action ?? secondaryAction) ? (
-          <div className="flex flex-wrap items-center gap-sm">
+          <div
+            className={`flex flex-wrap items-center gap-sm ${actionRow ? "max-desktop:w-full" : ""}`}
+          >
             {secondaryAction}
             {action}
           </div>

@@ -158,7 +158,9 @@ export function TestPicker({
                   role="listbox"
                   aria-label="Tests and packages"
                   aria-busy={!settled}
-                  className={`max-h-72 overflow-y-auto py-xs ${settled ? "" : "opacity-60"}`}
+                  // Its end is not the start of scrolling the page, which would
+                  // carry the list up over the page's own header.
+                  className={`max-h-72 overflow-y-auto overscroll-contain py-xs ${settled ? "" : "opacity-60"}`}
                 >
                   {options.map((choice) => {
                     const added = chosenIds.has(choice.item.id);

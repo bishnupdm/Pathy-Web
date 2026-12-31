@@ -15,6 +15,8 @@ const { apiData } = vi.hoisted(() => ({
 
 vi.mock("@/lib/use-toast", () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
 vi.mock("@/lib/auth-context", () => ({ useAuth: () => ({ can: () => true }) }));
+// It reads the order for itself, which is not what is answered here.
+vi.mock("./sheet-tests", () => ({ SheetTests: () => null }));
 vi.mock("@/lib/api-client", () => ({
   apiData,
   ApiError: class extends Error {

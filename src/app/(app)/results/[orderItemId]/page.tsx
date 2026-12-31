@@ -9,7 +9,6 @@ import { CriticalCallForm } from "@/features/results/critical-call-form";
 import { NextInWorklist } from "@/features/results/next-in-worklist";
 import { ResultEntry } from "@/features/results/result-entry";
 import { CaseContext } from "@/features/case-context/case-context";
-import { SheetHeaderPanel } from "@/features/results/sheet-header";
 import { AmendForm, VerificationPanel } from "@/features/results/verification-panel";
 import { awaitingVerification, isCritical } from "@/features/results/types";
 import type { EntrySheet, SheetRow } from "@/features/results/types";
@@ -103,8 +102,6 @@ export default function ResultEntryPage({ params }: { params: Promise<{ orderIte
 
   return (
     <div className="flex flex-col gap-xl">
-      <SheetHeaderPanel sheet={sheet} />
-
       <ResultEntry
         sheet={sheet}
         onSaved={setSheet}

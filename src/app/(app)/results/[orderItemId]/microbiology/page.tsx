@@ -14,7 +14,6 @@ import { StatusBadge } from "@/components/status-badge";
 import { MicroEntry } from "@/features/results/micro-entry";
 import { NextInWorklist } from "@/features/results/next-in-worklist";
 import { CaseContext } from "@/features/case-context/case-context";
-import { SheetHeaderPanel } from "@/features/results/sheet-header";
 import { VerificationPanel } from "@/features/results/verification-panel";
 import {
   CULTURE_LABEL,
@@ -103,8 +102,6 @@ export default function MicrobiologyResultPage({
 
   return (
     <div className="flex flex-col gap-xl">
-      <SheetHeaderPanel sheet={sheet} />
-
       <MicroEntry
         sheet={sheet}
         amending={amending}

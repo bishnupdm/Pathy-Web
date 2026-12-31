@@ -191,6 +191,15 @@ describe("the case page", () => {
     expect(await card("Bill").findByText("₹500.00")).toBeTruthy();
   });
 
+  it("lists the tubes, and does not offer to print labels while they are hidden", async () => {
+    api.samples = [
+      { id: "s-1", barcode: "S-2026-000041", status: "PENDING", sampleType: { name: "Blood" } },
+    ];
+    await open();
+    expect(card("Samples").getByRole("link", { name: "S-2026-000041" })).toBeTruthy();
+    expect(card("Samples").queryByText(/label/i)).toBeNull();
+  });
+
   it("says so when the samples did not load", async () => {
     api.fails.add("samples");
     await open();

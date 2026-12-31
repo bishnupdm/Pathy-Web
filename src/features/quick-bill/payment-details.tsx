@@ -15,8 +15,8 @@ const DISCOUNT_SEGMENTS: readonly { value: DiscountMode; label: string }[] = [
 ];
 
 /**
- * The two amounts somebody types. What they come to is the bar's to say
- * (`BillBar`), so no figure is on the screen twice.
+ * The two amounts somebody types. What they come to is the page header's to
+ * say, so no figure is on the screen twice.
  */
 export function PaymentDetails({
   bill,

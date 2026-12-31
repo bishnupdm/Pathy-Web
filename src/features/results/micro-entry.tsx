@@ -3,7 +3,6 @@
 import { useId, useState } from "react";
 
 import { ApiError, apiData } from "@/lib/api-client";
-import { useAuth } from "@/lib/auth-context";
 import { useToast } from "@/lib/use-toast";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -22,6 +21,7 @@ import {
 } from "./types";
 import { BlockedNotice } from "./blocked-notice";
 import { SheetDocumentHead } from "./sheet-document-head";
+import { SheetHeaderPanel } from "./sheet-header";
 import { StaleSheet, isStale } from "./stale-sheet";
 import type { CultureResult, MicroSheet, Susceptibility } from "./types";
 
@@ -100,7 +100,6 @@ export function MicroEntry({
   onSubmitted?: () => void;
   onCancelAmend: () => void;
 }) {
-  const { can } = useAuth();
   const toast = useToast();
 
   const [cultureResult, setCultureResult] = useState<CultureResult | "">(
@@ -200,211 +199,195 @@ export function MicroEntry({
   }
 
   return (
-    <section className="flex flex-col gap-lg">
-      {/* The test, its status and its method — said once, by the component
-          all three disciplines share. Flush rather than inset: there is no
-          single table here for it to sit on. */}
-      <SheetDocumentHead sheet={sheet} status={sheet.result?.status ?? null} inset={false} />
+    <>
+      <SheetHeaderPanel
+        sheet={sheet}
+        entry={
+          editable && !amending
+            ? { busy, canSubmit: cultureResult !== "", onSend: (action) => void send(action) }
+            : null
+        }
+      >
+        {error ? <Alert tone="error">{error}</Alert> : null}
+        {stale ? (
+          <StaleSheet<MicroSheet>
+            reason={stale}
+            path={`/api/v1/order-items/${sheet.orderItem.id}/micro-result`}
+            onTheirs={(latest) => {
+              onSaved(latest);
+              setCultureResult(latest.result?.cultureResult ?? "");
+              setColonyCount(latest.result?.colonyCount ?? "");
+              setNote(latest.result?.note ?? "");
+              setIsolates(seedIsolates(latest));
+              setStale(null);
+            }}
+            onMine={(latest) => {
+              onSaved(latest);
+              setStale(null);
+            }}
+          />
+        ) : null}
+      </SheetHeaderPanel>
 
-      {error ? <Alert tone="error">{error}</Alert> : null}
-      {stale ? (
-        <StaleSheet<MicroSheet>
-          reason={stale}
-          path={`/api/v1/order-items/${sheet.orderItem.id}/micro-result`}
-          onTheirs={(latest) => {
-            onSaved(latest);
-            setCultureResult(latest.result?.cultureResult ?? "");
-            setColonyCount(latest.result?.colonyCount ?? "");
-            setNote(latest.result?.note ?? "");
-            setIsolates(seedIsolates(latest));
-            setStale(null);
-          }}
-          onMine={(latest) => {
-            onSaved(latest);
-            setStale(null);
-          }}
-        />
-      ) : null}
+      <section className="flex flex-col gap-lg">
+        {/* The test, its status and its method — said once, by the component
+            all three disciplines share. Flush rather than inset: there is no
+            single table here for it to sit on. */}
+        <SheetDocumentHead sheet={sheet} status={sheet.result?.status ?? null} inset={false} />
 
-      <BlockedNotice sheet={sheet} />
+        <BlockedNotice sheet={sheet} />
 
-      <Surface level="outline" padding="md" className="grid gap-lg tablet:grid-cols-3">
-        <label className="flex flex-col gap-xs">
-          <span className="text-label text-ink">Culture</span>
-          {editable ? (
-            <Select
-              value={cultureResult}
-              onChange={(event) => setCultureResult(event.target.value as CultureResult | "")}
-              className={CONTROL}
-            >
-              <option value="">Not read yet</option>
-              {CULTURE_RESULTS.map((value) => (
-                <option key={value} value={value}>
-                  {CULTURE_LABEL[value]}
-                </option>
-              ))}
-            </Select>
-          ) : (
-            <span className="text-body text-ink">
-              {cultureResult === "" ? "Not read yet" : CULTURE_LABEL[cultureResult]}
-            </span>
-          )}
-        </label>
-
-        <label className="flex flex-col gap-xs">
-          <span className="text-label text-ink">Colony count</span>
-          {editable ? (
-            <input
-              value={colonyCount}
-              onChange={(event) => setColonyCount(event.target.value)}
-              placeholder="10^5 CFU/mL"
-              className={CONTROL}
-            />
-          ) : (
-            <span className="text-body text-ink">{colonyCount || "—"}</span>
-          )}
-        </label>
-
-        <div className="tablet:col-span-3">
-          {editable ? (
-            <TextAreaField
-              label="Comment"
-              value={note}
-              onChange={(event) => setNote(event.target.value)}
-              rows={2}
-            />
-          ) : (
-            <div className="flex flex-col gap-xs">
-              <span className="text-label text-ink">Comment</span>
-              <span className="text-body whitespace-pre-wrap text-ink">{note || "—"}</span>
-            </div>
-          )}
-        </div>
-      </Surface>
-
-      {/* No growth means there is nothing to isolate, and the server refuses
-          a culture that says both. The block disappears rather than sitting
-          there empty and contradicting the line above it. */}
-      {grew || isolates.length > 0 ? (
-        <div className="flex flex-col gap-lg">
-          <div className="flex items-center justify-between gap-md">
-            <h2 className="text-section-title text-ink">Isolates</h2>
+        <Surface level="outline" padding="md" className="grid gap-lg tablet:grid-cols-3">
+          <label className="flex flex-col gap-xs">
+            <span className="text-label text-ink">Culture</span>
             {editable ? (
-              <Button
-                type="button"
-                onClick={() =>
-                  setIsolates((current) => [
-                    ...current,
-                    {
-                      key: `new-${String(current.length)}-${String(Date.now())}`,
-                      organismId: "",
-                      colonyCount: "",
-                      note: "",
-                      cells: {},
-                    },
-                  ])
-                }
+              <Select
+                value={cultureResult}
+                onChange={(event) => setCultureResult(event.target.value as CultureResult | "")}
+                className={CONTROL}
               >
-                Add an isolate
-              </Button>
+                <option value="">Not read yet</option>
+                {CULTURE_RESULTS.map((value) => (
+                  <option key={value} value={value}>
+                    {CULTURE_LABEL[value]}
+                  </option>
+                ))}
+              </Select>
+            ) : (
+              <span className="text-body text-ink">
+                {cultureResult === "" ? "Not read yet" : CULTURE_LABEL[cultureResult]}
+              </span>
+            )}
+          </label>
+
+          <label className="flex flex-col gap-xs">
+            <span className="text-label text-ink">Colony count</span>
+            {editable ? (
+              <input
+                value={colonyCount}
+                onChange={(event) => setColonyCount(event.target.value)}
+                placeholder="10^5 CFU/mL"
+                className={CONTROL}
+              />
+            ) : (
+              <span className="text-body text-ink">{colonyCount || "—"}</span>
+            )}
+          </label>
+
+          <div className="tablet:col-span-3">
+            {editable ? (
+              <TextAreaField
+                label="Comment"
+                value={note}
+                onChange={(event) => setNote(event.target.value)}
+                rows={2}
+              />
+            ) : (
+              <div className="flex flex-col gap-xs">
+                <span className="text-label text-ink">Comment</span>
+                <span className="text-body whitespace-pre-wrap text-ink">{note || "—"}</span>
+              </div>
+            )}
+          </div>
+        </Surface>
+
+        {/* No growth means there is nothing to isolate, and the server refuses
+            a culture that says both. The block disappears rather than sitting
+            there empty and contradicting the line above it. */}
+        {grew || isolates.length > 0 ? (
+          <div className="flex flex-col gap-lg">
+            <div className="flex items-center justify-between gap-md">
+              <h2 className="text-section-title text-ink">Isolates</h2>
+              {editable ? (
+                <Button
+                  type="button"
+                  onClick={() =>
+                    setIsolates((current) => [
+                      ...current,
+                      {
+                        key: `new-${String(current.length)}-${String(Date.now())}`,
+                        organismId: "",
+                        colonyCount: "",
+                        note: "",
+                        cells: {},
+                      },
+                    ])
+                  }
+                >
+                  Add an isolate
+                </Button>
+              ) : null}
+            </div>
+
+            {isolates.map((isolate, index) => (
+              <IsolateCard
+                key={isolate.key}
+                sheet={sheet}
+                isolate={isolate}
+                editable={editable}
+                // Excluding the organisms already on the sheet: the same one
+                // twice is a keying slip, and the server refuses it.
+                taken={isolates.filter((_, other) => other !== index).map((row) => row.organismId)}
+                onChange={(next) =>
+                  setIsolates((current) =>
+                    current.map((row, other) => (other === index ? next : row)),
+                  )
+                }
+                onRemove={() =>
+                  setIsolates((current) => current.filter((_, other) => other !== index))
+                }
+              />
+            ))}
+
+            {isolates.length === 0 ? (
+              <Surface level="outline" padding="md">
+                <p className="text-small text-ink-secondary">
+                  A culture reported as growth has to name what grew. Add the isolate, or record it
+                  as mixed growth if nothing could be isolated.
+                </p>
+              </Surface>
             ) : null}
           </div>
+        ) : null}
 
-          {isolates.map((isolate, index) => (
-            <IsolateCard
-              key={isolate.key}
-              sheet={sheet}
-              isolate={isolate}
-              editable={editable}
-              // Excluding the organisms already on the sheet: the same one
-              // twice is a keying slip, and the server refuses it.
-              taken={isolates.filter((_, other) => other !== index).map((row) => row.organismId)}
-              onChange={(next) =>
-                setIsolates((current) =>
-                  current.map((row, other) => (other === index ? next : row)),
-                )
-              }
-              onRemove={() =>
-                setIsolates((current) => current.filter((_, other) => other !== index))
+        {amending ? (
+          <div className="flex flex-col gap-md rounded-xl border border-error bg-error-soft p-xl">
+            {/* The amendment stays on the sheet rather than moving into a
+                drawer, because a culture is written **whole**: the values it
+                would collect are the entire grid above (docs/DATABASE.md
+                §25.1). Only the reason is new, so only the reason is here. */}
+            <TextAreaField
+              label="Reason for the amendment"
+              required
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+              rows={3}
+              hint={
+                sheet.requiresVerification
+                  ? "The corrected culture becomes a new version carrying this reason. The previous one is kept exactly as it read, and the correction has to be verified again."
+                  : "The corrected culture becomes a new version carrying this reason. The previous one is kept exactly as it read, and the correction is signed off in your name as you submit it."
               }
             />
-          ))}
 
-          {isolates.length === 0 ? (
-            <Surface level="outline" padding="md">
-              <p className="text-small text-ink-secondary">
-                A culture reported as growth has to name what grew. Add the isolate, or record it as
-                mixed growth if nothing could be isolated.
-              </p>
-            </Surface>
-          ) : null}
-        </div>
-      ) : null}
-
-      {amending ? (
-        <div className="flex flex-col gap-md rounded-xl border border-error bg-error-soft p-xl">
-          {/* The amendment stays on the sheet rather than moving into a
-              drawer, because a culture is written **whole**: the values it
-              would collect are the entire grid above (docs/DATABASE.md
-              §25.1). Only the reason is new, so only the reason is here. */}
-          <TextAreaField
-            label="Reason for the amendment"
-            required
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-            rows={3}
-            hint={
-              sheet.requiresVerification
-                ? "The corrected culture becomes a new version carrying this reason. The previous one is kept exactly as it read, and the correction has to be verified again."
-                : "The corrected culture becomes a new version carrying this reason. The previous one is kept exactly as it read, and the correction is signed off in your name as you submit it."
-            }
-          />
-
-          <div className="flex justify-end gap-sm">
-            <Button type="button" onClick={onCancelAmend}>
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              loading={busy === "amend"}
-              loadingLabel="Amending…"
-              disabled={busy !== null || reason.trim() === "" || cultureResult === ""}
-              onClick={() => void send("amend")}
-            >
-              Amend culture
-            </Button>
+            <div className="flex justify-end gap-sm">
+              <Button type="button" onClick={onCancelAmend}>
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                loading={busy === "amend"}
+                loadingLabel="Amending…"
+                disabled={busy !== null || reason.trim() === "" || cultureResult === ""}
+                onClick={() => void send("amend")}
+              >
+                Amend culture
+              </Button>
+            </div>
           </div>
-        </div>
-      ) : editable ? (
-        <div className="flex flex-wrap items-center justify-end gap-sm">
-          {can("result:enter") ? (
-            <Button
-              type="button"
-              loading={busy === "save"}
-              loadingLabel="Saving…"
-              disabled={busy !== null}
-              onClick={() => void send("save")}
-            >
-              Save draft
-            </Button>
-          ) : null}
-
-          {can("result:enter") && can("result:submit") ? (
-            <Button
-              type="button"
-              variant="primary"
-              loading={busy === "submit"}
-              loadingLabel="Submitting…"
-              disabled={busy !== null || cultureResult === ""}
-              onClick={() => void send("submit")}
-            >
-              {wording.action}
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-    </section>
+        ) : null}
+      </section>
+    </>
   );
 }
 

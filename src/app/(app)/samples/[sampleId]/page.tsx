@@ -19,6 +19,7 @@ import { Timeline } from "@/components/ui/timeline";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { patientName } from "@/features/patients/types";
+import { labelsOffered } from "@/features/samples/labels-offered";
 import { RejectSampleForm } from "@/features/samples/reject-form";
 import { sampleLineage } from "@/features/samples/lineage";
 import { SpecimenLineage } from "@/features/samples/lineage-panel";
@@ -30,7 +31,8 @@ import type { Sample, SampleEvent } from "@/features/samples/types";
  *
  * The barcode is the largest thing on the page, because the job this screen
  * supports is holding a tube and confirming it is the right one. "Print
- * label" puts the same code on A4 label stock (Phase 10.1) — the browser's
+ * label", where labels are offered (HIDDEN_PAGES.md), puts the same code on
+ * A4 label stock (Phase 10.1) — the browser's
  * own print pipeline, which needs none of the server-side PDF machinery
  * that arrives with reports in Phase 12.
  *
@@ -202,9 +204,11 @@ export default function SampleDetailPage({ params }: { params: Promise<{ sampleI
             {/* Available at every status: a label is re-printed far more
                 often than it is first printed — tubes get wet, and a
                 rejected sample's replacement needs its own. */}
-            <Link href={`/samples/labels?ids=${sample.id}`}>
-              <Button type="button">Print label</Button>
-            </Link>
+            {labelsOffered() ? (
+              <Link href={`/samples/labels?ids=${sample.id}`}>
+                <Button type="button">Print label</Button>
+              </Link>
+            ) : null}
 
             {sample.status === "PENDING" && can("sample:collect") ? (
               <Button

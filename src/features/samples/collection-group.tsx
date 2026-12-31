@@ -15,6 +15,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { patientName } from "@/features/patients/types";
 import { PRIORITY_LABEL } from "@/features/orders/types";
 import type { OrderPriority } from "@/features/orders/types";
+import { labelsOffered } from "./labels-offered";
 import { SAMPLE_LABEL, SAMPLE_TONE, sampleTests } from "./types";
 import type { Sample } from "./types";
 import {
@@ -127,7 +128,8 @@ export function CollectionGroup({
 }: {
   group: SampleGroup;
   selected: ReadonlySet<string>;
-  onSelect: (id: string, on: boolean) => void;
+  /** Absent while there is nothing to do with a ticked tube. */
+  onSelect?: (id: string, on: boolean) => void;
   onReject: (sample: Sample) => void;
   /** The list reloads; nothing here edits a row in place. */
   onChanged: () => void;
@@ -255,17 +257,19 @@ export function CollectionGroup({
         </div>
 
         <div className="flex shrink-0 items-center gap-sm">
-          <Link href={`/samples/labels?orderId=${group.orderId}`}>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              icon={<Printer aria-hidden="true" className="size-4" />}
-              aria-label={`Print labels for ${group.orderNumber}`}
-            >
-              Labels
-            </Button>
-          </Link>
+          {labelsOffered() ? (
+            <Link href={`/samples/labels?orderId=${group.orderId}`}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                icon={<Printer aria-hidden="true" className="size-4" />}
+                aria-label={`Print labels for ${group.orderNumber}`}
+              >
+                Labels
+              </Button>
+            </Link>
+          ) : null}
 
           {canCollect && drawable.length > 0 ? (
             <Button
@@ -304,14 +308,16 @@ export function CollectionGroup({
           <tbody>
             {group.samples.map((sample) => (
               <tr key={sample.id} className="border-b border-border last:border-b-0">
-                <td className="w-11 px-md py-sm align-middle">
-                  <input
-                    type="checkbox"
-                    checked={selected.has(sample.id)}
-                    onChange={(event) => onSelect(sample.id, event.target.checked)}
-                    aria-label={`Select ${sample.barcode}`}
-                  />
-                </td>
+                {onSelect ? (
+                  <td className="w-11 px-md py-sm align-middle">
+                    <input
+                      type="checkbox"
+                      checked={selected.has(sample.id)}
+                      onChange={(event) => onSelect(sample.id, event.target.checked)}
+                      aria-label={`Select ${sample.barcode}`}
+                    />
+                  </td>
+                ) : null}
 
                 <td className="px-md py-sm align-middle">
                   <Link
@@ -531,9 +537,11 @@ function TubeMenu({
         label={`More actions for ${sample.barcode}`}
       >
         <MenuItem onSelect={() => router.push(`/samples/${sample.id}`)}>Open the specimen</MenuItem>
-        <MenuItem onSelect={() => router.push(`/samples/labels?ids=${sample.id}`)}>
-          Print this label
-        </MenuItem>
+        {labelsOffered() ? (
+          <MenuItem onSelect={() => router.push(`/samples/labels?ids=${sample.id}`)}>
+            Print this label
+          </MenuItem>
+        ) : null}
         {rejectable ? (
           <>
             <MenuSeparator />
