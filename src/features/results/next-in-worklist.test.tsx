@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 
+import { queryClient } from "@/lib/query-client";
 import { NextInWorklist, sheetHrefWithContext, worklistContextQuery } from "./next-in-worklist";
 import type { WorklistRow } from "./types";
 
@@ -22,10 +23,15 @@ import type { WorklistRow } from "./types";
  */
 
 const requested: string[] = [];
+/** The tests of the case the sheet belongs to. */
+const caseTests: { current: { id: string; status: string; test: object }[] } = { current: [] };
 const rows: { current: WorklistRow[] } = { current: [] };
 
 vi.mock("@/lib/api-client", () => ({
   apiRequest: (path: string, options?: { query?: Record<string, unknown> }) => {
+    if (path === "/api/v1/orders/o-1") {
+      return Promise.resolve({ data: { id: "o-1", items: caseTests.current } });
+    }
     const query = Object.entries(options?.query ?? {})
       .filter(([, value]) => value !== undefined && value !== "")
       .map(([key, value]) => `${key}=${String(value)}`)
@@ -36,6 +42,8 @@ vi.mock("@/lib/api-client", () => ({
   apiData: () => Promise.resolve({}),
   ApiError: class extends Error {},
 }));
+
+vi.mock("@/lib/auth-context", () => ({ useAuth: () => ({ can: () => true }) }));
 
 const searchParams = { current: new URLSearchParams() };
 vi.mock("next/navigation", () => ({
@@ -51,6 +59,8 @@ afterEach(() => {
   cleanup();
   requested.length = 0;
   rows.current = [];
+  caseTests.current = [];
+  queryClient.clear();
   searchParams.current = new URLSearchParams();
 });
 
@@ -103,19 +113,19 @@ describe("sheetHrefWithContext", () => {
 
 describe("NextInWorklist", () => {
   it("asks for nothing, and renders nothing, before a submission", async () => {
-    render(<NextInWorklist orderItemId="oi-1" submissions={0} />);
+    render(<NextInWorklist orderId="o-1" orderItemId="oi-1" submissions={0} />);
 
     // Long enough that a request would have been recorded.
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(requested).toEqual([]);
-    expect(screen.queryByLabelText("Next in the worklist")).toBeNull();
+    expect(screen.queryByLabelText("Next test waiting")).toBeNull();
   });
 
   it("asks the same question the list asked, with the branch from the shell", async () => {
     searchParams.current = new URLSearchParams({ stage: "PENDING", departmentId: "d-1" });
     rows.current = [row()];
 
-    render(<NextInWorklist orderItemId="oi-1" submissions={1} />);
+    render(<NextInWorklist orderId="o-1" orderItemId="oi-1" submissions={1} />);
 
     await waitFor(() => {
       expect(requested.length).toBe(1);
@@ -131,7 +141,7 @@ describe("NextInWorklist", () => {
 
   it("offers the first row the server returned, by name", async () => {
     rows.current = [row()];
-    render(<NextInWorklist orderItemId="oi-1" submissions={1} />);
+    render(<NextInWorklist orderId="o-1" orderItemId="oi-1" submissions={1} />);
 
     await waitFor(() => {
       expect(screen.getByText(/Haemoglobin/)).toBeTruthy();
@@ -152,7 +162,7 @@ describe("NextInWorklist", () => {
       row(),
     ];
 
-    render(<NextInWorklist orderItemId="oi-1" submissions={1} />);
+    render(<NextInWorklist orderId="o-1" orderItemId="oi-1" submissions={1} />);
 
     await waitFor(() => {
       expect(screen.getByText(/Haemoglobin/)).toBeTruthy();
@@ -160,33 +170,39 @@ describe("NextInWorklist", () => {
     expect(screen.queryByText(/Glucose/)).toBeNull();
   });
 
-  it("says the queue is clear rather than hiding itself", async () => {
-    rows.current = [];
-    render(<NextInWorklist orderItemId="oi-1" submissions={1} />);
+  it("stays away while the case itself has another test to do", async () => {
+    rows.current = [row()];
+    caseTests.current = ["oi-1", "oi-3"].map((id) => ({ id, status: "PENDING", test: {} }));
+    render(<NextInWorklist orderId="o-1" orderItemId="oi-1" submissions={1} />);
 
-    await waitFor(() => {
-      expect(screen.getByText("Nothing else is waiting in this queue.")).toBeTruthy();
-    });
-    expect(screen.getByRole("link", { name: "Back to the worklist" })).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByLabelText("Next test waiting")).toBeNull();
   });
 
-  it("keeps the filters on the way back to the list", async () => {
-    searchParams.current = new URLSearchParams({ stage: "AWAITING_VERIFICATION" });
+  it("says the queue is clear rather than hiding itself", async () => {
     rows.current = [];
-
-    render(<NextInWorklist orderItemId="oi-1" submissions={1} />);
+    render(<NextInWorklist orderId="o-1" orderItemId="oi-1" submissions={1} />);
 
     await waitFor(() => {
-      expect(screen.getByRole("link", { name: "Back to the worklist" })).toBeTruthy();
+      expect(screen.getByText("Nothing else is waiting.")).toBeTruthy();
     });
-    expect(screen.getByRole("link", { name: "Back to the worklist" }).getAttribute("href")).toBe(
-      "/operations?tab=laboratory&stage=AWAITING_VERIFICATION",
+  });
+
+  /** That page is not in the menu, so nobody could tell where they had landed. */
+  it.each([[[]], [[row()]]])("never links to the queues page", async (waiting) => {
+    searchParams.current = new URLSearchParams({ stage: "AWAITING_VERIFICATION" });
+    rows.current = waiting;
+    render(<NextInWorklist orderId="o-1" orderItemId="oi-1" submissions={1} />);
+
+    await screen.findByLabelText("Next test waiting");
+    expect(screen.queryAllByRole("link").map((link) => link.textContent)).toEqual(
+      waiting.length === 0 ? [] : ["Open next"],
     );
   });
 
   it("states a priority in words, never by colour alone", async () => {
     rows.current = [row({ priority: "STAT" })];
-    render(<NextInWorklist orderItemId="oi-1" submissions={1} />);
+    render(<NextInWorklist orderId="o-1" orderItemId="oi-1" submissions={1} />);
 
     await waitFor(() => {
       expect(screen.getByText(/Stat/)).toBeTruthy();
@@ -195,13 +211,15 @@ describe("NextInWorklist", () => {
 
   it("re-asks on a second submission rather than reusing the first answer", async () => {
     rows.current = [row()];
-    const { rerender } = render(<NextInWorklist orderItemId="oi-1" submissions={1} />);
+    const { rerender } = render(
+      <NextInWorklist orderId="o-1" orderItemId="oi-1" submissions={1} />,
+    );
 
     await waitFor(() => {
       expect(requested.length).toBe(1);
     });
 
-    rerender(<NextInWorklist orderItemId="oi-1" submissions={2} />);
+    rerender(<NextInWorklist orderId="o-1" orderItemId="oi-1" submissions={2} />);
     await waitFor(() => {
       expect(requested.length).toBe(2);
     });

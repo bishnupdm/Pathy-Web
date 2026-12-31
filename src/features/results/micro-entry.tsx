@@ -17,6 +17,7 @@ import {
   SUSCEPTIBILITY_LABEL,
   SUSCEPTIBILITY_LETTER,
   SUSCEPTIBILITY_TONE,
+  signedOff,
   submitWording,
 } from "./types";
 import { BlockedNotice } from "./blocked-notice";
@@ -84,6 +85,7 @@ export function MicroEntry({
   amending,
   onSaved,
   onSubmitted,
+  onReleased,
   onCancelAmend,
 }: {
   sheet: MicroSheet;
@@ -98,6 +100,8 @@ export function MicroEntry({
    * offers a next.
    */
   onSubmitted?: () => void;
+  /** The case's report was released from this sheet. */
+  onReleased: () => void;
   onCancelAmend: () => void;
 }) {
   const toast = useToast();
@@ -146,7 +150,7 @@ export function MicroEntry({
     };
   }
 
-  async function send(action: "save" | "submit" | "amend") {
+  async function send(action: "save" | "submit" | "amend"): Promise<boolean> {
     setBusy(action);
     setError(null);
     setStale(null);
@@ -183,16 +187,18 @@ export function MicroEntry({
             : wording.amended,
         sheet.orderItem.test?.name,
       );
+      return true;
     } catch (caught) {
       if (caught instanceof ApiError && isStale(caught)) {
         setStale(caught.message);
-        return;
+        return false;
       }
       setError(
         caught instanceof ApiError
           ? caught.message
           : "Could not save this culture. Check the connection and try again.",
       );
+      return false;
     } finally {
       setBusy(null);
     }
@@ -204,9 +210,25 @@ export function MicroEntry({
         sheet={sheet}
         entry={
           editable && !amending
-            ? { busy, canSubmit: cultureResult !== "", onSend: (action) => void send(action) }
+            ? {
+                busy,
+                canSubmit: cultureResult !== "",
+                // As the server has it: growth names what grew. Mixed growth may not.
+                complete:
+                  cultureResult !== "" &&
+                  (cultureResult !== "GROWTH" ||
+                    isolates.some((isolate) => isolate.organismId !== "")),
+                changed:
+                  cultureResult !== (sheet.result?.cultureResult ?? "") ||
+                  colonyCount.trim() !== (sheet.result?.colonyCount ?? "") ||
+                  note.trim() !== (sheet.result?.note ?? "") ||
+                  JSON.stringify(isolates) !== JSON.stringify(seedIsolates(sheet)),
+                onSend: send,
+              }
             : null
         }
+        signed={amending || sheet.result === null ? null : signedOff([sheet.result])}
+        onReleased={onReleased}
       >
         {error ? <Alert tone="error">{error}</Alert> : null}
         {stale ? (

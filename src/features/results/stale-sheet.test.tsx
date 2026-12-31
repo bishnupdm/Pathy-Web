@@ -13,10 +13,9 @@ const { apiData } = vi.hoisted(() => ({
   apiData: vi.fn<(path: string, options?: { body?: unknown }) => Promise<unknown>>(),
 }));
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/lib/use-toast", () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
 vi.mock("@/lib/auth-context", () => ({ useAuth: () => ({ can: () => true }) }));
-// It reads the order for itself, which is not what is answered here.
-vi.mock("./sheet-tests", () => ({ SheetTests: () => null }));
 vi.mock("@/lib/api-client", () => ({
   apiData,
   ApiError: class extends Error {
@@ -72,7 +71,15 @@ const sheetWith = (sugar: string | null, urea: string | null) =>
 
 function Sheet() {
   const [sheet, setSheet] = useState(sheetWith(null, null));
-  return <ResultEntry sheet={sheet} onSaved={setSheet} onAcknowledge={vi.fn()} onAmend={vi.fn()} />;
+  return (
+    <ResultEntry
+      sheet={sheet}
+      onSaved={setSheet}
+      onReleased={vi.fn()}
+      onAcknowledge={vi.fn()}
+      onAmend={vi.fn()}
+    />
+  );
 }
 
 const boxes = () => screen.getAllByRole<HTMLInputElement>("textbox");

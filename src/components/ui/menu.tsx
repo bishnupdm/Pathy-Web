@@ -10,11 +10,13 @@ import {
   useState,
 } from "react";
 import type { ReactNode } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { Check, ChevronDown } from "lucide-react";
 
 import { buttonLook } from "./button";
 import type { ButtonVariant } from "./button";
+import { EDGE, GAP, hostOf, useClosing } from "./floating-list";
 
 /**
  * A dropdown menu — docs/DESIGN.md §58.
@@ -34,7 +36,35 @@ import type { ButtonVariant } from "./button";
  * than `aria-activedescendant`, because the items are real buttons and
  * links — so a mouse, a keyboard and a screen reader all operate the same
  * elements.
+ *
+ * ## Drawn over the page, not inside what holds its button
+ *
+ * A row's menu used to hang inside its table, whose scrolling box cut off the
+ * menu of the last rows.
  */
+
+/**
+ * Puts the list under its button, or above it where there is more room there.
+ * Measured rather than worked out, because a menu's items are of any height.
+ */
+function place(list: HTMLElement, button: HTMLElement, align: "start" | "end"): void {
+  const at = button.getBoundingClientRect();
+  const { width, height } = list.getBoundingClientRect();
+
+  // Opens the other way where it would run off the page's left edge, as it does
+  // under a button that has wrapped to the start of a narrow screen.
+  const edge = button.closest("main")?.getBoundingClientRect().left ?? 0;
+  const left = align === "end" && at.right - width >= edge ? at.right - width : at.left;
+  list.style.left = `${String(Math.max(EDGE, Math.min(left, window.innerWidth - width - EDGE)))}px`;
+
+  const below = window.innerHeight - at.bottom - GAP - EDGE;
+  const above = at.top - GAP - EDGE;
+  const under = height <= below || below >= above;
+  list.style.maxHeight = `${String(under ? below : above)}px`;
+  list.style.top = under ? `${String(at.bottom + GAP)}px` : "auto";
+  list.style.bottom = under ? "auto" : `${String(window.innerHeight - at.top + GAP)}px`;
+}
+
 /**
  * How a `MenuLink` dismisses the menu it was clicked in.
  *
@@ -68,57 +98,63 @@ export function Menu({
   /** `MenuItem`s, `MenuSeparator`s and `MenuLabel`s. */
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
+  /** What the list is drawn in, while it is open. */
+  const [host, setHost] = useState<Element | null>(null);
+  const open = host !== null;
   const triggerRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
 
-  function close(returnFocus: boolean) {
-    setOpen(false);
-    if (returnFocus) triggerRef.current?.focus();
+  function show() {
+    if (triggerRef.current) setHost(hostOf(triggerRef.current));
   }
 
-  // Close on an outside click or a focus that leaves the menu entirely.
+  function close(returnFocus: boolean) {
+    setHost(null);
+    if (returnFocus) triggerRef.current?.focus({ preventScroll: true });
+  }
+
+  useClosing({
+    open,
+    buttonRef: triggerRef,
+    listRef,
+    // The list takes its focused item with it, so focus goes back first.
+    onClose: () => close(listRef.current?.contains(document.activeElement) === true),
+  });
+
+  // Close on a focus that leaves the menu entirely.
   useEffect(() => {
     if (!open) return;
 
-    const onPointerDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    };
     const onFocusIn = (event: FocusEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+      const target = event.target as Node;
+      if (!triggerRef.current?.contains(target) && !listRef.current?.contains(target)) {
+        setHost(null);
+      }
     };
 
-    document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("focusin", onFocusIn);
     // A click inside an embedded PDF reaches this page only as a lost focus.
-    const onBlur = () => setOpen(false);
+    const onBlur = () => setHost(null);
     window.addEventListener("blur", onBlur);
     return () => {
       window.removeEventListener("blur", onBlur);
-      document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("focusin", onFocusIn);
     };
   }, [open]);
 
-  // Opens the other way where it would run off the page's left edge, as it does
-  // under a button that has wrapped to the start of a narrow screen.
   useLayoutEffect(() => {
-    const list = listRef.current;
-    if (!open || !list || align !== "end") return;
-    const edge = list.closest("main")?.getBoundingClientRect().left ?? 0;
-    if (list.getBoundingClientRect().left < edge) {
-      list.style.right = "auto";
-      list.style.left = "0";
+    if (open && listRef.current && triggerRef.current) {
+      place(listRef.current, triggerRef.current, align);
     }
   }, [open, align]);
 
   // Focus the first item when opened from the keyboard or the mouse. A menu
-  // that opens without moving focus leaves a keyboard user stranded.
+  // that opens without moving focus leaves a keyboard user stranded. Nothing
+  // may scroll for it, or the scroll would close the menu again.
   useEffect(() => {
     if (!open) return;
-    listRef.current?.querySelector<HTMLElement>("[data-menu-item]")?.focus();
+    listRef.current?.querySelector<HTMLElement>("[data-menu-item]")?.focus({ preventScroll: true });
   }, [open]);
 
   function onListKeyDown(event: React.KeyboardEvent) {
@@ -157,14 +193,15 @@ export function Menu({
         close(true);
         break;
       case "Tab":
-        // Let Tab do its normal thing, but do not leave an open menu behind.
-        setOpen(false);
+        // Let Tab do its normal thing, from the button: the list is drawn at
+        // the end of the page, and the next control there is not the next one.
+        close(true);
         break;
     }
   }
 
   return (
-    <div ref={rootRef} className="relative">
+    <div>
       <button
         ref={triggerRef}
         type="button"
@@ -173,11 +210,11 @@ export function Menu({
         aria-controls={open ? menuId : undefined}
         aria-label={label}
         disabled={disabled}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => (open ? close(false) : show())}
         onKeyDown={(event) => {
           if (event.key === "ArrowDown" && !open) {
             event.preventDefault();
-            setOpen(true);
+            show();
           }
         }}
         className={
@@ -192,24 +229,26 @@ export function Menu({
         {trigger}
       </button>
 
-      {open ? (
-        <MenuCloseContext.Provider value={() => setOpen(false)}>
-          <div
-            ref={listRef}
-            id={menuId}
-            role="menu"
-            aria-label={label}
-            onKeyDown={onListKeyDown}
-            className={
-              "absolute top-[calc(100%+4px)] z-(--z-overlay) min-w-55 overflow-hidden rounded-xl " +
-              "border border-border bg-surface py-xs shadow-popover " +
-              (align === "end" ? "right-0" : "left-0")
-            }
-          >
-            {children}
-          </div>
-        </MenuCloseContext.Provider>
-      ) : null}
+      {host === null
+        ? null
+        : createPortal(
+            <MenuCloseContext.Provider value={() => setHost(null)}>
+              <div
+                ref={listRef}
+                id={menuId}
+                role="menu"
+                aria-label={label}
+                onKeyDown={onListKeyDown}
+                className={
+                  "no-print fixed top-0 left-0 z-(--z-overlay) max-w-[calc(100vw-16px)] min-w-55 overflow-y-auto " +
+                  "rounded-xl border border-border bg-surface py-xs shadow-popover"
+                }
+              >
+                {children}
+              </div>
+            </MenuCloseContext.Provider>,
+            host,
+          )}
     </div>
   );
 }

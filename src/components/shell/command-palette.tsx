@@ -6,7 +6,6 @@ import { CornerDownLeft, Search } from "lucide-react";
 
 import { apiRequest } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
-import { tabHref } from "@/features/operations/tabs";
 import { labelsOffered } from "@/features/samples/labels-offered";
 import { branchFilter, useBranch } from "@/lib/branch-context";
 import { useDialog } from "@/components/ui/use-dialog";
@@ -68,20 +67,6 @@ interface Command {
 const COMMANDS: readonly Command[] = [
   { id: "register", label: "Register a patient", href: "/patients", permission: "patient:create" },
   { id: "visits", label: "Open today's visits", href: "/visits", permission: "visit:read" },
-  {
-    id: "worklist",
-    // Named as the rail names it, so the palette and the sidebar do not
-    // offer the same destination under two words (UI-18).
-    label: "Open the laboratory worklist",
-    href: tabHref("laboratory"),
-    permission: "result:read",
-  },
-  {
-    id: "samples",
-    label: "Open the collection worklist",
-    href: tabHref("collection"),
-    permission: "sample:read",
-  },
   ...(labelsOffered()
     ? [
         {

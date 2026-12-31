@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 /**
  * The whole client is replaced rather than spread over the real one, for
@@ -17,7 +17,7 @@ vi.mock("@/lib/api-client", () => ({
 
 import { ReportPreviewPane } from "./report-preview-pane";
 import type { ReportDocument } from "./document-model";
-import type { Report } from "./types";
+import type { Report, ReportVersion } from "./types";
 import type { DocumentChrome } from "@/features/document-templates/types";
 
 /**
@@ -154,6 +154,17 @@ const report: Report = {
   updatedAt: "2026-12-21T04:00:00.000Z",
 };
 
+const NO_PDF = { path: null, bytes: null, url: null, failure: null };
+const version: ReportVersion = {
+  id: "v1",
+  reportId: report.id,
+  versionNumber: 1,
+  generatedAt: "2026-12-21T04:00:00.000Z",
+  releasedAt: "2026-12-21T05:00:00.000Z",
+  createdBy: null,
+  releaseReason: null,
+};
+
 afterEach(cleanup);
 
 describe("the report preview pane", () => {
@@ -161,8 +172,8 @@ describe("the report preview pane", () => {
     render(
       <ReportPreviewPane
         report={report}
-        versions={[]}
         selected={null}
+        pdf={NO_PDF}
         onSelect={() => undefined}
         document={document}
         documentError={null}
@@ -173,5 +184,47 @@ describe("the report preview pane", () => {
     // letterheads; only the name says which renderer drew the page.
     expect(screen.getByText(CHROME_NAME)).toBeTruthy();
     expect(screen.queryByText(BRANCH_NAME)).toBeNull();
+  });
+
+  it("leaves the browser's own bar away, and leads back from an earlier version", () => {
+    const onSelect = vi.fn();
+    const pdf = { ...NO_PDF, url: "blob:one" };
+    const pane = (currentVersionId: string) => (
+      <ReportPreviewPane
+        report={{ ...report, status: "RELEASED", currentVersionId }}
+        selected={version}
+        pdf={pdf}
+        onSelect={onSelect}
+        document={null}
+        documentError={null}
+      />
+    );
+    const { rerender } = render(pane("v1"));
+    expect(screen.getByTitle("REP-2026-000001, version 1").getAttribute("src")).toContain(
+      "blob:one#toolbar=0",
+    );
+    expect(screen.queryByRole("button", { name: "Show current report" })).toBeNull();
+
+    rerender(pane("v2"));
+    expect(screen.getByText(/an earlier one/)).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Show current report" }));
+    expect(onSelect).toHaveBeenCalledWith(null);
+  });
+
+  it("offers the preview where the PDF cannot be made", () => {
+    const onSelect = vi.fn();
+    render(
+      <ReportPreviewPane
+        report={report}
+        selected={version}
+        pdf={{ ...NO_PDF, failure: { tone: "warning", title: "No PDF", message: "No Chromium." } }}
+        onSelect={onSelect}
+        document={null}
+        documentError={null}
+      />,
+    );
+    expect(screen.getByText("No Chromium.")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Show a preview" }));
+    expect(onSelect).toHaveBeenCalledWith("live");
   });
 });

@@ -48,6 +48,8 @@ export interface Result {
   version: number;
   createdAt: string;
   updatedAt: string;
+  /** The range it was stated against, where the answer carries it. */
+  referenceRange?: ReferenceRange | null;
 }
 
 export interface SheetParameter {
@@ -63,6 +65,11 @@ export interface SheetParameter {
 
 export interface SheetRow {
   parameter: SheetParameter;
+  /**
+   * The units this parameter can be switched between, its own included. Empty
+   * for most, and absent from a server older than this screen.
+   */
+  unitChoices?: string[];
   options: { id: string; value: string; label: string | null }[];
   result: Result | null;
   referenceRange: ReferenceRange | null;
@@ -233,6 +240,34 @@ export function measurementInput(value: string | null | undefined): string {
   return value === null || value === undefined || value === "" ? "" : formatDecimal(value);
 }
 
+/** Whether a value has been stated, and so is no longer a draft. */
+const isStated = (row: SheetRow): boolean => row.result !== null && row.result.status !== "DRAFT";
+
+/**
+ * The unit a row is read in: a stated value's own, which a later change of unit
+ * leaves alone, and otherwise the one the parameter is entered in now.
+ */
+export const unitOf = (row: SheetRow): string | null =>
+  isStated(row) ? (row.result?.unit ?? null) : row.parameter.unit;
+
+/** The range beside it, in that same unit. */
+export const rangeOf = (row: SheetRow): ReferenceRange | null =>
+  isStated(row) && row.result?.referenceRange !== undefined
+    ? row.result.referenceRange
+    : row.referenceRange;
+
+/** The units to offer on this row. Nothing where there is only one, or no box to fill. */
+export const unitChoicesOf = (sheet: EntrySheet, row: SheetRow): readonly string[] =>
+  sheet.enterable && !isStated(row) ? (row.unitChoices ?? []) : [];
+
+/**
+ * The unit a number is being typed for, sent with it where the parameter has
+ * another one it could be read in. The server refuses the number once the unit
+ * is no longer that.
+ */
+export const typedUnit = (row: SheetRow): { unit?: string | null } =>
+  (row.unitChoices ?? []).length > 1 ? { unit: row.parameter.unit } : {};
+
 /**
  * The reference range as a report prints it: `6 – 8.3`.
  *
@@ -385,6 +420,27 @@ export function amendable(sheet: EntrySheet): SheetRow[] {
       !row.parameter.isCalculated &&
       (row.result?.status === "VERIFIED" || row.result?.status === "RELEASED"),
   );
+}
+
+/** A sheet with nothing left to submit or to sign, so its report comes next. */
+export interface SignedOff {
+  /** When the last value that no released report carries was signed. Null where all are on one. */
+  newest: string | null;
+  /** How many of the test's values nobody filled in. */
+  empty: number;
+}
+
+/** Null while anything stated is still a draft or waits for a signature. */
+export function signedOff(
+  stated: readonly Pick<Result, "status" | "updatedAt">[],
+  empty = 0,
+): SignedOff | null {
+  if (stated.length === 0) return null;
+  if (stated.some(({ status }) => status !== "VERIFIED" && status !== "RELEASED")) return null;
+
+  // One spelling of a moment, so the latest is also the last in order.
+  const held = stated.filter(({ status }) => status === "VERIFIED").map((one) => one.updatedAt);
+  return { newest: held.sort().at(-1) ?? null, empty };
 }
 
 /**

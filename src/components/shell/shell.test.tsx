@@ -161,15 +161,23 @@ describe("CommandPalette", () => {
 
     expect(screen.getByText("Register a patient")).toBeTruthy();
     expect(screen.queryByText("Open the billing ledger")).toBeNull();
-    expect(screen.queryByText("Open the laboratory worklist")).toBeNull();
   });
 
-  it("does not offer label printing while it is hidden", async () => {
-    permissions.current = ["sample:read"];
+  it("does not lead to the queues that are not in the menu", async () => {
+    permissions.current = ["result:read", "sample:read", "report:read"];
     const { CommandPalette } = await import("./command-palette");
     render(<CommandPalette open onClose={vi.fn()} />);
 
-    expect(screen.getByText("Open the collection worklist")).toBeTruthy();
+    expect(screen.getByText("Open today's reports")).toBeTruthy();
+    expect(screen.queryByText(/worklist/)).toBeNull();
+  });
+
+  it("does not offer label printing while it is hidden", async () => {
+    permissions.current = ["sample:read", "report:read"];
+    const { CommandPalette } = await import("./command-palette");
+    render(<CommandPalette open onClose={vi.fn()} />);
+
+    expect(screen.getByText("Open today's reports")).toBeTruthy();
     expect(screen.queryByText("Print sample labels")).toBeNull();
   });
 

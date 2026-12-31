@@ -14,7 +14,7 @@ import { BlockedNotice } from "./blocked-notice";
 import { SheetDocumentHead } from "./sheet-document-head";
 import { SheetHeaderPanel } from "./sheet-header";
 import { StaleSheet, isStale } from "./stale-sheet";
-import { NARRATIVE_SECTIONS, submitWording } from "./types";
+import { NARRATIVE_SECTIONS, signedOff, submitWording } from "./types";
 import type { NarrativeSection, NarrativeSheet } from "./types";
 
 type Sections = Record<NarrativeSection, string>;
@@ -61,6 +61,7 @@ export function NarrativeEntry({
   amending,
   onSaved,
   onSubmitted,
+  onReleased,
   onCancelAmend,
 }: {
   sheet: NarrativeSheet;
@@ -75,6 +76,8 @@ export function NarrativeEntry({
    * offers a next.
    */
   onSubmitted?: () => void;
+  /** The case's report was released from this sheet. */
+  onReleased: () => void;
   onCancelAmend: () => void;
 }) {
   const { can } = useAuth();
@@ -107,7 +110,7 @@ export function NarrativeEntry({
     );
   }
 
-  async function send(action: "save" | "submit" | "amend") {
+  async function send(action: "save" | "submit" | "amend"): Promise<boolean> {
     setBusy(action);
     setError(null);
     setStale(null);
@@ -143,16 +146,18 @@ export function NarrativeEntry({
             : wording.amended,
         sheet.orderItem.test?.name,
       );
+      return true;
     } catch (caught) {
       if (caught instanceof ApiError && isStale(caught)) {
         setStale(caught.message);
-        return;
+        return false;
       }
       setError(
         caught instanceof ApiError
           ? caught.message
           : "Could not save this report. Check the connection and try again.",
       );
+      return false;
     } finally {
       setBusy(null);
     }
@@ -187,9 +192,19 @@ export function NarrativeEntry({
         sheet={sheet}
         entry={
           editable && !amending
-            ? { busy, canSubmit: hasImpression, onSend: (action) => void send(action) }
+            ? {
+                busy,
+                canSubmit: hasImpression,
+                complete: hasImpression,
+                changed: NARRATIVE_SECTIONS.some(
+                  ({ key }) => sections[key].trim() !== seedSections(sheet)[key].trim(),
+                ),
+                onSend: send,
+              }
             : null
         }
+        signed={amending || sheet.result === null ? null : signedOff([sheet.result])}
+        onReleased={onReleased}
       >
         {editable && !amending && !hasImpression && can("result:submit") ? (
           <p className="text-small text-ink-secondary tablet:text-right">

@@ -78,7 +78,11 @@ export function LetterheadControls({
         prepare={prepareImage}
         onChanged={onImageChanged}
       />
-      <p className="text-caption text-ink-muted">New documents use it as soon as it is uploaded.</p>
+      <p className="text-caption text-ink-muted">
+        {documentType === "REPORT"
+          ? "Reports use it as soon as it is uploaded, those released earlier too."
+          : "New documents use it as soon as it is uploaded."}
+      </p>
 
       <Step number={2} title="Keep your header and footer clear" />
       <p className="text-caption text-ink-muted">

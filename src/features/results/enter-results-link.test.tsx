@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 import { EnterResultsLink } from "./enter-results-link";
 import type { Order, OrderItem } from "@/features/orders/types";
@@ -155,6 +155,54 @@ describe("a finished order", () => {
     // Holding the write grant and not the read one is unusual, and the
     // point is that the two conditions are separate rather than one.
     expect(link()).toBeNull();
+  });
+});
+
+describe("where it is what comes next", () => {
+  const next = (items: OrderItem[]) =>
+    render(<EnterResultsLink order={order(items)} variant="primary" />);
+  const isColoured = () => link()?.classList.contains("bg-primary") ?? false;
+  const isShaking = () => link()?.classList.contains("nudge") ?? false;
+  const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    permissions.current = ["result:enter", "result:read"];
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("is coloured, and shakes soon after the screen opens and again after a wait", () => {
+    next([item()]);
+    expect(isColoured()).toBe(true);
+    expect(isShaking()).toBe(false);
+
+    wait(700);
+    expect(isShaking()).toBe(true);
+    // jsdom knows only this name for it.
+    fireEvent(link()!, new Event("webkitAnimationEnd", { bubbles: true }));
+    expect(isShaking()).toBe(false);
+
+    wait(3900);
+    expect(isShaking()).toBe(false);
+    wait(100);
+    expect(isShaking()).toBe(true);
+  });
+
+  it("is quiet once there is nothing to enter", () => {
+    next([item({ status: "COMPLETED" })]);
+    wait(10_000);
+    expect(text()).toContain("View results");
+    expect(isColoured()).toBe(false);
+    expect(isShaking()).toBe(false);
+  });
+
+  it("neither colours nor shakes beside another main button", () => {
+    render(<EnterResultsLink order={order([item()])} />);
+    wait(10_000);
+    expect(isColoured()).toBe(false);
+    expect(isShaking()).toBe(false);
   });
 });
 

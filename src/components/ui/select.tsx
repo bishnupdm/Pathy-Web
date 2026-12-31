@@ -5,6 +5,8 @@ import type { KeyboardEvent, ReactNode, SelectHTMLAttributes } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown } from "lucide-react";
 
+import { EDGE, GAP, hostOf, useClosing } from "./floating-list";
+
 /**
  * The application's dropdown, written exactly as a `<select>` is:
  *
@@ -65,8 +67,6 @@ interface Position {
   bottom?: number;
 }
 
-const GAP = 4;
-const EDGE = 8;
 const TALLEST = 320;
 /** An option is 36px, and the list has 4px of padding and a border. */
 const heightOf = (options: number) => Math.min(TALLEST, options * 36 + 10);
@@ -79,9 +79,7 @@ function positionFor(button: HTMLElement, options: number): Position {
   const below = window.innerHeight - rect.bottom - GAP - EDGE;
   const above = rect.top - GAP - EDGE;
   const place = {
-    // Inside a dialog's own element, or a screen reader told that the rest of
-    // the page is inert could not reach the list.
-    host: button.closest('[aria-modal="true"]') ?? document.body,
+    host: hostOf(button),
     left: Math.max(EDGE, rect.left),
     minWidth: rect.width,
   };
@@ -224,27 +222,7 @@ export function Select({
     }
   }
 
-  useEffect(() => {
-    if (!open) return;
-
-    function onPointerDown(event: PointerEvent): void {
-      const target = event.target as Node;
-      if (!buttonRef.current?.contains(target) && !listRef.current?.contains(target)) close();
-    }
-    function onScroll(event: Event): void {
-      if (!listRef.current?.contains(event.target as Node)) close();
-    }
-
-    document.addEventListener("pointerdown", onPointerDown);
-    // Capture, because the scroll may belong to a table or a drawer.
-    window.addEventListener("scroll", onScroll, true);
-    window.addEventListener("resize", close);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      window.removeEventListener("scroll", onScroll, true);
-      window.removeEventListener("resize", close);
-    };
-  }, [open]);
+  useClosing({ open, buttonRef, listRef, onClose: close });
 
   useEffect(() => {
     if (!open) return;

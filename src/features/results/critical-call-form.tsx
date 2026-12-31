@@ -8,7 +8,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { TextAreaField, TextField } from "@/components/ui/field";
-import { FLAG_LABEL, formatRange } from "./types";
+import { FLAG_LABEL, formatRange, rangeOf, unitOf } from "./types";
 import type { CriticalAcknowledgement, SheetRow } from "./types";
 
 /**
@@ -96,11 +96,11 @@ export function CriticalCallForm({
       <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-lg">
         <div className="rounded-md bg-error-soft px-md py-sm">
           <p className="text-body font-semibold text-error">
-            {parameter.name} {result.value} {parameter.unit ?? ""} —{" "}
+            {parameter.name} {result.value} {unitOf(row) ?? ""} —{" "}
             {result.flag ? FLAG_LABEL[result.flag] : "critical"}
           </p>
           <p className="text-caption text-error">
-            Reference {formatRange(row.referenceRange)} {parameter.unit ?? ""}
+            Reference {formatRange(rangeOf(row))} {unitOf(row) ?? ""}
           </p>
         </div>
 

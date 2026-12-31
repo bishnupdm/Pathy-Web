@@ -1,21 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { ExternalLink, FileWarning, Lock, Printer } from "lucide-react";
+import type { ReactNode } from "react";
 
-import { apiBlob } from "@/lib/api-client";
-import { formatDateTime } from "@/lib/format";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { FILTER_CONTROL } from "@/components/ui/filter-bar";
 import { Skeleton, SkeletonRegion } from "@/components/ui/skeleton";
-import { Surface } from "@/components/ui/surface";
-import { Select } from "@/components/ui/select";
 import { ReportPaper } from "./report-paper";
 import { ReportSheet } from "./report-sheet";
-import { renderFailure, versionState } from "./types";
+import { LIVE } from "./report-tools";
+import { versionState } from "./types";
 import type { ReportDocument } from "./document-model";
-import type { RenderFailure, Report, ReportVersion } from "./types";
+import type { Report, ReportVersion } from "./types";
+import type { VersionPdf } from "./use-version-pdf";
 
 /**
  * The document itself, on the screen that acts on it.
@@ -28,18 +24,18 @@ import type { RenderFailure, Report, ReportVersion } from "./types";
  * nobody has reported yet, and it is what the browser's own Print produces.
  *
  * **A version is what it held when it was made.** `GET
- * /reports/:id/versions/:id/pdf` draws it from the details and design locked
- * into that version, and this pane embeds that PDF. Drawing it here from
+ * /reports/:id/versions/:id/pdf` draws it from the details locked into that
+ * version, and this pane embeds that PDF. Drawing it here from
  * current results would put a document on screen that nobody was ever given:
  * the results may have been amended since, and the patient holds the old one.
  *
- * So the selector switches between a *rendering of now* and an *artifact
- * from then*, and the note beside it says which is on screen.
+ * **Every version is in the template as it is now** (§BO), here and in what the patient
+ * opens, so that a new letterhead is seen without choosing anything. What it says is
+ * what it held when it was made.
  *
  * **The live document carries the laboratory's template**, because
  * `GET /orders/:id/report/preview` resolves the chrome live rather than
- * from a stamp. Editing a template in Settings therefore shows here on the
- * next load, while every version keeps the chrome it was made with. This pane drew the live document *without* `chrome` until
+ * from a stamp. This pane drew it *without* `chrome` until
  * 2026-12-24, so the screen showed the unbranded fallback letterhead while
  * its own hidden print copy — and the PDF — showed the template.
  *
@@ -48,23 +44,24 @@ import type { RenderFailure, Report, ReportVersion } from "./types";
  * Rendering needs Chromium; with none the server answers 503 precisely
  * because the request was fine and a dependency was not. `renderFailure`
  * already draws that distinction and passes the server's own message
- * through — it names both fixes, and whoever reads it is deploying. It now
- * only reaches a version and the optional PDF of the live document:
- * reading the report on screen no longer depends on a browser binary.
+ * through — it names both fixes, and whoever reads it is deploying. The live
+ * document needs no such thing, so it is offered in its place.
  */
 export function ReportPreviewPane({
   report,
-  versions,
   selected,
+  pdf,
   onSelect,
   document: model,
   documentError,
 }: {
   report: Report;
-  versions: readonly ReportVersion[];
   /** The version being shown. Null means "the live document of the order". */
   selected: ReportVersion | null;
-  onSelect: (version: ReportVersion | null) => void;
+  /** That version's PDF. */
+  pdf: VersionPdf;
+  /** A version's id, `LIVE`, or null for the current one. */
+  onSelect: (choice: string | null) => void;
   /**
    * The live document, which the page asks for only while it is the one
    * shown. Null while it is in flight, or where the `reports` feature is off — the pane says so
@@ -80,189 +77,108 @@ export function ReportPreviewPane({
    */
   documentError: string | null;
 }) {
-  /**
-   * What has settled, and for which document.
-   *
-   * One state rather than three, keyed by the path it was fetched for, so
-   * "still loading" is **derived** — `settled.path !== path` — instead of a
-   * `setLoading(true)` in the effect body. That matters beyond the lint
-   * rule: a flag set synchronously and cleared asynchronously can be left
-   * standing by an abort, and this cannot get out of step with the request
-   * it describes because it *is* the request it describes.
-   */
-  const [settled, setSettled] = useState<{
-    path: string;
-    url: string | null;
-    failure: RenderFailure | null;
-  } | null>(null);
+  if (selected === null) {
+    if (documentError !== null) {
+      return (
+        <Alert tone="warning" title="The document could not be assembled">
+          {documentError}
+        </Alert>
+      );
+    }
 
-  const live = selected === null;
-
-  /**
-   * The bytes to embed, or null when the document is being drawn here.
-   *
-   * A live document is React; only a version is fetched. That is
-   * also what makes this screen readable with no Chromium on the host —
-   * the render is a deployment dependency of the *artifact*, not of
-   * reading a result.
-   */
-  const path = live ? null : `/api/v1/reports/${report.id}/versions/${selected.id}/pdf`;
-
-  useEffect(() => {
-    if (path === null) return;
-
-    const controller = new AbortController();
-    let url: string | null = null;
-
-    apiBlob(path, { signal: controller.signal })
-      .then((blob) => {
-        if (controller.signal.aborted) return;
-        url = URL.createObjectURL(blob);
-        setSettled({ path, url, failure: null });
-      })
-      .catch((caught: unknown) => {
-        if (controller.signal.aborted) return;
-        // An abort is this pane moving on, not a failure to show.
-        if (caught instanceof DOMException && caught.name === "AbortError") return;
-        setSettled({
-          path,
-          url: null,
-          failure: renderFailure(caught, "The document could not be fetched."),
-        });
-      });
-
-    return () => {
-      controller.abort();
-      // Revoked as soon as this pane stops pointing at it. Without this a
-      // pathologist stepping through six versions leaves six whole PDFs
-      // alive for as long as the tab is open.
-      if (url !== null) URL.revokeObjectURL(url);
-    };
-  }, [path]);
-
-  const current = settled?.path === path ? settled : null;
-  const loading = current === null;
-  const source = current?.url ?? null;
-  const failure = current?.failure ?? null;
-
-  return (
-    <Surface level="outline" className="flex min-h-0 flex-col overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-md border-b border-border bg-card-header px-lg py-md">
-        <div className="flex flex-wrap items-center gap-md">
-          <label className="flex items-center gap-sm text-small text-ink-secondary">
-            <span className="sr-only-label">Version shown</span>
-            <Select
-              aria-label="Version shown"
-              value={selected?.id ?? "live"}
-              onChange={(event) => {
-                const next = event.target.value;
-                onSelect(next === "live" ? null : (versions.find((v) => v.id === next) ?? null));
-              }}
-              className={FILTER_CONTROL}
-            >
-              {versions.map((version) => (
-                <option key={version.id} value={version.id}>
-                  Version {version.versionNumber}
-                  {version.id === report.currentVersionId ? " (current)" : ""}
-                </option>
-              ))}
-              {/* Only offered where it means something: an order with no
-                  report yet, or one whose results have moved on since the
-                  last version was made. */}
-              <option value="live">Preview of current results</option>
-            </Select>
-          </label>
-
-          <VersionNote report={report} version={selected} />
-        </div>
-
-        {live ? (
-          <div className="flex items-center gap-sm">
-            {/* The browser's own pipeline over the sheet on this page, so
-                it works with nothing installed. `@media print` in
-                `globals.css` swaps the framed copy for the print one. */}
-            <Button
-              type="button"
-              size="sm"
-              icon={<Printer aria-hidden="true" className="size-4" />}
-              disabled={model === null}
-              onClick={() => {
-                window.print();
-              }}
-            >
-              Print
-            </Button>
-            <PdfButton orderId={report.orderId} />
-          </div>
-        ) : source === null ? null : (
-          <Button
-            type="button"
-            size="sm"
-            icon={<ExternalLink aria-hidden="true" className="size-4" />}
-            onClick={() => window.open(source, "_blank", "noopener")}
-          >
-            Open PDF
-          </Button>
-        )}
-      </div>
-
-      {live ? (
-        documentError !== null ? (
-          <div className="p-lg">
-            <Alert tone="warning" title="The document could not be assembled">
-              {documentError}
-            </Alert>
-          </div>
-        ) : model === null ? (
+    return (
+      <div className="flex flex-col gap-md">
+        <Another onBack={() => onSelect(null)}>A preview of the results as they are now.</Another>
+        {model === null ? (
           <PaperSkeleton label="Assembling the document" />
         ) : (
-          <div className="min-h-0 flex-1 overflow-auto bg-surface-subtle p-lg">
+          <div className="overflow-auto rounded-xl border border-border bg-surface-subtle p-lg">
             <ReportPaper>
               <ReportSheet document={model} chrome={model.chrome} />
             </ReportPaper>
           </div>
-        )
-      ) : failure ? (
-        <div className="p-lg">
-          <Alert tone={failure.tone} title={failure.title}>
-            {failure.message}
-          </Alert>
-        </div>
-      ) : loading ? (
+        )}
+      </div>
+    );
+  }
+
+  if (pdf.failure !== null) {
+    return (
+      <Alert
+        tone={pdf.failure.tone}
+        title={pdf.failure.title}
+        action={
+          <Button type="button" size="sm" onClick={() => onSelect(LIVE)}>
+            Show a preview
+          </Button>
+        }
+      >
+        {pdf.failure.message}
+      </Alert>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-md">
+      {versionState(report, selected) === "SUPERSEDED" ? (
+        <Another tone="warning" onBack={() => onSelect(null)}>
+          Version {selected.versionNumber}, an earlier one. The patient may still have it.
+        </Another>
+      ) : null}
+
+      {pdf.url === null ? (
         <PaperSkeleton label="Making the PDF" />
-      ) : source === null ? (
-        <div className="flex min-h-100 items-center justify-center gap-sm p-lg text-small text-ink-muted">
-          <FileWarning aria-hidden="true" className="size-5" />
-          Nothing to show.
-        </div>
       ) : (
-        // A real embedded PDF, not a picture of one: it keeps the browser's
-        // own zoom, search and print, which is what somebody checking a
-        // reference range before signing actually needs. The fragment asks the
-        // viewer to leave its page list closed, which took a third of the width,
-        // and to fit the page to what is left.
+        // A real embedded PDF, not a picture of one, so that its words can be found
+        // and copied. The fragment asks the browser to leave its own bar away: the page
+        // prints it, and opened from there it has every tool the browser has. No
+        // wider than is read easily, or a page would fill a wide screen many times over.
         <iframe
-          key={source}
-          src={`${source}#navpanes=0&view=FitH`}
-          title={`${report.reportNumber}, version ${String(selected?.versionNumber ?? "")}`}
-          className={`w-full border-0 bg-surface-subtle ${PAPER_HEIGHT}`}
+          key={pdf.url}
+          src={`${pdf.url}#toolbar=0&navpanes=0&view=FitH`}
+          title={`${report.reportNumber}, version ${String(selected.versionNumber)}`}
+          className={`mx-auto block w-full max-w-250 rounded-lg border-0 ${PAPER_HEIGHT}`}
         />
       )}
-    </Surface>
+    </div>
+  );
+}
+
+/**
+ * What is on screen is not the report as it stands. The choice is made in a menu that is
+ * closed again, so the page has to say it, and lead back.
+ */
+function Another({
+  tone = "info",
+  onBack,
+  children,
+}: {
+  tone?: "info" | "warning";
+  onBack: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Alert
+      tone={tone}
+      action={
+        <Button type="button" size="sm" onClick={onBack}>
+          Show current report
+        </Button>
+      }
+    >
+      {children}
+    </Alert>
   );
 }
 
 /** What is left of the window under the page's header, so the document scrolls and the page does not. */
-const PAPER_HEIGHT = "h-[calc(100dvh-310px)] min-h-150";
+const PAPER_HEIGHT = "h-[calc(100dvh-230px)] min-h-150";
 
 /** The document's own size while it loads, so nothing moves when it arrives. */
 function PaperSkeleton({ label }: { label: string }) {
   return (
-    <SkeletonRegion
-      label={label}
-      className={`flex justify-center overflow-hidden bg-surface-subtle p-lg ${PAPER_HEIGHT}`}
-    >
-      <div className="flex h-full w-full max-w-[794px] flex-col gap-lg bg-surface p-xxl">
+    <SkeletonRegion label={label} className={`flex justify-center overflow-hidden ${PAPER_HEIGHT}`}>
+      <div className="flex h-full w-full max-w-250 flex-col gap-lg rounded-lg bg-surface p-xxl">
         <Skeleton className="h-10 w-2/5" />
         <Skeleton className="h-20 w-full" />
         {Array.from({ length: 6 }, (_, index) => (
@@ -271,116 +187,4 @@ function PaperSkeleton({ label }: { label: string }) {
       </div>
     </SkeletonRegion>
   );
-}
-
-/**
- * The server's rendering of the same document, on demand.
- *
- * The sheet on this page and `ReportHtmlService` lay out one
- * `ReportDocument`, so this cannot say anything the screen does not. It
- * exists because a browser print depends on the operator's own page setup —
- * margins, headers, scale — and a laboratory handing a patient paper wants
- * geometry it fixed rather than whatever that machine was last set to.
- *
- * Not an `<a href>`: the route needs an `Authorization` header and the
- * access token lives in a module variable rather than a cookie, so a
- * browser following a link would send neither (docs/API.md §9).
- *
- * A 503 here is a deployment fact — no Chromium — and is reported as one.
- * The screen and its Print button are unaffected by it, which is why this
- * is the second control rather than the first.
- */
-function PdfButton({ orderId }: { orderId: string }) {
-  const [failure, setFailure] = useState<RenderFailure | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  return (
-    <>
-      <Button
-        type="button"
-        size="sm"
-        variant="ghost"
-        loading={busy}
-        loadingLabel="Rendering…"
-        icon={<ExternalLink aria-hidden="true" className="size-4" />}
-        onClick={() => {
-          setBusy(true);
-          setFailure(null);
-
-          apiBlob(`/api/v1/orders/${orderId}/report/preview.pdf`)
-            .then((blob) => {
-              const url = URL.createObjectURL(blob);
-              window.open(url, "_blank", "noopener");
-              // Revoked once the new tab has had time to read it.
-              setTimeout(() => {
-                URL.revokeObjectURL(url);
-              }, 60_000);
-            })
-            .catch((caught: unknown) => {
-              setFailure(renderFailure(caught, "The document could not be rendered."));
-            })
-            .finally(() => {
-              setBusy(false);
-            });
-        }}
-      >
-        Open PDF
-      </Button>
-
-      {failure === null ? null : (
-        <span role="alert" className="text-caption text-error">
-          {failure.title}
-        </span>
-      )}
-    </>
-  );
-}
-
-/**
- * What the version on screen *is*, in words.
- *
- * Four states and the distinction that matters is between the two released
- * ones — the document the patient holds now, and one they may still be
- * holding. `versionState` already draws it; this says it beside the
- * selector so nobody has to scroll to the history to find out which they
- * are reading.
- */
-function VersionNote({ report, version }: { report: Report; version: ReportVersion | null }) {
-  if (version === null) {
-    return (
-      <span className="text-caption text-ink-muted">
-        Drawn from the results as they are now. Not a saved version.
-      </span>
-    );
-  }
-
-  const state = versionState(report, version);
-
-  if (state === "SEALED") {
-    return (
-      <span className="flex items-center gap-xs text-caption text-ink-secondary">
-        <Lock aria-hidden="true" className="size-3.5 shrink-0" />
-        Released {formatDateTime(version.releasedAt)}. Its details are locked, and the PDF is always
-        made from them.
-      </span>
-    );
-  }
-
-  if (state === "SUPERSEDED") {
-    return (
-      <span className="text-caption font-semibold text-error">
-        Superseded. The patient may still be holding this.
-      </span>
-    );
-  }
-
-  if (state === "SUPERSEDING") {
-    return (
-      <span className="text-caption font-semibold text-error">
-        A correction that has not been released.
-      </span>
-    );
-  }
-
-  return <span className="text-caption text-ink-muted">Generated, not yet released.</span>;
 }

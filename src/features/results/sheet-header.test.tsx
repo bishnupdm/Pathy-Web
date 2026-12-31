@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MicroEntry } from "./micro-entry";
 import { NarrativeEntry } from "./narrative-entry";
@@ -19,6 +19,7 @@ const { apiData, granted } = vi.hoisted(() => ({
   granted: { current: ["result:enter", "result:submit"] },
 }));
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/lib/use-toast", () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
 vi.mock("@/lib/auth-context", () => ({
   useAuth: () => ({ can: (code: string) => granted.current.includes(code) }),
@@ -48,7 +49,7 @@ const head = (enterable: boolean) => ({
 
 const nothing = () => undefined;
 
-const numbers = (enterable = true) => (
+const numbers = (enterable = true, value: string | null = null) => (
   <ResultEntry
     sheet={
       {
@@ -56,17 +57,34 @@ const numbers = (enterable = true) => (
         rows: [
           {
             parameter: { id: "s", name: "Sugar", code: "S", dataType: "NUMERIC", unit: null },
-            options: [],
-            result: null,
-            referenceRange: null,
-            previous: null,
-            criticalAcknowledged: false,
-            returnedReason: null,
+            result: value === null ? null : { value, status: "DRAFT", flag: null, version: 1 },
           },
-        ],
+          {
+            parameter: { id: "u", name: "Urea", code: "U", dataType: "NUMERIC", unit: null },
+            result: value === null ? null : { value, status: "DRAFT", flag: null, version: 1 },
+          },
+          {
+            parameter: {
+              id: "c",
+              name: "Ratio",
+              code: "R",
+              dataType: "NUMERIC",
+              isCalculated: true,
+            },
+            result: null,
+          },
+        ].map((row) => ({
+          options: [],
+          referenceRange: null,
+          previous: null,
+          criticalAcknowledged: false,
+          returnedReason: null,
+          ...row,
+        })),
       } as unknown as EntrySheet
     }
     onSaved={nothing}
+    onReleased={nothing}
     onAcknowledge={nothing}
     onAmend={nothing}
   />
@@ -79,13 +97,14 @@ const culture = (enterable = true, amending = false) => (
         ...head(enterable),
         revision: "r",
         result: null,
-        organisms: [],
+        organisms: [{ id: "e", name: "E. coli", code: "ECO", gramStain: "NEGATIVE" }],
         antibiotics: [],
         versions: [],
       } as unknown as MicroSheet
     }
     amending={amending}
     onSaved={nothing}
+    onReleased={nothing}
     onCancelAmend={nothing}
   />
 );
@@ -103,6 +122,7 @@ const written = (enterable = true, amending = false) => (
     }
     amending={amending}
     onSaved={nothing}
+    onReleased={nothing}
     onCancelAmend={nothing}
   />
 );
@@ -178,5 +198,157 @@ describe("the top of a result sheet", () => {
     render(culture(true, true));
     expect(bar().queryByRole("button")).toBeNull();
     expect(screen.getByRole("button", { name: "Amend culture" })).toBeTruthy();
+  });
+});
+
+describe("going somewhere else from a sheet", () => {
+  // The capture-phase listener of `useLeaveGuard` answers before the link does.
+  const go = () => fireEvent.click(screen.getByRole("link", { name: "Reports" }));
+  const asked = () => screen.queryByRole("dialog", { name: "Save before you go?" });
+
+  it("asks first when a culture has something chosen on it", () => {
+    const { container } = render(culture());
+    expect(asked()).toBeNull();
+    fireEvent.change(container.querySelector("select")!, { target: { value: "NO_GROWTH" } });
+    expect(go()).toBe(false);
+    expect(asked()).not.toBeNull();
+  });
+
+  it("asks first when a written report has something typed in it", () => {
+    render(written());
+    const impression = screen.getByRole("textbox", { name: /Impression/ });
+    fireEvent.change(impression, { target: { value: "Chronic gastritis." } });
+    expect(go()).toBe(false);
+    expect(asked()).not.toBeNull();
+  });
+});
+
+describe("the submit button, once the sheet is filled in", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const submit = () => bar().getByRole("button", { name: "Submit results" });
+  const isShaking = () => submit().classList.contains("nudge");
+  const rest = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+  const type = (name: RegExp | string, value: string) =>
+    fireEvent.change(screen.getByRole("textbox", { name }), { target: { value } });
+
+  /** The name React listens for where, as in jsdom, `animation` is not a known style. */
+  const settle = () => fireEvent(submit(), new Event("webkitAnimationEnd", { bubbles: true }));
+
+  it("shakes after the last value and a moment without typing", () => {
+    render(numbers());
+    type("Sugar result", "6.5");
+    rest(5000);
+    expect(isShaking()).toBe(false);
+
+    // What is calculated is never typed, so it is not waited for.
+    type("Urea result", "3");
+    rest(500);
+    type("Urea result", "31");
+    rest(500);
+    expect(isShaking()).toBe(false);
+    rest(300);
+    expect(isShaking()).toBe(true);
+
+    settle();
+    expect(isShaking()).toBe(false);
+  });
+
+  it("reminds every few seconds, and starts the wait again with each key", () => {
+    render(numbers());
+    type("Sugar result", "6.5");
+    type("Urea result", "31");
+    rest(800);
+    for (let time = 0; time < 3; time += 1) {
+      settle();
+      rest(3500);
+      expect(isShaking()).toBe(false);
+      rest(600);
+      expect(isShaking()).toBe(true);
+    }
+
+    settle();
+    rest(3500);
+    type("Urea result", "32");
+    rest(3500);
+    expect(isShaking()).toBe(false);
+    rest(600);
+    expect(isShaking()).toBe(true);
+  });
+
+  it("is quiet once the button is found, or something else has to be answered first", async () => {
+    render(numbers(true, "4.0000"));
+    act(() => submit().focus());
+    rest(20000);
+    expect(isShaking()).toBe(false);
+    act(() => submit().blur());
+
+    const question = document.createElement("div");
+    question.setAttribute("aria-modal", "true");
+    document.body.append(question);
+    rest(20000);
+    expect(isShaking()).toBe(false);
+    question.remove();
+
+    apiData.mockRejectedValueOnce(new Error("no answer"));
+    fireEvent.click(submit());
+    await act(() => vi.advanceTimersByTimeAsync(20000));
+    expect(bar().getByText(/Could not save these results/)).toBeTruthy();
+    expect(isShaking()).toBe(false);
+  });
+
+  it("does not wait as long when a value was taken out and put back", () => {
+    render(numbers(true, "4.0000"));
+    type("Urea result", "");
+    rest(5000);
+    expect(isShaking()).toBe(false);
+    type("Urea result", "5");
+    rest(1000);
+    expect(isShaking()).toBe(true);
+  });
+
+  it("reminds on a sheet that opens filled in, though not at once", () => {
+    render(numbers(true, "4.0000"));
+    rest(3500);
+    expect(isShaking()).toBe(false);
+    rest(600);
+    expect(isShaking()).toBe(true);
+  });
+
+  it("waits while something typed is not a number", () => {
+    render(numbers());
+    type("Sugar result", "6.5");
+    type("Urea result", "3x");
+    rest(5000);
+    expect(isShaking()).toBe(false);
+  });
+
+  it("waits for a written report's text to be left", () => {
+    render(written());
+    const impression = screen.getByRole("textbox", { name: /Impression/ });
+    act(() => impression.focus());
+    type(/Impression/, "Chronic gastritis.");
+    rest(5000);
+    expect(isShaking()).toBe(false);
+
+    act(() => impression.blur());
+    rest(1000);
+    expect(isShaking()).toBe(true);
+  });
+
+  it("waits for what grew, and for nothing more where nothing did", () => {
+    const { container, unmount } = render(culture());
+    const read = (value: string) => {
+      const result = container.querySelector("select");
+      if (result) fireEvent.change(result, { target: { value } });
+    };
+    read("GROWTH");
+    rest(5000);
+    expect(isShaking()).toBe(false);
+    read("NO_GROWTH");
+    rest(1000);
+    expect(isShaking()).toBe(true);
+    unmount();
   });
 });

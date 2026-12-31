@@ -7,10 +7,14 @@ import { useAuth } from "@/lib/auth-context";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { Button } from "@/components/ui/button";
 import { StickyBar } from "@/components/ui/sticky-bar";
+import { useNudge } from "@/components/ui/use-nudge";
 import { patientName } from "@/features/patients/types";
-import { SheetTests } from "./sheet-tests";
+import { nextTest, useCaseTests } from "./case-tests";
+import { LeaveSheet } from "./leave-sheet";
+import { SheetReport } from "./sheet-report";
+import { NextTest } from "./sheet-tests";
 import { submitWording } from "./types";
-import type { SheetHeader as Header } from "./types";
+import type { SheetHeader as Header, SignedOff } from "./types";
 
 /** What an entry screen's two buttons need to know. The screen owns the draft. */
 export interface SheetEntry {
@@ -20,7 +24,12 @@ export interface SheetEntry {
   canSave?: boolean;
   /** Off until there is something to state. */
   canSubmit: boolean;
-  onSend: (action: "save" | "submit") => void;
+  /** Everything the sheet asks for is filled in, so submitting is what is left. */
+  complete: boolean;
+  /** Something typed is not saved, so leaving the sheet asks first. */
+  changed: boolean;
+  /** Whether the server took it. */
+  onSend: (action: "save" | "submit") => Promise<boolean>;
 }
 
 /**
@@ -50,11 +59,10 @@ export interface SheetEntry {
  * | Registration number | The middle crumb |
  * | Specimen and when it was drawn | `SheetContext` |
  * | Test name, status, method | `SheetDocumentHead`, over the grid |
- * | The registration's other tests | `SheetTests`, below |
+ * | The registration's other tests | `SheetDocumentHead`, over the grid |
  *
- * What is left here is the **breadcrumb**, a **visually hidden `h1`**, the
- * **two buttons**, and the row of sibling tests. The hidden heading is not
- * optional furniture: a page with no level-one heading is a page a screen
+ * What is left here is the **breadcrumb**, a **visually hidden `h1`** and the
+ * **buttons**. The hidden heading is not optional furniture: a page with no level-one heading is a page a screen
  * reader cannot announce, and the last crumb is a crumb rather than a heading —
  * the same thing §T.11 kept when the bill's header block went.
  *
@@ -65,6 +73,14 @@ export interface SheetEntry {
  * of twenty parameters is longer than any screen, so the bar is pinned: the last
  * value typed is saved without scrolling back. What went wrong, and why submit
  * is off, is said under them, so it is seen from anywhere on the sheet too.
+ *
+ * Submit shakes when the last thing the sheet asks for is filled in, and every
+ * few seconds after that (`useNudge`): by then the eye is at the foot of the
+ * grid, and not everybody knows what comes next.
+ *
+ * Once everything is signed the same place offers what comes next: the case's next
+ * test while it has one (`NextTest`, §Z.11), then release the report and print it
+ * (`SheetReport`, §Z.8).
  *
  * On a phone the breadcrumb takes three lines, so there it scrolls away and the
  * row of buttons is what stays. That is the two bars, one inside the other: at
@@ -91,12 +107,18 @@ export function SheetHeaderPanel({
   sheet,
   title,
   entry = null,
+  signed = null,
+  onReleased,
   children,
 }: {
   sheet: Header;
   title?: string;
   /** Null where there is nothing to enter: the sheet is closed, or signed. */
   entry?: SheetEntry | null;
+  /** Set once it is signed: with nothing to enter, the case's report comes next. */
+  signed?: SignedOff | null;
+  /** The case's report was released from here, and this sheet's values with it. */
+  onReleased: () => void;
   /** What is said under the buttons: a refusal, or why one of them is off. */
   children?: ReactNode;
 }) {
@@ -105,7 +127,21 @@ export function SheetHeaderPanel({
   const test = title ?? orderItem.test?.name ?? "Results";
 
   const entering = can("result:enter") ? entry : null;
+  const reporting = entering === null && can("report:read") ? signed : null;
+  const tests = useCaseTests(orderItem.orderId);
+  const after =
+    entry === null && signed !== null && can("result:enter") ? nextTest(tests, orderItem.id) : null;
+  const next = after === null ? null : <NextTest test={after} />;
   const said = Children.toArray(children);
+  const { buttonRef, shaking, onEnd } = useNudge<HTMLButtonElement>(
+    entering !== null &&
+      entering.complete &&
+      entering.canSubmit &&
+      entering.canSave !== false &&
+      entering.busy === null &&
+      // A refusal under the buttons is what to deal with first.
+      said.length === 0,
+  );
 
   return (
     <>
@@ -135,8 +171,8 @@ export function SheetHeaderPanel({
           {[test, orderItem.order.orderNumber, patient(sheet)].filter(Boolean).join(" · ")}
         </h1>
 
-        {entering !== null || said.length > 0 ? (
-          <StickyBar className="-top-xl! -mx-xxl -mt-md flex flex-col gap-sm border-b border-border bg-canvas px-xxl py-md tablet:contents">
+        {entering !== null || reporting !== null || next !== null || said.length > 0 ? (
+          <StickyBar className="-top-xl! -mx-xxl -mt-md flex flex-col gap-sm border-b border-border bg-canvas px-xxl py-md empty:hidden tablet:contents">
             {entering === null ? null : (
               <div className="ml-auto flex flex-wrap items-center justify-end gap-sm">
                 <Button
@@ -144,13 +180,14 @@ export function SheetHeaderPanel({
                   loading={entering.busy === "save"}
                   loadingLabel="Saving…"
                   disabled={entering.busy !== null || entering.canSave === false}
-                  onClick={() => entering.onSend("save")}
+                  onClick={() => void entering.onSend("save")}
                 >
                   Save draft
                 </Button>
 
                 {can("result:submit") ? (
                   <Button
+                    ref={buttonRef}
                     type="button"
                     variant="primary"
                     loading={entering.busy === "submit"}
@@ -158,7 +195,9 @@ export function SheetHeaderPanel({
                     disabled={
                       entering.busy !== null || entering.canSave === false || !entering.canSubmit
                     }
-                    onClick={() => entering.onSend("submit")}
+                    onClick={() => void entering.onSend("submit")}
+                    className={shaking ? "nudge" : ""}
+                    onAnimationEnd={onEnd}
                   >
                     {submitWording(sheet).action}
                   </Button>
@@ -166,15 +205,24 @@ export function SheetHeaderPanel({
               </div>
             )}
 
+            {reporting === null ? (
+              next
+            ) : (
+              <SheetReport
+                orderId={orderItem.orderId}
+                test={test}
+                signed={reporting}
+                onReleased={onReleased}
+                next={next}
+              />
+            )}
+
             {said.length > 0 ? <div className="flex w-full flex-col gap-sm">{said}</div> : null}
           </StickyBar>
         ) : null}
       </StickyBar>
 
-      {/* The registration's other tests, so moving between them does not go
-          through a screen that is no longer in the rail. Renders nothing on
-          a single-test registration, or without `order:read`. */}
-      <SheetTests orderId={orderItem.orderId} current={orderItem.id} />
+      {entering === null ? null : <LeaveSheet entry={entering} test={test} />}
     </>
   );
 }

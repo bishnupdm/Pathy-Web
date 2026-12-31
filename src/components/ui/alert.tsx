@@ -53,12 +53,16 @@ export function Alert({
           relying on colour or an icon alone. */}
       <Icon aria-hidden="true" className="mt-[2px] size-4 shrink-0" />
 
-      <div className="min-w-0 flex-1">
-        {title ? <p className="text-body font-semibold">{title}</p> : null}
-        <div className={`text-small ${title ? "mt-xs" : ""}`}>{children}</div>
-      </div>
+      {/* The action goes under the words where there is no room beside them, as on
+          a phone. */}
+      <div className="flex min-w-0 flex-1 flex-wrap items-start gap-x-md gap-y-sm">
+        <div className="min-w-0 grow basis-48">
+          {title ? <p className="text-body font-semibold">{title}</p> : null}
+          <div className={`text-small ${title ? "mt-xs" : ""}`}>{children}</div>
+        </div>
 
-      {action ? <div className="shrink-0">{action}</div> : null}
+        {action ? <div className="shrink-0">{action}</div> : null}
+      </div>
     </div>
   );
 }

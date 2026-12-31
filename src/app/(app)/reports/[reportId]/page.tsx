@@ -1,13 +1,16 @@
 "use client";
 
 import { use, useState } from "react";
+import { ClipboardList, TriangleAlert } from "lucide-react";
 
-import { ApiError } from "@/lib/api-client";
+import { ApiError, apiData } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
 import { useApi } from "@/lib/use-api";
 import { useUrlFilter } from "@/lib/use-url-filter";
 import { Alert } from "@/components/ui/alert";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
+import { Button } from "@/components/ui/button";
+import { MenuLink } from "@/components/ui/menu";
 import { Skeleton, SkeletonRegion } from "@/components/ui/skeleton";
 import { StickyBar } from "@/components/ui/sticky-bar";
 import { TabPanel, Tabs } from "@/components/ui/tabs";
@@ -16,22 +19,30 @@ import { oneOf } from "@/features/business/period";
 import { CaseContext } from "@/features/case-context/case-context";
 import type { Order } from "@/features/orders/types";
 import { DeliveryHistory } from "@/features/reports/delivery-panel";
-import { deliverySummary } from "@/features/reports/delivery-types";
+import { NOT_SENT, deliverySummary } from "@/features/reports/delivery-types";
 import type { Delivery } from "@/features/reports/delivery-types";
 import type { ReportDocument } from "@/features/reports/document-model";
 import { ReportActions } from "@/features/reports/report-actions";
 import { ReportPreviewPane } from "@/features/reports/report-preview-pane";
 import { ReportSheet } from "@/features/reports/report-sheet";
+import {
+  LIVE,
+  PrintReport,
+  ReportMenuItems,
+  useReportTools,
+} from "@/features/reports/report-tools";
 import { SendReport } from "@/features/reports/send-report";
 import {
   REPORT_LABEL,
   REPORT_TONE,
+  renderFailure,
   reportCoverage,
   reportPatientName,
 } from "@/features/reports/types";
-import type { ReportCoverage, ReportDetail } from "@/features/reports/types";
+import type { Report, ReportCoverage, ReportDetail } from "@/features/reports/types";
+import { useVersionPdf } from "@/features/reports/use-version-pdf";
 import { VersionCard } from "@/features/reports/version-card";
-import { EnterResultsLink } from "@/features/results/enter-results-link";
+import { EnterResultsLink, useResultsTarget } from "@/features/results/enter-results-link";
 
 /** On the address, and Back still leaves the report in one press. */
 const tabOf = oneOf("document", "history");
@@ -45,8 +56,8 @@ type Tab = ReturnType<typeof tabOf>;
  *
  * The decision this screen exists for is about what the document **says**, so
  * the document has the page to itself. Its versions and what has been sent are
- * the History tab. The header stays in view and carries the one thing to do
- * next: release it, or once it is released, send it (§BG).
+ * the History tab. The header stays in view and carries what is done next: release
+ * it, or once it is released, print or send it. Everything else is in its `⋯` menu (§BN).
  *
  * ## It asks only for what it shows
  *
@@ -57,7 +68,7 @@ type Tab = ReturnType<typeof tabOf>;
  * ## Every version is openable, and none is brought up to date
  *
  * Choosing a version shows the PDF of what it held when it was made (see
- * `ReportPreviewPane`). No control here changes one.
+ * `ReportPreviewPane`), in the template as it is now. No control here changes one.
  *
  * ## It says which tests are not on the document
  *
@@ -70,10 +81,10 @@ export default function ReportPage({ params }: { params: Promise<{ reportId: str
   const { can } = useAuth();
 
   const [tab, setTab] = useUrlFilter<Tab>("tab", tabOf, { history: "replace" });
-  /** A version's id, or "live". Null follows whichever version is current. */
+  /** A version's id, or `LIVE`. Null follows whichever version is current. */
   const [chosen, setChosen] = useState<string | null>(null);
-  /** Why the last send was refused. */
-  const [sendError, setSendError] = useState<string | null>(null);
+  /** Why the last thing asked for here was refused. */
+  const [actionError, setActionError] = useState<string | null>(null);
   // Kept once opened, so coming back to the document does not fetch it again.
   const [documentOpened, setDocumentOpened] = useState(tab === "document");
   if (tab === "document" && !documentOpened) setDocumentOpened(true);
@@ -83,7 +94,7 @@ export default function ReportPage({ params }: { params: Promise<{ reportId: str
   const versions = record.data?.versions ?? [];
 
   const shown =
-    chosen === "live"
+    chosen === LIVE
       ? null
       : (versions.find((one) => one.id === chosen) ??
         versions.find((one) => one.id === report?.currentVersionId) ??
@@ -103,6 +114,19 @@ export default function ReportPage({ params }: { params: Promise<{ reportId: str
       : null,
   );
 
+  const pdf = useVersionPdf(report, shown, documentOpened);
+  const onPage = shown === null && tab === "document" && live.data !== undefined;
+  const tools = useReportTools({
+    report,
+    pdf,
+    waiting:
+      documentOpened &&
+      (shown === null ? live.loading : pdf.bytes === null && pdf.failure === null),
+    onPage,
+    onError: setActionError,
+  });
+  const results = useResultsTarget(order ?? null);
+
   if (record.loading) return <ReportSkeleton />;
 
   if (!report) {
@@ -117,6 +141,8 @@ export default function ReportPage({ params }: { params: Promise<{ reportId: str
     );
   }
 
+  // Nothing is left to enter, so it is one of the things seldom wanted.
+  const tucked = results !== null && results.waiting === 0;
   const coverage = order ? reportCoverage(order.items) : null;
   const delivery = deliveries ? deliverySummary(deliveries, report.currentVersionId) : null;
   const document = live.data ?? null;
@@ -140,54 +166,31 @@ export default function ReportPage({ params }: { params: Promise<{ reportId: str
           as="header"
           className="-top-xl! -mx-xxl -mt-xl bg-canvas px-xxl pt-lg max-tablet:static"
         >
-          <div className="flex flex-wrap items-end justify-between gap-md wide:flex-nowrap">
-            <div className="flex min-w-0 flex-col gap-xs">
-              <div className="flex flex-wrap items-center gap-md">
-                <Breadcrumbs
-                  crumbs={[
-                    { label: "Reports", href: "/report-register" },
-                    { label: report.reportNumber },
-                  ]}
-                />
-                <StatusBadge tone={REPORT_TONE[report.status]} size="sm">
-                  {REPORT_LABEL[report.status]}
-                </StatusBadge>
-              </div>
+          <div className="relative flex flex-wrap items-end justify-between gap-x-lg gap-y-md">
+            <div className="flex min-w-0 grow basis-48 flex-col gap-xs max-desktop:pr-14">
+              <Breadcrumbs
+                crumbs={[
+                  { label: "Reports", href: "/report-register" },
+                  { label: report.reportNumber },
+                ]}
+              />
 
               {/* Whose it is, beside the button that sends it to them. */}
-              <h1 className="text-page-title text-ink">
-                <span className="sr-only-label">Report {report.reportNumber} for </span>
-                {reportPatientName(report)}
-              </h1>
-
-              <ul className="flex flex-wrap items-center gap-x-lg gap-y-xs text-small text-ink-secondary">
-                {report.patient ? <li>{report.patient.patientCode}</li> : null}
-                {coverage && coverage.total > 0 ? (
-                  <li>
-                    {coverage.reported} of {coverage.total}{" "}
-                    {coverage.total === 1 ? "test" : "tests"} reported
-                  </li>
-                ) : null}
-                {delivery ? (
-                  <li>
-                    {delivery.failed ? (
-                      <button
-                        type="button"
-                        className="font-semibold text-error hover:underline"
-                        onClick={() => setTab("history")}
-                      >
-                        {delivery.text}
-                      </button>
-                    ) : (
-                      delivery.text
-                    )}
-                  </li>
-                ) : null}
-              </ul>
+              <div className="flex flex-wrap items-center gap-x-md gap-y-xs">
+                <h1 className="text-page-title text-ink">
+                  <span className="sr-only-label">Report {report.reportNumber} for </span>
+                  {reportPatientName(report)}
+                </h1>
+                <Standing report={report} delivery={delivery} onOpen={() => setTab("history")} />
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-start gap-sm wide:shrink-0">
-              <EnterResultsLink order={order ?? null} className="h-(--control-height-desktop)" />
+            <div className="flex flex-wrap items-start gap-sm">
+              {tucked ? null : (
+                <EnterResultsLink order={order ?? null} className="h-(--control-height-desktop)" />
+              )}
+              {report.status === "RELEASED" ? <PrintReport tools={tools} /> : null}
+              <SendReport report={report} onError={setActionError} />
               <ReportActions
                 report={report}
                 onChanged={(updated) => {
@@ -195,8 +198,31 @@ export default function ReportPage({ params }: { params: Promise<{ reportId: str
                   // A release or an amendment is about the current version.
                   setChosen(null);
                 }}
+                more={
+                  <>
+                    {tucked ? (
+                      <MenuLink href={results.href}>
+                        <ClipboardList
+                          aria-hidden="true"
+                          className="size-4 shrink-0 text-ink-muted"
+                        />
+                        View results
+                      </MenuLink>
+                    ) : null}
+                    <ReportMenuItems
+                      report={report}
+                      versions={versions}
+                      selected={shown}
+                      unreported={coverage !== null && coverage.outstanding.length > 0}
+                      tools={tools}
+                      onSelect={(choice) => {
+                        setChosen(choice);
+                        setTab("document");
+                      }}
+                    />
+                  </>
+                }
               />
-              <SendReport report={report} sent={delivery?.sent ?? false} onError={setSendError} />
             </div>
           </div>
 
@@ -212,13 +238,23 @@ export default function ReportPage({ params }: { params: Promise<{ reportId: str
           />
         </StickyBar>
 
-        {sendError ? <Alert tone="error">{sendError}</Alert> : null}
+        {actionError ? <Alert tone="error">{actionError}</Alert> : null}
 
         {report.status === "AMENDED" ? (
           <Alert tone="error">
             <strong>The patient holds a superseded report.</strong> Release version{" "}
             {report.currentVersionNumber} so they have the correction.
           </Alert>
+        ) : null}
+
+        {record.data?.outOfDate ? (
+          <OutOfDate
+            orderId={report.orderId}
+            onMade={(updated) => {
+              record.replace(() => updated);
+              setChosen(null);
+            }}
+          />
         ) : null}
 
         {documentOpened ? (
@@ -228,9 +264,9 @@ export default function ReportPage({ params }: { params: Promise<{ reportId: str
                 <Outstanding coverage={coverage} />
                 <ReportPreviewPane
                   report={report}
-                  versions={versions}
                   selected={shown}
-                  onSelect={(version) => setChosen(version?.id ?? "live")}
+                  pdf={pdf}
+                  onSelect={setChosen}
                   document={document}
                   documentError={documentError}
                 />
@@ -276,10 +312,54 @@ export default function ReportPage({ params }: { params: Promise<{ reportId: str
           data has arrived; and only while the live document is the one on
           screen, so Ctrl-P cannot print something else. A version is
           printed from its own PDF, which is what the patient was given. */}
-      {document !== null && shown === null && tab === "document" ? (
+      {onPage && document !== null ? (
         <div className="report-print-only">
           <ReportSheet document={document} chrome={document.chrome} />
         </div>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * How far it has come, said once: that it was sent already says that it was released.
+ *
+ * Nothing about sending while it has not been sent, because the buttons beside it say
+ * that. One that failed leads to where it is tried again.
+ */
+function Standing({
+  report,
+  delivery,
+  onOpen,
+}: {
+  report: Report;
+  delivery: ReturnType<typeof deliverySummary> | null;
+  onOpen: () => void;
+}) {
+  if (delivery?.sent) {
+    return (
+      <StatusBadge tone="completed" size="sm">
+        {delivery.text}
+      </StatusBadge>
+    );
+  }
+
+  return (
+    <>
+      <StatusBadge tone={REPORT_TONE[report.status]} size="sm">
+        {REPORT_LABEL[report.status]}
+      </StatusBadge>
+      {delivery?.failed ? (
+        <button
+          type="button"
+          className="inline-flex items-center gap-xs text-small font-semibold text-error hover:underline"
+          onClick={onOpen}
+        >
+          <TriangleAlert aria-hidden="true" className="size-4" />
+          {delivery.text}
+        </button>
+      ) : delivery && delivery.text !== NOT_SENT ? (
+        <span className="text-small text-ink-secondary">{delivery.text}</span>
       ) : null}
     </>
   );
@@ -296,8 +376,58 @@ function Outstanding({ coverage }: { coverage: ReportCoverage | null }) {
 
   return (
     <Alert tone="warning">
-      <strong>Not on this report:</strong> {coverage.outstanding.join(", ")}. A report carries only
-      what has been verified.
+      <strong>Not on this report yet:</strong> {coverage.outstanding.join(", ")}
+    </Alert>
+  );
+}
+
+/**
+ * What is on screen was made before a result that is on the report now —
+ * docs/UI_IMPLEMENTATION_PLAN.md §Z.9.
+ *
+ * Releasing puts it right by itself. This is for seeing it first.
+ */
+function OutOfDate({
+  orderId,
+  onMade,
+}: {
+  orderId: string;
+  onMade: (detail: ReportDetail) => void;
+}) {
+  const { can } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+
+  async function update() {
+    setBusy(true);
+    setFailure(null);
+    try {
+      onMade(await apiData<ReportDetail>(`/api/v1/orders/${orderId}/report`, { method: "POST" }));
+    } catch (caught) {
+      setFailure(renderFailure(caught, "Could not update it. Try again.").message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Alert
+      tone="warning"
+      title="Results have changed since this copy was made"
+      action={
+        can("report:generate") ? (
+          <Button
+            type="button"
+            size="sm"
+            loading={busy}
+            loadingLabel="Updating…"
+            onClick={() => void update()}
+          >
+            Update this copy
+          </Button>
+        ) : null
+      }
+    >
+      {failure ?? "Releasing the report uses the results as they are now."}
     </Alert>
   );
 }

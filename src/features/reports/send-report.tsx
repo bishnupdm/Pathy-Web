@@ -1,14 +1,24 @@
 "use client";
 
 import { useState } from "react";
-import { Globe, Mail, Send, Smartphone, Store, Zap } from "lucide-react";
+import {
+  CloudOff,
+  Globe,
+  Mail,
+  Send,
+  Smartphone,
+  Store,
+  Unplug,
+  UserRound,
+  Zap,
+} from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import { ApiError, apiData } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
 import { useApi } from "@/lib/use-api";
 import { useToast } from "@/lib/use-toast";
-import { Menu, MenuChevron, MenuItem, MenuLink } from "@/components/ui/menu";
+import { Menu, MenuChevron, MenuItem, MenuLink, MenuSeparator } from "@/components/ui/menu";
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
 import type { ChannelOffer, Delivery, DeliveryChannel, WhatsAppMessage } from "./delivery-types";
 import type { Report } from "./types";
@@ -34,12 +44,9 @@ const DONE: Record<DeliveryChannel, string> = {
  */
 export function SendReport({
   report,
-  sent,
   onError,
 }: {
   report: Report;
-  /** This version has already gone out, so sending it is no longer what is next. */
-  sent: boolean;
   /** A refusal needs acting on, so the page keeps it in view (docs/DESIGN.md §46). */
   onError: (message: string | null) => void;
 }) {
@@ -117,12 +124,15 @@ export function SendReport({
     <>
       <Menu
         label="Send report"
-        button={sent ? "secondary" : "primary"}
+        button="secondary"
         disabled={busy || waiting}
         trigger={
           <>
             <Send aria-hidden="true" className="size-4" />
-            Send report
+            {/* The button's name says the rest where there is no room for it. */}
+            <span>
+              Send<span className="max-wide:hidden"> report</span>
+            </span>
             <MenuChevron className="" />
           </>
         }
@@ -167,9 +177,7 @@ export function SendReport({
             />
           </>
         ) : (
-          <p className="max-w-70 px-md py-sm text-small text-ink-secondary">
-            {whatsapp?.byHand?.reason ?? "Could not check whether this can go by WhatsApp."}
-          </p>
+          <CannotSend byHand={whatsapp?.byHand} />
         )}
         {/* Only where the laboratory has its own account with WhatsApp. */}
         {whatsapp?.available ? (
@@ -181,12 +189,42 @@ export function SendReport({
           />
         ) : null}
         {whatsapp?.byHand?.onPatient && can("patient:read") ? (
-          <MenuLink href={`/patients/${report.patientId}`}>
-            <span className="text-primary">Open patient details</span>
-          </MenuLink>
+          <>
+            <MenuSeparator />
+            <MenuLink href={`/patients/${report.patientId}`}>
+              <UserRound aria-hidden="true" className="size-4 shrink-0 text-primary" />
+              <span className="font-medium text-primary">Open patient details</span>
+            </MenuLink>
+          </>
         ) : null}
       </Menu>
     </>
+  );
+}
+
+/** Why nothing can be chosen: what is missing first, then who can put it right. */
+function CannotSend({ byHand }: { byHand: ChannelOffer["byHand"] }) {
+  const { Icon, title } = byHand?.onPatient
+    ? { Icon: UserRound, title: "Not for this patient yet" }
+    : byHand
+      ? { Icon: Unplug, title: "WhatsApp is not set up yet" }
+      : { Icon: CloudOff, title: "Could not check WhatsApp" };
+
+  return (
+    <div className="flex max-w-80 items-start gap-md px-md py-sm">
+      <span
+        aria-hidden="true"
+        className="grid size-9 shrink-0 place-items-center rounded-full bg-warning-soft text-warning"
+      >
+        <Icon className="size-4.5" />
+      </span>
+      <div className="flex min-w-0 flex-col gap-xs">
+        <p className="text-small font-semibold text-ink">{title}</p>
+        <p className="text-small text-ink-secondary">
+          {byHand?.reason ?? "Check the connection, then load this page again."}
+        </p>
+      </div>
+    </div>
   );
 }
 

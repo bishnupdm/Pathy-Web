@@ -60,7 +60,7 @@ const whatsapp = (over: Partial<ChannelOffer> = {}) =>
 const onError = vi.fn();
 
 async function open(menu: "Send report" | "WhatsApp") {
-  render(<SendReport report={report} sent={false} onError={onError} />);
+  render(<SendReport report={report} onError={onError} />);
   const button = await screen.findByRole("button", { name: menu });
   await waitFor(() => {
     expect(button.hasAttribute("disabled")).toBe(false);
@@ -102,9 +102,9 @@ describe("Send report", () => {
   });
 
   it("is not there for an unreleased report, or without the permission", () => {
-    render(<SendReport report={{ ...report, status: "AMENDED" }} sent={false} onError={onError} />);
+    render(<SendReport report={{ ...report, status: "AMENDED" }} onError={onError} />);
     permissions.current = [];
-    render(<SendReport report={report} sent={false} onError={onError} />);
+    render(<SendReport report={report} onError={onError} />);
     expect(screen.queryByRole("button")).toBeNull();
   });
 });
@@ -171,5 +171,17 @@ describe("WhatsApp", () => {
     expect(screen.getByText(reason)).toBeDefined();
     const items = screen.getAllByRole("menuitem");
     expect(items.map((item) => item.getAttribute("href"))).toEqual(["/patients/p1"]);
+  });
+
+  it("does not send anybody to the patient for what is missing from the system", async () => {
+    const reason = "Reports have no web address yet.";
+    offers = [
+      offer("COUNTER"),
+      whatsapp({ byHand: { available: false, reason, onPatient: false } }),
+    ];
+    await open("WhatsApp");
+    expect(screen.getByText("WhatsApp is not set up yet")).toBeDefined();
+    expect(screen.getByText(reason)).toBeDefined();
+    expect(screen.queryByRole("menuitem")).toBeNull();
   });
 });

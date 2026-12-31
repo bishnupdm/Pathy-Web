@@ -126,6 +126,7 @@ const RESULT_ACTIONS: Record<string, string> = {
   reject: "Sent result back",
   amend: "Amended result",
   "apply-template": "Applied a template to result",
+  unit: "Changed a unit in test",
 };
 
 const sentence = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
@@ -164,11 +165,14 @@ function textOf(value: unknown): string | null {
     if (UUID.test(value)) return null;
     return INSTANT.test(value) ? formatDateTime(value) : value;
   }
-  // `was` is what the screen showed before, not something anybody typed.
+  // `was` is what the screen showed before, not something anybody typed, and
+  // nor is the unit beside it.
   const inner = (
     Array.isArray(value)
       ? value
-      : Object.entries(value).flatMap(([key, item]) => (key === "was" ? [] : [item as unknown]))
+      : Object.entries(value).flatMap(([key, item]) =>
+          key === "was" || (key === "unit" && Object.hasOwn(value, "was")) ? [] : [item as unknown],
+        )
   )
     .map((item: unknown) => (item === null || item === "" ? null : textOf(item)))
     .filter((text) => text !== null);

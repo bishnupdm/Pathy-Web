@@ -18,7 +18,7 @@ import { PreviewPdfButton } from "./preview-pdf-button";
 import { DOCUMENT_LABELS, DOCUMENT_TYPES } from "./types";
 import type { DocumentTemplate, DocumentType } from "./types";
 import { useEditor } from "./use-editor";
-import { useLeaveGuard } from "./use-leave-guard";
+import { useLeaveGuard } from "@/lib/use-leave-guard";
 import { useWorkspace } from "./use-workspace";
 
 /**
@@ -348,9 +348,14 @@ export function DocumentTemplatesWorkspace() {
         open={confirmingReset}
         title={branchId === null ? "Reset this template?" : "Go back to the laboratory’s template?"}
         consequence={
-          branchId === null
-            ? "This puts back the built-in layout and removes any header, footer or full-page artwork from this document. Your laboratory’s saved name, logo and colours stay. Unsaved changes are lost. Documents already issued do not change."
-            : "This branch will print the laboratory’s template instead of its own. Unsaved changes are lost. Documents already issued do not change."
+          (branchId === null
+            ? "This puts back the built-in layout and removes any header, footer or full-page artwork from this document. Your laboratory’s saved name, logo and colours stay."
+            : "This branch will print the laboratory’s template instead of its own.") +
+          " Unsaved changes are lost. " +
+          // A report is drawn in the template as it is now (§BO). A bill keeps its own.
+          (documentType === "REPORT"
+            ? "Reports released earlier are printed and sent this way too."
+            : "Documents already issued do not change.")
         }
         confirmLabel={branchId === null ? "Reset template" : "Use the laboratory’s template"}
         tone="destructive"

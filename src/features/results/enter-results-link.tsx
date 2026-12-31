@@ -4,8 +4,36 @@ import Link from "next/link";
 import { ClipboardList } from "lucide-react";
 
 import { useAuth } from "@/lib/auth-context";
+import { buttonLook } from "@/components/ui/button";
+import { useNudge } from "@/components/ui/use-nudge";
 import { resultHref } from "./types";
 import type { Order } from "@/features/orders/types";
+
+/**
+ * The sheet a record's results open on, and how many are still to be entered.
+ *
+ * Null where there is none, or this caller may not open it. For a screen that puts
+ * the finished case's `View results` somewhere of its own, as the report does.
+ */
+export function useResultsTarget(order: Order | null): { href: string; waiting: number } | null {
+  const { can } = useAuth();
+
+  // A package line carries a charge rather than a finding, and a withdrawn
+  // line is not work. Neither is reported on, so neither counts here — the
+  // same two exclusions `reportCoverage` makes.
+  const live = (order?.items ?? []).filter(
+    (item) => item.test !== null && item.status !== "CANCELLED",
+  );
+  const outstanding = live.filter((item) => item.status !== "COMPLETED");
+
+  // The first line still waiting, or — on a finished order — the first line at
+  // all. None where the order has no test line, or is not known yet.
+  const target = outstanding[0] ?? live[0];
+  if (target === undefined) return null;
+  if (!can(outstanding.length > 0 ? "result:enter" : "result:read")) return null;
+
+  return { href: resultHref(target.id, target.test?.resultType), waiting: outstanding.length };
+}
 
 /**
  * "Enter results" — the way from a record that *mentions* an order to the
@@ -53,56 +81,46 @@ export function EnterResultsLink({
 }: {
   /** The order and its lines. Null while it loads, or where it failed. */
   order: Order | null;
-  /** `primary` where this is the screen's main act; `secondary` beside others. */
+  /**
+   * `primary` where this is what comes next: coloured, and it shakes a little every
+   * few seconds, while there is something to enter. `View results` never is.
+   */
   variant?: "primary" | "secondary";
   className?: string;
 }) {
-  const { can } = useAuth();
+  const target = useResultsTarget(order);
+  const entering = target !== null && target.waiting > 0;
 
-  if (order === null) return null;
+  const next = variant === "primary" && entering;
+  const { buttonRef, shaking, onEnd } = useNudge<HTMLAnchorElement>(next, { onOpen: true });
 
-  // A package line carries a charge rather than a finding, and a withdrawn
-  // line is not work. Neither is reported on, so neither counts here — the
-  // same two exclusions `reportCoverage` makes.
-  const live = order.items.filter((item) => item.test !== null && item.status !== "CANCELLED");
-  if (live.length === 0) return null;
-
-  const outstanding = live.filter((item) => item.status !== "COMPLETED");
-  const entering = outstanding.length > 0;
-
-  if (entering ? !can("result:enter") : !can("result:read")) return null;
-
-  // The first line still waiting, or — on a finished order — the first
-  // line at all. `live` is non-empty by the guard above, so there is always
-  // one; the fallback is for the type rather than for a real state.
-  const target = (entering ? outstanding[0] : live[0]) ?? live[0];
-  if (target === undefined) return null;
-
-  const href = resultHref(target.id, target.test?.resultType);
+  if (target === null) return null;
 
   return (
     // A real link, not a button that navigates: it bookmarks,
     // middle-clicks and opens in a new tab, which somebody about to leave
     // this screen for the bench will want at least one of.
     <Link
-      href={href}
+      ref={buttonRef}
+      href={target.href}
       className={
-        "inline-flex items-center justify-center gap-sm rounded-md px-lg py-sm " +
-        "text-small font-medium transition-colors duration-fast " +
+        (next
+          ? `${buttonLook("primary")} ${shaking ? "nudge " : ""}`
+          : "inline-flex items-center justify-center gap-sm rounded-md px-lg py-sm " +
+            "text-small font-medium transition-colors duration-fast " +
+            "border border-border bg-surface text-ink hover:bg-surface-subtle ") +
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary " +
-        (variant === "primary"
-          ? "bg-primary bg-button-gradient text-surface hover:bg-primary-hover active:bg-primary-pressed "
-          : "border border-border bg-surface text-ink hover:bg-surface-subtle ") +
         className
       }
+      onAnimationEnd={onEnd}
     >
       <ClipboardList aria-hidden="true" className="size-4" />
       {entering ? "Enter results" : "View results"}
       {/* The count, only where it tells you something a click would not.
           "1 outstanding" beside a link that opens that one sheet is noise. */}
-      {outstanding.length > 1 ? (
+      {target.waiting > 1 ? (
         <span data-numeric className="font-normal opacity-80">
-          ({outstanding.length})
+          ({target.waiting})
         </span>
       ) : null}
     </Link>

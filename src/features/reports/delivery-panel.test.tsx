@@ -77,7 +77,7 @@ describe("where a delivery stands", () => {
     expect(deliverySummary([delivery({}), failed], "v1")).toEqual({
       text: "Email failed",
       failed: true,
-      sent: true,
+      sent: false,
     });
     expect(deliverySummary([failed, delivery({})], "v1").text).toBe("Email failed");
   });

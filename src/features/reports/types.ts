@@ -6,7 +6,7 @@ import type { OrderItem } from "@/features/orders/types";
  *
  * The report is the identity — its number never changes. What changes is
  * which version is current, and every previous one stays retrievable with
- * the PDF it was released as.
+ * what it said.
  */
 export type ReportStatus = "GENERATED" | "RELEASED" | "AMENDED";
 
@@ -46,6 +46,11 @@ export interface Report {
 export interface ReportDetail {
   report: Report;
   versions: ReportVersion[];
+  /**
+   * A result was signed after the unreleased version was made. Releasing makes it
+   * again. Absent from a server older than this screen.
+   */
+  outOfDate?: boolean;
 }
 
 export const REPORT_STATUSES: readonly ReportStatus[] = ["GENERATED", "RELEASED", "AMENDED"];

@@ -313,7 +313,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
                 is itself null without `order:read`, which is the honest
                 answer rather than a silent one: without it we cannot know
                 which lines there are to open. */}
-            <EnterResultsLink order={order} />
+            <EnterResultsLink order={order} variant="primary" />
 
             {owing && can("payment:create") ? (
               <Button

@@ -74,6 +74,27 @@ describe("the dashboard body", () => {
     expect(screen.queryByText("Nothing is waiting to go out.")).toBeNull();
   });
 
+  it("opens the Reports page for the reports that wait, a month of them", async () => {
+    const waits = {
+      id: "r-1",
+      reportNumber: "R2600006",
+      status: "GENERATED",
+      generatedAt: "2026-12-12T00:00:00Z",
+      patientName: "Meera Iyer",
+      patientCode: "P10001",
+    };
+    summary = { ...base, reports: { awaitingRelease: 7, oldestAwaiting: [waits] } };
+    render(<DashboardPage />);
+
+    // The count is not on the link, which can open on another number of them.
+    const link = await screen.findByRole("link", {
+      name: "View all: 7 reports awaiting release",
+    });
+    expect(link.getAttribute("href")).toBe(
+      `/report-register?from=${daysAgo(29)}&to=${todayIso()}&stage=FINAL`,
+    );
+  });
+
   it("does not mention urgent cases when there are none", async () => {
     summary = { ...base, orders: { today: 0, active: 0, urgent: [] } };
     render(<DashboardPage />);

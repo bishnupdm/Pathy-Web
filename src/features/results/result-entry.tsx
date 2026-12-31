@@ -23,14 +23,21 @@ import {
   formatRange,
   isCritical,
   measurementInput,
+  rangeOf,
   rowState,
   sheetStatus,
+  signedOff,
   submitWording,
+  typedUnit,
+  unitChoicesOf,
+  unitOf,
 } from "./types";
 import { BlockedNotice } from "./blocked-notice";
 import { SheetDocumentHead } from "./sheet-document-head";
 import { SheetHeaderPanel } from "./sheet-header";
 import { StaleSheet, isStale } from "./stale-sheet";
+import { UnitChoice, UnitQuestion } from "./unit-choice";
+import type { PickedUnit } from "./unit-choice";
 import type { EntrySheet, RowState, SheetRow } from "./types";
 
 /**
@@ -114,6 +121,7 @@ export function ResultEntry({
   sheet,
   onSaved,
   onSubmitted,
+  onReleased,
   onAcknowledge,
   onAmend,
 }: {
@@ -126,6 +134,8 @@ export function ResultEntry({
    * does not finish anything, so it does not offer a next.
    */
   onSubmitted?: () => void;
+  /** The case's report was released from this sheet. */
+  onReleased: () => void;
   onAcknowledge: (row: SheetRow) => void;
   onAmend: () => void;
 }) {
@@ -134,6 +144,9 @@ export function ResultEntry({
 
   /** What has been typed, keyed by parameter. Seeded from what is stored. */
   const [typed, setTyped] = useState<Record<string, string>>(() => seedValues(sheet));
+  /** The unit a box was typed for, where the parameter has changed to another since. */
+  const [typedFor, setTypedFor] = useState<Record<string, string>>({});
+  const [picked, setPicked] = useState<PickedUnit | null>(null);
   const [busy, setBusy] = useState<"save" | "submit" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [stale, setStale] = useState<string | null>(null);
@@ -159,7 +172,17 @@ export function ResultEntry({
   }, [editable, typed]);
 
   const hasInvalid = Object.keys(invalid).length > 0;
-  const hasAnything = editable.some((row) => (typed[row.parameter.id] ?? "").trim() !== "");
+  const isTyped = (row: SheetRow) => (typed[row.parameter.id] ?? "").trim() !== "";
+  const hasAnything = editable.some(isTyped);
+
+  const signed = useMemo(
+    () =>
+      signedOff(
+        sheet.rows.flatMap(({ result }) => (result && result.value !== null ? [result] : [])),
+        editable.length,
+      ),
+    [sheet, editable],
+  );
 
   /** Every editable parameter's current value, as the API takes them. */
   function payload() {
@@ -171,11 +194,44 @@ export function ResultEntry({
         // What this screen was showing, so the server can tell a correction
         // from overwriting a value this person never saw.
         was: row.result?.value ?? null,
+        ...typedUnit(row),
       };
     });
   }
 
-  async function send(action: "save" | "submit") {
+  /** Show the sheet as the server has it, with nothing of this person's on it. */
+  function show(latest: EntrySheet) {
+    onSaved(latest);
+    setTyped(seedValues(latest));
+    setTypedFor({});
+  }
+
+  /**
+   * Show it with what this person typed kept: a box they left alone takes the
+   * value that is stored now.
+   */
+  function showKeepingMine(latest: EntrySheet) {
+    const [before, after] = [seedValues(sheet), seedValues(latest)];
+    const isMine = (id: string) => typed[id] !== undefined && typed[id] !== before[id];
+    const units = new Map(sheet.rows.map((row) => [row.parameter.id, row.parameter.unit]));
+
+    onSaved(latest);
+    setTyped(
+      Object.fromEntries(
+        Object.entries(after).map(([id, value]) => [id, isMine(id) ? (typed[id] ?? "") : value]),
+      ),
+    );
+    setTypedFor((current) =>
+      Object.fromEntries(
+        latest.rows.flatMap(({ parameter: { id, unit } }) => {
+          const meant = current[id] ?? units.get(id);
+          return isMine(id) && typed[id]?.trim() && meant && meant !== unit ? [[id, meant]] : [];
+        }),
+      ),
+    );
+  }
+
+  async function send(action: "save" | "submit"): Promise<boolean> {
     setBusy(action);
     setError(null);
     setStale(null);
@@ -188,8 +244,7 @@ export function ResultEntry({
         { method: "POST", body: { values: payload() } },
       );
 
-      onSaved(saved);
-      setTyped(seedValues(saved));
+      show(saved);
       // Toasted from the response, never from the intent: until the server
       // has answered, nothing has been stated (docs/DESIGN.md §46).
       toast.success(
@@ -197,16 +252,18 @@ export function ResultEntry({
         sheet.orderItem.test?.name,
       );
       if (action === "submit") onSubmitted?.();
+      return true;
     } catch (caught) {
       if (caught instanceof ApiError && isStale(caught)) {
         setStale(caught.message);
-        return;
+        return false;
       }
       setError(
         caught instanceof ApiError
           ? caught.message
           : "Could not save these results. Check the connection and try again.",
       );
+      return false;
     } finally {
       setBusy(null);
     }
@@ -221,15 +278,25 @@ export function ResultEntry({
       <SheetHeaderPanel
         sheet={sheet}
         entry={
-          sheet.enterable && editable.length > 0
+          // Boxes left empty on purpose do not stand in the way of the report.
+          // Typing in one brings its buttons back.
+          editable.length > 0 && (signed === null || hasAnything)
             ? {
                 busy,
                 canSave: !hasInvalid,
                 canSubmit: hasAnything,
-                onSend: (action) => void send(action),
+                // No value is marked as required, so it is all of them.
+                complete: editable.every(isTyped),
+                changed: editable.some(
+                  ({ parameter: { id }, result }) =>
+                    (typed[id] ?? "").trim() !== measurementInput(result?.value),
+                ),
+                onSend: send,
               }
             : null
         }
+        signed={signed}
+        onReleased={onReleased}
       >
         {hasInvalid ? (
           <p className="text-small text-error tablet:text-right">
@@ -242,23 +309,11 @@ export function ResultEntry({
             reason={stale}
             path={`/api/v1/order-items/${sheet.orderItem.id}/results`}
             onTheirs={(latest) => {
-              onSaved(latest);
-              setTyped(seedValues(latest));
+              show(latest);
               setStale(null);
             }}
             onMine={(latest) => {
-              onSaved(latest);
-              // Only what this person typed: a box they left alone takes the
-              // value somebody else has put there since.
-              const [before, after] = [seedValues(sheet), seedValues(latest)];
-              setTyped((mine) =>
-                Object.fromEntries(
-                  Object.entries(after).map(([id, value]) => [
-                    id,
-                    mine[id] === undefined || mine[id] === before[id] ? value : mine[id],
-                  ]),
-                ),
-              );
+              showKeepingMine(latest);
               setStale(null);
             }}
           />
@@ -324,27 +379,6 @@ export function ResultEntry({
             }
           />
 
-          {/* Which date the Reference column was resolved against.
-              A paediatric range picked against today rather than the draw
-              date is a wrong report, so the date it was picked against sits
-              with the column it governs — on this sheet rather than in the
-              case sidebar, which is about the registration and is the same on
-              every screen (§AC).
-
-              What that date *is* depends on whether there is a tube: the
-              server uses the specimen's `collectedAt` and falls back to the
-              order's own timestamp where there is none — a test that needs no
-              specimen, or a laboratory that does not track collection (§V).
-              The sentence says which, because "when the specimen was taken"
-              about a specimen nobody drew is a claim it cannot support. */}
-          <p className="border-b border-border px-lg py-sm text-caption text-ink-muted">
-            Reference ranges are those in force for this patient on{" "}
-            <span data-numeric>{formatDateTime(sheet.drawnAt)}</span>,
-            {sheet.sample === null
-              ? " when the test was registered."
-              : " when the specimen was taken."}
-          </p>
-
           {/* Wide content scrolls inside its own container, with the parameter
               column frozen: below 1024px the grid is read sideways, and a
               number is meaningless once its parameter name has scrolled off
@@ -358,7 +392,8 @@ export function ResultEntry({
                 <tr className="text-left">
                   <th
                     scope="col"
-                    className={`sticky left-0 z-(--z-table-header) bg-table-header ${HEADING}`}
+                    // The rail of the rows under it, or the band has a notch there.
+                    className={`sticky left-0 z-(--z-table-header) border-l-4 border-l-table-header bg-table-header ${HEADING}`}
                   >
                     Parameter
                   </th>
@@ -382,15 +417,38 @@ export function ResultEntry({
                     sheet={sheet}
                     typed={typed[row.parameter.id] ?? ""}
                     error={invalid[row.parameter.id]}
-                    onChange={(value) =>
-                      setTyped((current) => ({ ...current, [row.parameter.id]: value }))
-                    }
+                    typedFor={typedFor[row.parameter.id]}
+                    onChange={(value) => {
+                      setTyped((current) => ({ ...current, [row.parameter.id]: value }));
+                      setTypedFor((current) =>
+                        Object.fromEntries(
+                          Object.entries(current).filter(([id]) => id !== row.parameter.id),
+                        ),
+                      );
+                    }}
+                    onPickUnit={setPicked}
                     onAcknowledge={() => onAcknowledge(row)}
                   />
                 ))}
               </tbody>
             </table>
           </div>
+
+          {/* Which date the Reference column was read at, for whoever checks one: a
+              child's range picked against today and not the draw date is a wrong
+              report. A quiet line at the foot, because it is not read to enter a
+              value (§Z.8).
+
+              With no tube the date is the registration's (§V), and it says so:
+              nobody took a specimen then. */}
+          {sheet.rows.length === 0 ? null : (
+            <p className="border-t border-border px-lg py-sm text-caption text-ink-muted">
+              Reference ranges as of <span data-numeric>{formatDateTime(sheet.drawnAt)}</span>,{" "}
+              {sheet.sample === null
+                ? "when the test was registered"
+                : "when the specimen was taken"}
+            </p>
+          )}
         </Surface>
 
         {sheet.rows.length === 0 ? (
@@ -415,6 +473,17 @@ export function ResultEntry({
           </Surface>
         ) : null}
       </section>
+
+      {/* Out here and not in its row: what is drawn inside the grid stays under
+          the pinned buttons, a dialog included. */}
+      {picked ? (
+        <UnitQuestion
+          orderItemId={sheet.orderItem.id}
+          picked={picked}
+          onClose={() => setPicked(null)}
+          onChanged={showKeepingMine}
+        />
+      ) : null}
     </>
   );
 }
@@ -431,14 +500,19 @@ function ParameterRow({
   sheet,
   typed,
   error,
+  typedFor,
   onChange,
+  onPickUnit,
   onAcknowledge,
 }: {
   row: SheetRow;
   sheet: EntrySheet;
   typed: string;
   error?: string;
+  /** The unit the number in the box was typed for, when it is not this one. */
+  typedFor?: string;
   onChange: (value: string) => void;
+  onPickUnit: (picked: PickedUnit) => void;
   onAcknowledge: () => void;
 }) {
   const { can } = useAuth();
@@ -446,6 +520,7 @@ function ParameterRow({
   const critical = isCritical(result?.flag ?? null);
   const delta = formatDelta(result?.deltaPercent ?? null);
   const state = rowState(row);
+  const units = can("result:enter") ? unitChoicesOf(sheet, row) : [];
 
   // A critical value takes the rail from the lifecycle state: the badge
   // under the value still says whether it is submitted or verified, and the
@@ -461,7 +536,7 @@ function ParameterRow({
           out of the frame. */}
       <th
         scope="row"
-        className={`sticky left-0 z-10 border-l-4 px-lg py-md text-left align-top font-normal ${critical ? "border-l-error bg-error-soft" : `${ROW_RAIL[state]} bg-surface`}`}
+        className={`sticky left-0 z-10 border-l-4 px-lg py-md text-left align-baseline font-normal ${critical ? "border-l-error bg-error-soft" : `${ROW_RAIL[state]} bg-surface`}`}
       >
         <span className="text-body text-ink">{parameter.name}</span>
         <span className="ml-sm font-mono text-caption text-ink-muted">{parameter.code}</span>
@@ -472,7 +547,7 @@ function ParameterRow({
         ) : null}
       </th>
 
-      <td className="px-lg py-md align-top">
+      <td className="px-lg py-md align-baseline">
         {/* Why a verifier sent it back. It sits against the value rather
             than at the top of the screen because a panel comes back one
             parameter at a time, and "repeat the albumin" is unusable if it
@@ -494,6 +569,12 @@ function ParameterRow({
           </span>
         )}
 
+        {typedFor ? (
+          <p role="status" className="mt-xs text-caption text-ink-secondary">
+            Typed for {typedFor}. Check that it is in {parameter.unit}.
+          </p>
+        ) : null}
+
         {/* The value's own state, against the value. The sheet's state is in
             the header and is the furthest-behind of these — a panel with one
             parameter still submitted is not a verified panel, and each row
@@ -507,13 +588,19 @@ function ParameterRow({
         )}
       </td>
 
-      <td className="px-lg py-md align-top text-ink-secondary">{parameter.unit ?? "—"}</td>
-
-      <td className="px-lg py-md align-top text-ink-secondary" data-numeric>
-        {formatRange(row.referenceRange)}
+      <td className="px-lg py-md align-baseline text-ink-secondary">
+        {units.length > 1 ? (
+          <UnitChoice parameter={parameter} choices={units} onPick={onPickUnit} />
+        ) : (
+          (unitOf(row) ?? "—")
+        )}
       </td>
 
-      <td className="px-lg py-md align-top text-ink-secondary">
+      <td className="px-lg py-md align-baseline text-ink-secondary" data-numeric>
+        {formatRange(rangeOf(row))}
+      </td>
+
+      <td className="px-lg py-md align-baseline text-ink-secondary">
         {row.previous ? (
           <span className="flex flex-col">
             <span data-numeric>{formatDecimal(row.previous.value)}</span>
@@ -524,7 +611,7 @@ function ParameterRow({
         )}
       </td>
 
-      <td className="px-lg py-md align-top">
+      <td className="px-lg py-md align-baseline">
         <div className="flex flex-col items-start gap-xs">
           {result?.flag ? (
             <StatusBadge tone={FLAG_TONE[result.flag]}>
@@ -533,7 +620,7 @@ function ParameterRow({
                 : FLAG_LABEL[result.flag]}
             </StatusBadge>
           ) : state === "BLANK" ? (
-            <span className="text-caption text-ink-muted">Not entered</span>
+            <span className="text-caption whitespace-nowrap text-ink-muted">Not entered</span>
           ) : state === "DRAFT" || state === "RETURNED" ? (
             // Flags are assigned in SQL on submission, so a draft has none
             // yet. Saying so is better than an em dash the reader has to

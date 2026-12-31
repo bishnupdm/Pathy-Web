@@ -7,6 +7,7 @@ import userEvent from "@testing-library/user-event";
 import { ApiError } from "@/lib/api-client";
 import { attemptSummary } from "./delivery-types";
 import type { Delivery } from "./delivery-types";
+import { MenuLink } from "@/components/ui/menu";
 import { ReportActions } from "./report-actions";
 import { renderFailure, reportCoverage, versionState } from "./types";
 import type { Report, ReportVersion } from "./types";
@@ -355,6 +356,40 @@ describe("ReportActions", () => {
       expect(screen.getByRole("alertdialog").textContent).toContain("no Chromium is available");
     });
     expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("puts amending in a menu with what else is seldom wanted, where the screen has such", async () => {
+    const user = userEvent.setup();
+    const released = report({ status: "RELEASED", releasedAt: "2026-11-02T09:00:00.000Z" });
+    const { rerender } = render(
+      <ReportActions
+        report={released}
+        onChanged={vi.fn()}
+        more={<MenuLink href="/results/oi1">View results</MenuLink>}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Amend report" })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    expect(screen.getAllByRole("menuitem").map((one) => one.textContent)).toEqual([
+      "View results",
+      "Amend report",
+    ]);
+    await user.click(screen.getByRole("menuitem", { name: "Amend report" }));
+    expect(screen.getByRole("alertdialog", { name: "Amend report?" })).toBeDefined();
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    // Nothing to amend before it is released.
+    rerender(
+      <ReportActions
+        report={report()}
+        onChanged={vi.fn()}
+        more={<MenuLink href="/results/oi1">View results</MenuLink>}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    expect(screen.getAllByRole("menuitem")).toHaveLength(1);
   });
 
   it("offers no release to somebody who cannot release", () => {

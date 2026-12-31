@@ -17,7 +17,7 @@ import { EditableText, Selectable } from "./editable";
 import type { DraftResolution } from "./apply-draft";
 import type { Branding, DocumentTemplate } from "./types";
 import { useEditor } from "./use-editor";
-import { useLeaveGuard } from "./use-leave-guard";
+import { useLeaveGuard } from "@/lib/use-leave-guard";
 import { useWorkspace } from "./use-workspace";
 
 /**

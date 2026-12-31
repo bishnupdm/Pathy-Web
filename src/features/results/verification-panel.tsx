@@ -11,7 +11,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Drawer } from "@/components/ui/drawer";
 import { CONTROL_BASE, TextAreaField, controlBorder } from "@/components/ui/field";
 import { Surface } from "@/components/ui/surface";
-import { amendable, submitWording } from "./types";
+import { amendable, submitWording, typedUnit, unitOf } from "./types";
 import type { EntrySheet, ResultStatus } from "./types";
 
 type Action = "review" | "verify" | "reject";
@@ -327,6 +327,7 @@ export function AmendForm({
             values: changed.map((row) => ({
               testParameterId: row.parameter.id,
               value: (values[row.parameter.id] ?? "").trim(),
+              ...typedUnit(row),
             })),
           },
         },
@@ -411,7 +412,8 @@ export function AmendForm({
                 // and silently rounds what it cannot represent.
                 inputMode={row.parameter.dataType === "NUMERIC" ? "decimal" : undefined}
                 value={values[row.parameter.id] ?? ""}
-                placeholder={row.result?.value ?? ""}
+                // Only where it is a value in the unit asked for.
+                placeholder={unitOf(row) === row.parameter.unit ? (row.result?.value ?? "") : ""}
                 onChange={(event) =>
                   setValues((current) => ({ ...current, [row.parameter.id]: event.target.value }))
                 }
@@ -419,7 +421,8 @@ export function AmendForm({
                 className={`${CONTROL_BASE} ${controlBorder(false)}`}
               />
               <span className="text-caption text-ink-muted">
-                Currently {row.result?.value ?? "—"}. Leave blank to keep it.
+                Currently {row.result?.value ?? "—"}
+                {unitOf(row) ? ` ${unitOf(row) ?? ""}` : ""}. Leave blank to keep it.
               </span>
             </div>
           ))}

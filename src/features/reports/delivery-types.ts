@@ -171,23 +171,25 @@ export function attemptSummary(delivery: Delivery): string | null {
   }
 }
 
+export const NOT_SENT = "Not sent yet";
+
 /**
  * Where getting one version to the patient stands, in a few words.
  *
  * Only that version's deliveries count: a correction has not been sent because
- * the report it corrects was.
+ * the report it corrects was. The last one says it, so a second try that failed is
+ * not hidden behind a first that worked.
  */
 export function deliverySummary(
   deliveries: readonly Delivery[],
   versionId: string | null,
-): { text: string; failed: boolean; sent: boolean } {
+): { text: string; failed: boolean; /** The last try went out. */ sent: boolean } {
   const mine = deliveries.filter((one) => one.reportVersionId === versionId);
-  const sent = mine.some((one) => one.status === "SENT");
   const last = mine.reduce<Delivery | null>(
     (latest, one) => (latest === null || one.createdAt > latest.createdAt ? one : latest),
     null,
   );
-  if (last === null) return { text: "Not sent yet", failed: false, sent };
+  if (last === null) return { text: NOT_SENT, failed: false, sent: false };
 
   const channel = CHANNEL_LABEL[last.channel];
   switch (last.status) {
@@ -195,13 +197,13 @@ export function deliverySummary(
       return {
         text: last.channel === "COUNTER" ? "Handed over at the counter" : `Sent by ${channel}`,
         failed: false,
-        sent,
+        sent: true,
       };
     case "FAILED":
-      return { text: `${channel} failed`, failed: true, sent };
+      return { text: `${channel} failed`, failed: true, sent: false };
     case "CANCELLED":
-      return { text: "Not sent yet", failed: false, sent };
+      return { text: NOT_SENT, failed: false, sent: false };
     default:
-      return { text: `Being sent by ${channel}`, failed: false, sent };
+      return { text: `Being sent by ${channel}`, failed: false, sent: false };
   }
 }

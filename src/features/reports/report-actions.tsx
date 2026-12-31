@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import type { ReactNode } from "react";
+import { Ellipsis, FilePen } from "lucide-react";
 
 import { apiData } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
@@ -9,8 +11,14 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { TextAreaField } from "@/components/ui/field";
+import { Menu, MenuItem, MenuSeparator } from "@/components/ui/menu";
+import { ReleaseDialog } from "./release-dialog";
 import { renderFailure } from "./types";
 import type { RenderFailure, Report, ReportDetail } from "./types";
+
+/** Whether amending is offered. The server decides. */
+export const canAmend = (report: Report, can: (code: string) => boolean): boolean =>
+  report.status === "RELEASED" && can("report:generate");
 
 /**
  * Release and amend — docs/DESIGN.md §36, §44.
@@ -56,9 +64,16 @@ import type { RenderFailure, Report, ReportDetail } from "./types";
 export function ReportActions({
   report,
   onChanged,
+  more,
 }: {
   report: Report;
   onChanged: (detail: ReportDetail) => void;
+  /**
+   * What else is seldom wanted, for a `⋯` menu with amending at its end: on the report
+   * page a released report is there to be printed and sent (§BN). Without it amending is a
+   * button, as on a result sheet whose corrected value makes it the next thing to do.
+   */
+  more?: ReactNode;
 }) {
   const { can } = useAuth();
   const toast = useToast();
@@ -68,6 +83,8 @@ export function ReportActions({
   const [failure, setFailure] = useState<RenderFailure | null>(null);
 
   const awaitingRelease = report.status !== "RELEASED";
+  // On a small screen its buttons are the header's own, or an empty box would take room there.
+  const inHeader = more === undefined ? "" : "max-desktop:contents";
 
   function ask(action: "release" | "amend") {
     setFailure(null);
@@ -107,19 +124,50 @@ export function ReportActions({
   }
 
   return (
-    <div className="flex flex-col items-end gap-sm">
-      <div className="flex flex-wrap items-center gap-sm">
+    <div className={`flex flex-col items-end gap-sm ${inHeader}`}>
+      <div className={`flex flex-wrap items-center gap-sm ${inHeader}`}>
         {awaitingRelease && can("report:release") ? (
-          <Button type="button" variant="primary" disabled={busy} onClick={() => ask("release")}>
-            Release report
+          <Button
+            type="button"
+            variant="primary"
+            aria-label="Release report"
+            disabled={busy}
+            onClick={() => ask("release")}
+          >
+            <span>
+              Release<span className="max-tablet:hidden"> report</span>
+            </span>
           </Button>
         ) : null}
 
-        {report.status === "RELEASED" && can("report:generate") ? (
+        {more === undefined && canAmend(report, can) ? (
           <Button type="button" disabled={busy} onClick={() => ask("amend")}>
             Amend report
           </Button>
         ) : null}
+
+        {more === undefined ? null : (
+          // On a small screen the row is full, so it goes to the corner of the header.
+          <div className="max-desktop:absolute max-desktop:top-0 max-desktop:right-0">
+            <Menu
+              label="More actions"
+              bordered
+              disabled={busy}
+              trigger={<Ellipsis aria-hidden="true" className="size-4" />}
+            >
+              {more}
+              {canAmend(report, can) ? (
+                <>
+                  <MenuSeparator />
+                  <MenuItem onSelect={() => ask("amend")}>
+                    <FilePen aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />
+                    Amend report
+                  </MenuItem>
+                </>
+              ) : null}
+            </Menu>
+          </div>
+        )}
       </div>
 
       {/* The dialog says it while it is open. After that it stays here, because
@@ -136,29 +184,9 @@ export function ReportActions({
         </Alert>
       ) : null}
 
-      {/* §44: say what it does, not "are you sure". The wording is
-          unchanged from when this was a drawer, with one sentence added for
-          §R.2 A-8. */}
-      <ConfirmDialog
+      <ReleaseDialog
         open={confirming === "release"}
-        title="Release report?"
-        consequence={
-          <div className="flex flex-col gap-sm">
-            <p className="text-body text-ink">
-              This will make {report.reportNumber} available to the patient. The released version
-              cannot be edited.
-            </p>
-            <p className="text-small text-ink-secondary">
-              Releasing is the authorisation: there is no separate approval step after this.
-            </p>
-            <p className="text-small text-ink-secondary">
-              A correction afterwards is an amendment: a new version carrying a reason, with this
-              one kept exactly as it was released.
-            </p>
-          </div>
-        }
-        confirmLabel="Release report"
-        busyLabel="Releasing…"
+        number={report.reportNumber}
         busy={busy}
         error={confirming === "release" ? (failure?.message ?? null) : null}
         onConfirm={() => void send("release")}
@@ -173,8 +201,7 @@ export function ReportActions({
           <div className="flex flex-col gap-sm">
             <p className="text-body text-ink">
               A new version is rendered from what the results say now. Version{" "}
-              {report.currentVersionNumber ?? 1} stays exactly as it was released and remains
-              retrievable.
+              {report.currentVersionNumber ?? 1} keeps what it says and can still be opened.
             </p>
             <p className="text-small text-ink-secondary">
               Until the new version is released, the patient is holding a document this laboratory

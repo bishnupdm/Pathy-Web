@@ -10,7 +10,7 @@ import { NextInWorklist } from "@/features/results/next-in-worklist";
 import { ResultEntry } from "@/features/results/result-entry";
 import { CaseContext } from "@/features/case-context/case-context";
 import { AmendForm, VerificationPanel } from "@/features/results/verification-panel";
-import { awaitingVerification, isCritical } from "@/features/results/types";
+import { awaitingVerification, isCritical, unitOf } from "@/features/results/types";
 import type { EntrySheet, SheetRow } from "@/features/results/types";
 
 /**
@@ -106,13 +106,18 @@ export default function ResultEntryPage({ params }: { params: Promise<{ orderIte
         sheet={sheet}
         onSaved={setSheet}
         onSubmitted={() => setSubmissions((count) => count + 1)}
+        onReleased={reload}
         onAcknowledge={setAcknowledging}
         onAmend={() => setAmending(true)}
       />
 
       {/* Only after a submission, and only for a sheet opened from the
           worklist — docs/UI_UX.md §4.4. */}
-      <NextInWorklist orderItemId={orderItem.id} submissions={submissions} />
+      <NextInWorklist
+        orderId={orderItem.orderId}
+        orderItemId={orderItem.id}
+        submissions={submissions}
+      />
 
       <VerificationPanel<EntrySheet>
         orderItemId={orderItem.id}
@@ -121,7 +126,7 @@ export default function ResultEntryPage({ params }: { params: Promise<{ orderIte
         waiting={awaitingVerification(sheet).map((row) => ({
           key: row.parameter.id,
           label: row.parameter.name,
-          summary: `${row.result?.value ?? "—"} ${row.parameter.unit ?? ""}`.trim(),
+          summary: `${row.result?.value ?? "—"} ${unitOf(row) ?? ""}`.trim(),
           status: row.result?.status ?? "DRAFT",
           criticalUnacknowledged: isCritical(row.result?.flag ?? null) && !row.criticalAcknowledged,
         }))}

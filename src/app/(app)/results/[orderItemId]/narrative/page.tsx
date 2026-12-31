@@ -102,12 +102,17 @@ export default function NarrativeResultPage({
           reload();
         }}
         onSubmitted={() => setSubmissions((count) => count + 1)}
+        onReleased={reload}
         onCancelAmend={() => setAmending(false)}
       />
 
       {/* Only after a submission, and only for a sheet opened from the
           worklist — docs/UI_UX.md §4.4. */}
-      <NextInWorklist orderItemId={sheet.orderItem.id} submissions={submissions} />
+      <NextInWorklist
+        orderId={sheet.orderItem.orderId}
+        orderItemId={sheet.orderItem.id}
+        submissions={submissions}
+      />
 
       {correctable && !amending && can("result:enter") && can("result:submit") ? (
         <Surface className="flex flex-wrap items-center justify-between gap-md px-lg py-md">

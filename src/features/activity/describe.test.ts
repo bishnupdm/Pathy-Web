@@ -12,6 +12,7 @@ describe("the activity log in words", () => {
     ["tests", "status.update", "Changed status of test"],
     ["order-items", "results.submit", "Submitted result"],
     ["order-items", "micro-result", "Saved result"],
+    ["order-items", "results.unit", "Changed a unit in test"],
     ["account", "sign-in.failed", "Failed sign-in"],
     ["data", "export", "Downloaded the lab's data"],
     ["new-thing", "some-step", "New thing: some step"],
@@ -42,12 +43,19 @@ describe("the activity log in words", () => {
         changes: {
           fields: [],
           sent: {
-            values: [{ testParameterId: ID, value: "7.2", was: "7.1" }],
+            values: [{ testParameterId: ID, value: "7.2", was: "7.1", unit: "g/dL" }],
             expectedRevision: "ab",
           },
         },
       }),
     ).toEqual([{ label: "Values", from: null, to: "7.2" }]);
+    // Where the unit is what was changed, it is said.
+    expect(detailsOf({ changes: { fields: [], sent: { parameter: "HCT", unit: "L/L" } } })).toEqual(
+      [
+        { label: "Parameter", from: null, to: "HCT" },
+        { label: "Unit", from: null, to: "L/L" },
+      ],
+    );
   });
 
   it("names a device, and no record twice in the filter", () => {

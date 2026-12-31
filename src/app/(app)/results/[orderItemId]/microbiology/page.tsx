@@ -110,12 +110,17 @@ export default function MicrobiologyResultPage({
           reload();
         }}
         onSubmitted={() => setSubmissions((count) => count + 1)}
+        onReleased={reload}
         onCancelAmend={() => setAmending(false)}
       />
 
       {/* Only after a submission, and only for a sheet opened from the
           worklist — docs/UI_UX.md §4.4. */}
-      <NextInWorklist orderItemId={sheet.orderItem.id} submissions={submissions} />
+      <NextInWorklist
+        orderId={sheet.orderItem.orderId}
+        orderItemId={sheet.orderItem.id}
+        submissions={submissions}
+      />
 
       {/* A verified culture is corrected by amendment, never by editing. */}
       {correctable && !amending && can("result:enter") && can("result:submit") ? (

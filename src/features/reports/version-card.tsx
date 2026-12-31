@@ -105,7 +105,7 @@ export function VersionCard({
             : state === "SUPERSEDED"
               ? report.status === "AMENDED"
                 ? "This is what the patient holds. The correction to it has not been released."
-                : "A later version has been released. This one is kept exactly as it went out, and the patient may still be holding it."
+                : "A later version has been released. What this one says is kept, and the patient may still be holding it."
               : state === "SUPERSEDING"
                 ? "This correction has not gone out. Until it is released, the patient holds a document this laboratory has superseded."
                 : "Not yet released, so it has not gone to the patient."}

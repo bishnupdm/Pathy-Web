@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { ApiError } from "@/lib/api-client";
 import { useApi } from "@/lib/use-api";
 import { useAuth } from "@/lib/auth-context";
-import { tabHref } from "@/features/operations/tabs";
 import { branchFilter, useBranch } from "@/lib/branch-context";
 import { formatShortDateTime, todayIso } from "@/lib/format";
 import { formatMoney } from "@/lib/money";
@@ -242,8 +241,6 @@ export default function DashboardPage() {
     title: string;
     /** What a clear queue says. Without it, a clear queue is not mentioned. */
     empty?: string;
-    /** Absent where the server sends rows without a count. */
-    total?: number;
     trailingLabel: string;
     viewAllHref: string;
     rows: QueueRow[];
@@ -273,11 +270,17 @@ export default function DashboardPage() {
       ? [
           {
             key: "release" as const,
-            title: "Reports awaiting release",
+            // The count is here and not on the link: the page it opens is read by
+            // date, so what it lists can be a different number.
+            title:
+              reports.awaitingRelease === 1
+                ? "1 report awaiting release"
+                : `${String(reports.awaitingRelease)} reports awaiting release`,
             empty: "Nothing is waiting to go out.",
-            total: reports.awaitingRelease,
             trailingLabel: "Waiting",
-            viewAllHref: tabHref("reports", { status: "AWAITING_RELEASE" }),
+            // A month, because what waits is often from before today. The longest
+            // waiting are the rows here.
+            viewAllHref: `/report-register?from=${daysAgo(29)}&to=${todayIso()}&stage=FINAL`,
             rows: reports.oldestAwaiting.map((row) => ({
               key: row.id,
               href: `/reports/${row.id}`,

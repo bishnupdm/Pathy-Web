@@ -8,8 +8,8 @@ import { useSearchParams } from "next/navigation";
 import { apiRequest } from "@/lib/api-client";
 import { branchFilter, useBranch } from "@/lib/branch-context";
 import { Surface } from "@/components/ui/surface";
-import { tabHref } from "@/features/operations/tabs";
 import { PRIORITY_LABEL } from "@/features/orders/types";
+import { nextTest, useCaseTests } from "./case-tests";
 import { RESULT_TYPE_LABEL, resultHref } from "./types";
 import type { WorklistRow } from "./types";
 
@@ -50,12 +50,21 @@ import type { WorklistRow } from "./types";
  * opened is noise, and on a sheet reached from an order or a sample there
  * is no queue to be next in.
  *
+ * ## The case's own tests come first
+ *
+ * While this case has another test to do, `NextTest` at the top of the sheet leads
+ * there, and this stays away: two buttons saying "next" would go to two patients.
+ *
  * ## It is a navigation convenience and nothing more
  *
  * No state is advanced, nothing is claimed about the result, and the link
  * is an ordinary `<Link>` to a screen that re-reads everything from the
  * server. An empty queue is stated rather than hidden, because "nothing
  * else is waiting" is the answer a technologist wants at the end of a tray.
+ *
+ * It had a "Back to the worklist" beside it, removed by explicit instruction,
+ * 2026-12-31: that page is not in the menu, so people landed somewhere they
+ * could not place. The way back is the sheet's first crumb, `Reports`.
  */
 
 /**
@@ -100,9 +109,11 @@ export function sheetHrefWithContext(
 }
 
 export function NextInWorklist({
+  orderId,
   orderItemId,
   submissions,
 }: {
+  orderId: string;
   orderItemId: string;
   /** Bumped by the page on every successful submission. Zero renders nothing. */
   submissions: number;
@@ -112,13 +123,14 @@ export function NextInWorklist({
 
   const [next, setNext] = useState<WorklistRow | null>(null);
   const [resolved, setResolved] = useState(false);
+  const caseIsDone = nextTest(useCaseTests(orderId), orderItemId) === null;
 
   // Serialised rather than passed as an object, so the effect does not
   // re-run on every render of a parent that rebuilt the same filters.
   const contextKey = CONTEXT_KEYS.map((key) => `${key}=${searchParams.get(key) ?? ""}`).join("&");
 
   useEffect(() => {
-    if (submissions === 0) return;
+    if (submissions === 0 || !caseIsDone) return;
 
     const controller = new AbortController();
     const context: Record<string, string> = {};
@@ -145,46 +157,30 @@ export function NextInWorklist({
       })
       .catch(() => {
         // A convenience that could not load says nothing. The screen's own
-        // state is unaffected and the worklist link below still works.
+        // state is unaffected.
         if (!controller.signal.aborted) setResolved(false);
       });
 
     return () => controller.abort();
-  }, [submissions, contextKey, branchId, orderItemId]);
+  }, [submissions, caseIsDone, contextKey, branchId, orderItemId]);
 
-  if (submissions === 0 || !resolved) return null;
-
-  // Back to the queue being worked — the `laboratory` tab, carrying the same
-  // filters the sheet was opened with (§S.4.5; `/worklist` redirects here).
-  const worklistHref = tabHref(
-    "laboratory",
-    Object.fromEntries(
-      CONTEXT_KEYS.map((key) => [key, searchParams.get(key) ?? ""]).filter(
-        ([, value]) => value !== "",
-      ),
-    ),
-  );
+  if (submissions === 0 || !caseIsDone || !resolved) return null;
 
   return (
     <Surface
       as="section"
-      aria-label="Next in the worklist"
+      aria-label="Next test waiting"
       className="flex flex-wrap items-center justify-between gap-md px-xl py-md"
     >
       {next === null ? (
-        <>
-          <p className="flex items-center gap-sm text-body text-ink">
-            <ClipboardCheck aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />
-            Nothing else is waiting in this queue.
-          </p>
-          <Link href={worklistHref} className="text-body text-primary hover:underline">
-            Back to the worklist
-          </Link>
-        </>
+        <p className="flex items-center gap-sm text-body text-ink">
+          <ClipboardCheck aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />
+          Nothing else is waiting.
+        </p>
       ) : (
         <>
           <div className="min-w-0">
-            <p className="text-caption text-ink-muted">Next in this worklist</p>
+            <p className="text-caption text-ink-muted">Next test waiting</p>
             <p className="text-body text-ink">
               {next.test?.name ?? "Test"}
               {next.patient ? ` · ${next.patient.name}` : ""}
@@ -198,23 +194,18 @@ export function NextInWorklist({
             </p>
           </div>
 
-          <div className="flex items-center gap-lg">
-            <Link href={worklistHref} className="text-small text-ink-secondary hover:underline">
-              Back to the worklist
-            </Link>
-            <Link
-              href={sheetHrefWithContext(next.orderItemId, next.test?.resultType, {
-                stage: searchParams.get("stage") ?? undefined,
-                departmentId: searchParams.get("departmentId") ?? undefined,
-                breached: searchParams.get("breached") ?? undefined,
-                search: searchParams.get("search") ?? undefined,
-              })}
-              className="flex items-center gap-xs rounded-md bg-primary bg-button-gradient px-lg py-sm text-body text-sidebar-ink transition-colors duration-fast hover:bg-primary-hover"
-            >
-              Open next
-              <ArrowRight aria-hidden="true" className="size-4" />
-            </Link>
-          </div>
+          <Link
+            href={sheetHrefWithContext(next.orderItemId, next.test?.resultType, {
+              stage: searchParams.get("stage") ?? undefined,
+              departmentId: searchParams.get("departmentId") ?? undefined,
+              breached: searchParams.get("breached") ?? undefined,
+              search: searchParams.get("search") ?? undefined,
+            })}
+            className="flex items-center gap-xs rounded-md bg-primary bg-button-gradient px-lg py-sm text-body text-sidebar-ink transition-colors duration-fast hover:bg-primary-hover"
+          >
+            Open next
+            <ArrowRight aria-hidden="true" className="size-4" />
+          </Link>
         </>
       )}
     </Surface>
