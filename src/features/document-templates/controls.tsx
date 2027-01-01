@@ -2,6 +2,9 @@
 
 import { useId, useState } from "react";
 import type { ReactNode } from "react";
+import { Minus, Plus } from "lucide-react";
+
+import { IconButton } from "@/components/ui/icon-button";
 
 /**
  * The small controls this workspace is built from
@@ -57,34 +60,63 @@ export function Toggle({
 }
 
 /**
- * A measurement in millimetres.
+ * A measurement on the page, in millimetres.
  *
  * Millimetres rather than a slider or a percentage because that is the unit
  * the paper is in and the one a laboratory's designer will quote. The
  * competitor's screen this was measured against asks for the same thing in
  * centimetres; millimetres are the finer of the two and the one every
  * stylesheet in this project is already written in.
+ */
+export function Millimetres(props: Omit<Parameters<typeof Measurement>[0], "unit">) {
+  return <Measurement unit="mm" {...props} />;
+}
+
+/**
+ * A number with its unit beside it.
  *
  * What is being typed is held here until it is a size the page can take.
  * Correcting it per keystroke turned "25" into 35 wherever the smallest
  * size is 3: the "2" became a 3 before the "5" arrived.
+ *
+ * With `buttons` a whole step down and up stand around it, which a phone needs:
+ * it has no arrows of its own in the box.
  */
-export function Millimetres({
+export function Measurement({
+  unit,
   label,
   value,
   min = 0,
   max = 80,
+  buttons = false,
   disabled = false,
   onChange,
 }: {
+  unit: string;
   label: string;
   value: number;
   min?: number;
   max?: number;
+  buttons?: boolean;
   disabled?: boolean;
   onChange: (value: number) => void;
 }) {
   const id = useId();
+  const step = (by: 1 | -1) => {
+    // From 12.7 the next whole ones are 12 and 13.
+    const next = by === 1 ? Math.floor(value) + 1 : Math.ceil(value) - 1;
+    return (
+      <IconButton
+        label={by === 1 ? `${label}: larger` : `${label}: smaller`}
+        size="sm"
+        icon={by === 1 ? <Plus className="size-4" /> : <Minus className="size-4" />}
+        disabled={disabled || (by === 1 ? value >= max : value <= min)}
+        onClick={() => {
+          onChange(clamp(next, min, max));
+        }}
+      />
+    );
+  };
   /** What is in the box while somebody types. Null shows the value. */
   const [typed, setTyped] = useState<string | null>(null);
 
@@ -94,6 +126,7 @@ export function Millimetres({
         {label}
       </label>
       <span className="flex shrink-0 items-center gap-xs">
+        {buttons ? step(-1) : null}
         <input
           id={id}
           type="number"
@@ -103,6 +136,11 @@ export function Millimetres({
           max={max}
           value={typed ?? value}
           disabled={disabled}
+          // What is typed takes the place of the number there. Added to it, 14
+          // became 1412.7.
+          onFocus={(event) => {
+            event.target.select();
+          }}
           onChange={(event) => {
             setTyped(event.target.value);
             const next = measurement(event.target.value);
@@ -115,9 +153,15 @@ export function Millimetres({
             if (next !== null && clamp(next, min, max) !== value) onChange(clamp(next, min, max));
             setTyped(null);
           }}
-          className="h-8 w-20 rounded-md border border-border-strong bg-surface px-sm text-right text-small text-ink tabular-nums"
+          className={
+            "h-8 rounded-md border border-border-strong bg-surface px-sm text-small text-ink tabular-nums " +
+            (buttons
+              ? "w-14 [appearance:textfield] text-center [&::-webkit-inner-spin-button]:appearance-none"
+              : "w-20 text-right")
+          }
         />
-        <span className="text-caption text-ink-muted">mm</span>
+        {buttons ? step(1) : null}
+        <span className="text-caption text-ink-muted">{unit}</span>
       </span>
     </div>
   );
@@ -369,11 +413,11 @@ function hexColor(text: string): string | null {
   return /^[0-9a-f]{6}$/.test(digits) ? `#${digits}` : null;
 }
 
-/** `Number("")` is 0, which is a size; an empty box is not. */
+/** `Number("")` is 0, which is a size; an empty box is not. To a tenth, as it is saved. */
 function measurement(text: string): number | null {
   if (text.trim() === "") return null;
   const value = Number(text);
-  return Number.isNaN(value) ? null : value;
+  return Number.isNaN(value) ? null : Math.round(value * 10) / 10;
 }
 
 function clamp(value: number, min: number, max: number): number {

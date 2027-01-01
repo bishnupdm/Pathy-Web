@@ -70,7 +70,7 @@ export default function LabAccountPage() {
         action={
           can("tenant:manage") && can("tenant:read") ? (
             <Link
-              href="/settings/document-templates"
+              href="/settings/document-templates/report"
               className="inline-flex h-(--control-height-desktop) items-center gap-sm rounded-md border border-border-strong bg-surface px-lg text-button text-ink transition-colors duration-fast hover:bg-surface-subtle"
             >
               <Stamp aria-hidden="true" className="size-4" />

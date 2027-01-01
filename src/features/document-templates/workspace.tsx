@@ -1,10 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { PanelLeftClose, PanelLeftOpen, RotateCcw } from "lucide-react";
 
 import { useAuth } from "@/lib/auth-context";
+import { useLeaveGuard } from "@/lib/use-leave-guard";
+import { useUrlFilter } from "@/lib/use-url-filter";
 import { Alert } from "@/components/ui/alert";
+import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { SelectField } from "@/components/ui/field";
@@ -13,17 +17,26 @@ import { DetailSkeleton } from "@/components/ui/skeleton";
 import { ConfigPanel } from "./config-panel";
 import { Inspector } from "./inspector";
 import { usesLetterhead } from "./letterhead-controls";
+import { NoAccess } from "./no-access";
 import { PreviewPane } from "./preview-pane";
 import { PreviewPdfButton } from "./preview-pdf-button";
+import { TEMPLATES, templateHref } from "./routes";
 import { DOCUMENT_LABELS, DOCUMENT_TYPES } from "./types";
 import type { DocumentTemplate, DocumentType } from "./types";
 import { useEditor } from "./use-editor";
-import { useLeaveGuard } from "@/lib/use-leave-guard";
 import { useWorkspace } from "./use-workspace";
 
+/** What a change does to the ones that were given out already. */
+const GIVEN_OUT: Record<DocumentType, string> = {
+  // A report is drawn in the template as it is now (§BO). The others keep their own.
+  REPORT: "Reports you already released change too. What they say does not.",
+  INVOICE: "Bills you already made keep the design they have.",
+  RECEIPT: "Receipts you already gave keep the design they have.",
+};
+
 /**
- * Settings → Document Templates
- * (docs/UI_IMPLEMENTATION_PLAN.md §AD.9, §AE.4).
+ * The editor of one document
+ * (docs/UI_IMPLEMENTATION_PLAN.md §AD.9, §AE.4, §BP).
  *
  * ## The document is the editor
  *
@@ -42,19 +55,29 @@ import { useWorkspace } from "./use-workspace";
  * - **The inspector**, which takes the panel's place while a band is
  *   selected and carries only that band's settings.
  *
- * ## It is one screen for three documents
+ * ## Each document has an address, and all three are one press apart
  *
- * A segmented control, not three routes. The three templates are
- * configured in one sitting and compared against each other; three pages
- * would mean three loads of the same branding.
+ * The cards lead to one of them. The name, the logo and the colours are shared, so
+ * the other two are looked at in the same sitting: the control at the top right goes
+ * there, on the same branch, without a step back through the cards.
  */
-export function DocumentTemplatesWorkspace() {
+export function DocumentTemplatesWorkspace({ documentType }: { documentType: DocumentType }) {
   const { user, can } = useAuth();
   const branches = useMemo(() => user?.activeTenant?.branches ?? [], [user]);
+  const choosesBranch = branches.length > 1;
 
-  const [documentType, setDocumentType] = useState<DocumentType>("REPORT");
-  // `null` is the laboratory default. A branch is chosen only to override.
-  const [branchId, setBranchId] = useState<string | null>(null);
+  const router = useRouter();
+  /*
+   * Empty is the laboratory default. A branch is chosen only to override. It is in the
+   * address so that the next document opens on it too, and in place of the last one so
+   * that Back leads to the cards.
+   */
+  const [branch, setBranch] = useUrlFilter(
+    "branch",
+    (raw) => (choosesBranch && branches.some(({ id }) => id === raw) && raw) || "",
+    { history: "replace" },
+  );
+  const branchId = branch === "" ? null : branch;
   const [panelOpen, setPanelOpen] = useState(true);
 
   /*
@@ -81,13 +104,20 @@ export function DocumentTemplatesWorkspace() {
   const [confirmingReset, setConfirmingReset] = useState(false);
   const leaving = useLeaveGuard(workspace.dirty);
 
-  /** Show another document or branch, asking first if edits would be lost. */
-  const switchTo = (show: () => void) => {
+  /** Asks first if edits would be lost. */
+  const showDocument = (type: DocumentType) => {
+    if (workspace.saving) return;
+    leaving.guard(() => {
+      router.replace(templateHref(type, branchId));
+    });
+  };
+
+  const showBranch = (next: string) => {
     if (workspace.saving) return;
     leaving.guard(() => {
       workspace.discard();
       editor.select(null);
-      show();
+      setBranch(next);
     });
   };
 
@@ -102,15 +132,10 @@ export function DocumentTemplatesWorkspace() {
    */
   const signatoryBranchId = branchId ?? branches[0]?.id ?? null;
 
-  if (!can("tenant:read")) {
-    return (
-      <Alert tone="info" title="No access to laboratory settings">
-        You do not have permission to view document templates. An administrator can grant it.
-      </Alert>
-    );
-  }
+  if (!can("tenant:read")) return <NoAccess />;
 
   const { branding, template, preview, loading, refreshing, error, dirty, saving } = workspace;
+  const { label } = DOCUMENT_LABELS[documentType];
   /** The full list is what is on screen, not one band's settings. */
   const showingAll = panelOpen && editor.target === null;
   const missing = template === null ? null : missingArtwork(template);
@@ -120,11 +145,9 @@ export function DocumentTemplatesWorkspace() {
     <div className="flex flex-col gap-lg">
       <div className="flex flex-wrap items-end justify-between gap-md">
         <div className="flex flex-col gap-xs">
-          <h1 className="text-page-title text-ink">Document templates</h1>
-          <p className="text-small text-ink-secondary">
-            Choose how your reports, bills and receipts look. Ones you already gave out do not
-            change.
-          </p>
+          <Breadcrumbs crumbs={[{ label: "Document templates", href: TEMPLATES }, { label }]} />
+          <h1 className="text-page-title text-ink">{label} template</h1>
+          <p className="text-small text-ink-secondary">{GIVEN_OUT[documentType]}</p>
         </div>
 
         <div className="flex max-w-full min-w-0 flex-wrap items-end gap-md">
@@ -137,30 +160,23 @@ export function DocumentTemplatesWorkspace() {
                 label: DOCUMENT_LABELS[type].label,
               }))}
               onChange={(value) => {
-                if (value === documentType) return;
-                switchTo(() => {
-                  setDocumentType(value);
-                });
+                if (value !== documentType) showDocument(value);
               }}
             />
           </div>
 
-          {branches.length > 1 ? (
+          {choosesBranch ? (
             <SelectField
               label="Applies to"
-              value={branchId ?? ""}
+              value={branch}
               onChange={(event) => {
-                const next = event.target.value === "" ? null : event.target.value;
-                if (next === branchId) return;
-                switchTo(() => {
-                  setBranchId(next);
-                });
+                if (event.target.value !== branch) showBranch(event.target.value);
               }}
             >
               <option value="">Whole laboratory</option>
-              {branches.map((branch) => (
-                <option key={branch.id} value={branch.id}>
-                  {branch.name}
+              {branches.map(({ id, name }) => (
+                <option key={id} value={id}>
+                  {name}
                 </option>
               ))}
             </SelectField>
@@ -215,7 +231,7 @@ export function DocumentTemplatesWorkspace() {
             // `min(…)` as well as `max(…)`: the 560px floor keeps the
             // workspace usable on a short window without pushing the card
             // past the scrollport.
-            "h-[min(calc(100dvh-11rem),max(560px,calc(100dvh-15rem)))] desktop:flex-row"
+            "h-[min(calc(100dvh-12rem),max(560px,calc(100dvh-15rem)))] desktop:flex-row"
           }
         >
           {/* A selected band's settings take the panel's place, at the same
@@ -351,11 +367,7 @@ export function DocumentTemplatesWorkspace() {
           (branchId === null
             ? "This puts back the built-in layout and removes any header, footer or full-page artwork from this document. Your laboratory’s saved name, logo and colours stay."
             : "This branch will print the laboratory’s template instead of its own.") +
-          " Unsaved changes are lost. " +
-          // A report is drawn in the template as it is now (§BO). A bill keeps its own.
-          (documentType === "REPORT"
-            ? "Reports released earlier are printed and sent this way too."
-            : "Documents already issued do not change.")
+          ` Unsaved changes are lost. ${GIVEN_OUT[documentType]}`
         }
         confirmLabel={branchId === null ? "Reset template" : "Use the laboratory’s template"}
         tone="destructive"

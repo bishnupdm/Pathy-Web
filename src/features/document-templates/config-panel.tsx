@@ -17,10 +17,11 @@ import { SelectField, TextAreaField, TextField } from "@/components/ui/field";
 import { emptyToNull, FooterControls, HeaderControls } from "./band-controls";
 import type { DraftResolution } from "./apply-draft";
 import { DesignChoice } from "./design-choice";
-import { ChoiceRow, ColorWell, Millimetres, Section, Toggle } from "./controls";
+import { ChoiceRow, ColorWell, Measurement, Millimetres, Section, Toggle } from "./controls";
 import { ImageUpload } from "./image-upload";
 import { LetterheadControls, SetupChoice, usesLetterhead } from "./letterhead-controls";
 import { SignatoriesSection } from "./signatories-section";
+import { TEXT_SIZE_PX } from "./types";
 import type { Branding, ChromePalette, DocumentTemplate, DocumentType } from "./types";
 
 /**
@@ -288,15 +289,25 @@ export function ConfigPanel({
 
       <Section
         icon={<Palette />}
-        title="Colours and font"
-        description="Used on all three documents"
+        title={documentType === "REPORT" ? "Colours, font and text size" : "Colours and font"}
+        description="How the text looks"
       >
+        <SharedNote />
         <InkControls
           inks={fallback?.[template.theme] ?? null}
           branding={branding}
           editable={editable}
           onBranding={onBranding}
         />
+        {documentType === "REPORT" ? (
+          <TextSize
+            value={template.textSizePx}
+            editable={editable}
+            onChange={(textSizePx) => {
+              onTemplate({ textSizePx });
+            }}
+          />
+        ) : null}
       </Section>
 
       <Section
@@ -525,6 +536,35 @@ function InkControls({
         <option value="SYSTEM">System</option>
       </SelectField>
     </>
+  );
+}
+
+/** The report's own: a bill and a receipt have none (docs/UI_IMPLEMENTATION_PLAN.md §BQ). */
+function TextSize({
+  value,
+  editable,
+  onChange,
+}: {
+  value: number;
+  editable: boolean;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <div className="border-t border-border pt-sm">
+      <Measurement
+        unit="px"
+        label="Text size"
+        buttons
+        min={TEXT_SIZE_PX.min}
+        max={TEXT_SIZE_PX.max}
+        value={value}
+        disabled={!editable}
+        onChange={onChange}
+      />
+      <p className="text-caption text-ink-muted">
+        Only on the report. The usual size is {TEXT_SIZE_PX.usual}.
+      </p>
+    </div>
   );
 }
 

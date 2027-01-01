@@ -345,6 +345,48 @@ describe("leaving with unsaved changes", () => {
     expect(push).toHaveBeenCalledWith("/bills");
   });
 
+  describe("with the browser's Back button", () => {
+    const back = (over: object = {}) =>
+      Object.assign(new Event("navigate", { cancelable: true }), {
+        navigationType: "traverse",
+        destination: { key: "the-page-before" },
+        ...over,
+      });
+    const browser = Object.assign(new EventTarget(), { traverseTo: vi.fn() });
+
+    beforeEach(() => {
+      browser.traverseTo.mockReset();
+      vi.stubGlobal("navigation", browser);
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("asks, and goes back only when told to", () => {
+      const { result } = renderHook(() => useLeaveGuard(true));
+      act(() => {
+        expect(browser.dispatchEvent(back())).toBe(false);
+      });
+      expect(result.current.asking).toBe(true);
+      expect(browser.traverseTo).not.toHaveBeenCalled();
+
+      act(() => {
+        result.current.confirm();
+      });
+      expect(browser.traverseTo).toHaveBeenCalledWith("the-page-before");
+      // The browser asks about this one too, and it was already answered.
+      expect(browser.dispatchEvent(back())).toBe(true);
+    });
+
+    it("leaves every other navigation, and a page with nothing unsaved, alone", () => {
+      const { result, rerender } = renderHook(({ dirty }) => useLeaveGuard(dirty), {
+        initialProps: { dirty: true },
+      });
+      expect(browser.dispatchEvent(back({ navigationType: "push" }))).toBe(true);
+      rerender({ dirty: false });
+      expect(browser.dispatchEvent(back())).toBe(true);
+      expect(result.current.asking).toBe(false);
+    });
+  });
+
   it("goes straight ahead when nothing is unsaved", () => {
     const run = vi.fn();
     const { result } = renderHook(() => useLeaveGuard(false));

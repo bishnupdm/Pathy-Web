@@ -75,12 +75,12 @@ export const PARTS: readonly { title: string; about: string; steps: readonly Ste
         title: "Add your logo",
         why: "It goes at the top of your reports, bills and receipts.",
         how: [
-          "Open Document templates and find Logo.",
+          "Open the report template and find Logo.",
           "Choose a picture of your logo. The preview shows how it will print.",
           "Press Save.",
         ],
-        action: "Open Document templates",
-        href: "/settings/document-templates",
+        action: "Open the report template",
+        href: "/settings/document-templates/report",
         permission: "tenant:manage",
       },
       {
@@ -89,12 +89,12 @@ export const PARTS: readonly { title: string; about: string; steps: readonly Ste
         title: "Add who signs your reports",
         why: "Their name, qualification and signature are printed under the results.",
         how: [
-          "In Document templates, choose Report and find Signatures.",
+          "Open the report template and find Signatures.",
           "Press Add a signatory and fill in their name and qualification.",
           "Add a picture of their signature if you have one, and save.",
         ],
-        action: "Open Document templates",
-        href: "/settings/document-templates",
+        action: "Open the report template",
+        href: "/settings/document-templates/report",
         permission: "branch:manage",
       },
       {

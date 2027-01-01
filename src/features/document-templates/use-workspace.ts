@@ -13,7 +13,7 @@ import type { Branding, DocumentChrome, DocumentTemplate, DocumentType } from ".
 /** The sample the preview is drawn from, by document type. */
 export type SampleDocument = ReportDocument | BillDocument | ReceiptDocument;
 
-interface Preview {
+export interface Preview {
   chrome: DocumentChrome;
   document: SampleDocument;
   /** The precedence the server decides, stated once. */

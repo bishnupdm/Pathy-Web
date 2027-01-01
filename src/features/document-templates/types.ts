@@ -22,6 +22,12 @@ export type PageSize = "A4" | "A5";
 export type DocumentTheme = "CLASSIC" | "CURVE" | "BOLD" | "ELEGANT";
 export type DocumentFont = "HELVETICA" | "ARIAL" | "TIMES" | "GEORGIA" | "SYSTEM";
 
+/** The size a report's results print in. `usual` is what it was before there was a choice. */
+export const TEXT_SIZE_PX = { min: 10, max: 18, usual: 12.7 } as const;
+
+/** Where the patient's block stops growing, so that its columns never meet. */
+export const TEXT_BLOCK_MAX_PX = { A4: 16, A5: 12.7 } as const;
+
 /** What each document type is called on screen, and what it is for. */
 export const DOCUMENT_LABELS: Record<DocumentType, { label: string; blurb: string }> = {
   REPORT: {
@@ -123,6 +129,7 @@ export interface DocumentTemplate {
   showBodyWatermark: boolean;
   showReferringDoctor: boolean;
   showPatientContact: boolean;
+  textSizePx: number;
   showUnits: boolean;
   showReferenceRanges: boolean;
   showAbnormalFlags: boolean;
@@ -211,6 +218,8 @@ export interface ChromeBody {
   showWatermark: boolean;
   showReferringDoctor: boolean;
   showPatientContact: boolean;
+  /** The report's alone. Absent from a bill, and from versions stored before it. */
+  textSizePx?: number;
   showUnits: boolean;
   showReferenceRanges: boolean;
   showAbnormalFlags: boolean;

@@ -1,14 +1,9 @@
-import { DocumentTemplatesWorkspace } from "@/features/document-templates/workspace";
+import { TemplateCards } from "@/features/document-templates/template-cards";
 
 /**
- * Settings → Document Templates
- * (docs/UI_IMPLEMENTATION_PLAN.md §AD).
- *
- * The one place a laboratory decides what its paper looks like — the
- * report, the bill and the receipt. It absorbs `/settings/report-identity`,
- * which now redirects here: two screens that both set a letterhead is the
- * second copy `AGENTS.md`'s standing instruction exists to prevent.
+ * Settings → Document templates (docs/UI_IMPLEMENTATION_PLAN.md §BP): one card for each
+ * document the laboratory gives out. Each opens its own editor, at `[document]`.
  */
 export default function DocumentTemplatesPage() {
-  return <DocumentTemplatesWorkspace />;
+  return <TemplateCards />;
 }

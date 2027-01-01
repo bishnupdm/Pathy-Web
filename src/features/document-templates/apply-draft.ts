@@ -183,6 +183,7 @@ export function applyDraft(
       showWatermark: template.showBodyWatermark,
       showReferringDoctor: template.showReferringDoctor,
       showPatientContact: template.showPatientContact,
+      textSizePx: template.textSizePx,
       showUnits: template.showUnits,
       showReferenceRanges: template.showReferenceRanges,
       showAbnormalFlags: template.showAbnormalFlags,

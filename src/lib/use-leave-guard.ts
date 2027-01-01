@@ -1,20 +1,25 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 /**
  * Ask before unsaved edits are lost.
  *
- * Three ways out are covered: an action on the screen itself (`guard`), a
- * link in the application, and closing or reloading the tab, where the
- * browser asks in its own words. The browser's Back button is not: the App
- * Router offers nothing to stop it with.
+ * Four ways out are covered: an action on the screen itself (`guard`), a
+ * link in the application, the browser's Back and Forward, and closing or
+ * reloading the tab, where the browser asks in its own words.
+ *
+ * Back is stopped through the browser's Navigation API, because the App Router
+ * offers nothing. A browser without it goes back unasked, and one that has it
+ * lets a second Back through, so nobody can be held on a page.
  */
 export function useLeaveGuard(dirty: boolean) {
   const router = useRouter();
   /** What was asked for, held until somebody says whether to go ahead. */
   const [pending, setPending] = useState<{ run: () => void } | null>(null);
+  /** Somebody said yes to going back, and the next one is them going. */
+  const told = useRef(false);
 
   const guard = useCallback(
     (run: () => void) => {
@@ -56,11 +61,32 @@ export function useLeaveGuard(dirty: boolean) {
       });
     };
 
+    const { navigation } = window as { navigation?: Navigation };
+    const onNavigate = (event: NavigateEvent) => {
+      // Cancellable only between this application's own pages.
+      if (event.navigationType !== "traverse" || !event.cancelable) return;
+      if (told.current) {
+        told.current = false;
+        return;
+      }
+
+      const { key } = event.destination;
+      event.preventDefault();
+      setPending({
+        run: () => {
+          told.current = true;
+          navigation?.traverseTo(key);
+        },
+      });
+    };
+
     window.addEventListener("beforeunload", onBeforeUnload);
     document.addEventListener("click", onClick, true);
+    navigation?.addEventListener("navigate", onNavigate);
     return () => {
       window.removeEventListener("beforeunload", onBeforeUnload);
       document.removeEventListener("click", onClick, true);
+      navigation?.removeEventListener("navigate", onNavigate);
     };
   }, [dirty, router]);
 

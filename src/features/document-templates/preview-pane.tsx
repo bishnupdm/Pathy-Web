@@ -1,22 +1,13 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState } from "react";
-import type { CSSProperties } from "react";
 import { Maximize2, Minus, Plus } from "lucide-react";
 
-import { BillPreview } from "@/features/billing/bill-preview";
-import { ReceiptPreview } from "@/features/billing/receipt-preview";
-import { ReportSheet } from "@/features/reports/report-sheet";
-import type { BillDocument } from "@/features/billing/bill-document";
-import type { ReceiptDocument } from "@/features/billing/receipt-document";
-import type { ReportDocument } from "@/features/reports/document-model";
 import { IconButton } from "@/components/ui/icon-button";
 import type { ChromeEdit } from "./editable";
+import { SampleSheet, useSheetFit } from "./sample-sheet";
 import type { DocumentChrome, DocumentType } from "./types";
 import type { SampleDocument } from "./use-workspace";
-
-/** 1 CSS px = 1/96 in; 1 CSS mm = 1/25.4 in. Both exact, by definition. */
-const MM_TO_PX = 96 / 25.4;
 
 /** The zoom stops. Coarse on purpose — a continuous slider here is fiddling. */
 const STEPS = [0.5, 0.65, 0.8, 1, 1.25, 1.5] as const;
@@ -70,49 +61,7 @@ export function PreviewPane({
   const tray = useRef<HTMLDivElement>(null);
   /** An explicit zoom, or null to keep fitting the tray. */
   const [zoom, setZoom] = useState<number | null>(null);
-  const [fit, setFit] = useState(1);
-
-  const widthMm = chrome.page.size === "A4" ? 210 : 148;
-
-  // `useLayoutEffect`, so the first paint is already at the right scale.
-  // Safe despite the server render: the page holds the preview at null
-  // until its fetch resolves, so this subtree only ever mounts in a browser.
-  useLayoutEffect(() => {
-    const element = tray.current;
-    if (element === null) return;
-
-    const natural = widthMm * MM_TO_PX;
-
-    const measure = (available: number) => {
-      // Guarded: a tray inside a `display: none` ancestor measures 0, and a
-      // zero scale would make the sheet vanish rather than wait.
-      if (available <= 0) return;
-      setFit(Math.min(1, (available - 32) / natural));
-    };
-
-    measure(element.clientWidth);
-
-    // Feature-detected rather than assumed: jsdom has no `ResizeObserver`.
-    if (typeof ResizeObserver === "undefined") {
-      const onResize = () => {
-        measure(element.clientWidth);
-      };
-      window.addEventListener("resize", onResize);
-      return () => {
-        window.removeEventListener("resize", onResize);
-      };
-    }
-
-    const observer = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (entry !== undefined) measure(entry.contentRect.width);
-    });
-    observer.observe(element);
-    return () => {
-      observer.disconnect();
-    };
-  }, [widthMm]);
-
+  const fit = useSheetFit(tray, chrome.page.size, 32);
   const scale = zoom ?? fit;
 
   /** Bands whose contents do not fit the height they were given. */
@@ -209,18 +158,14 @@ export function PreviewPane({
         aria-busy={refreshing}
       >
         <div className="flex justify-center">
-          <div
-            className="template-paper"
-            style={{ "--template-fit": scale, opacity: refreshing ? 0.75 : 1 } as CSSProperties}
-          >
-            {documentType === "REPORT" ? (
-              <ReportSheet document={document as ReportDocument} chrome={chrome} edit={edit} />
-            ) : documentType === "INVOICE" ? (
-              <BillPreview document={document as BillDocument} chrome={chrome} edit={edit} />
-            ) : (
-              <ReceiptPreview document={document as ReceiptDocument} chrome={chrome} edit={edit} />
-            )}
-          </div>
+          <SampleSheet
+            documentType={documentType}
+            chrome={chrome}
+            document={document}
+            scale={scale}
+            dimmed={refreshing}
+            edit={edit}
+          />
         </div>
       </div>
     </section>

@@ -1,5 +1,7 @@
 "use client";
 
+import type { CSSProperties } from "react";
+
 import {
   ChromeFoot,
   ChromeFrame,
@@ -10,6 +12,7 @@ import {
   chromeStyle,
 } from "@/features/document-templates/chrome-bands";
 import type { ChromeEdit } from "@/features/document-templates/editable";
+import { TEXT_BLOCK_MAX_PX, TEXT_SIZE_PX } from "@/features/document-templates/types";
 import type { ChromeBody, DocumentChrome } from "@/features/document-templates/types";
 import { documentStamp } from "@/lib/document-time";
 import { code128bBars, code128bModuleCount } from "@/lib/barcode";
@@ -90,7 +93,7 @@ export function ReportSheet({
     <article
       className="report-sheet"
       aria-label={`Report for ${patient.name}`}
-      style={chrome === undefined ? undefined : chromeStyle(chrome)}
+      style={chrome === undefined ? undefined : sheetStyle(chrome)}
     >
       {document.watermark === null ? null : (
         <p className="report-watermark" aria-hidden="true">
@@ -142,7 +145,10 @@ export function ReportSheet({
           the Order row below it for the person holding the paper. It is two
           rows tall, so Order and Report sit level with the last two rows
           beside them. */}
-        <section className="report-identity">
+        <section
+          className="report-identity"
+          style={chrome === undefined ? undefined : identityStyle(chrome)}
+        >
           {/* Field for field, in the order `ReportHtmlService.patientBlock`
             prints them — the separator, the sentence case of the sex and
             the fallback for a visit with no doctor included. The two
@@ -241,6 +247,24 @@ export function ReportSheet({
       </ChromeFrame>
     </article>
   );
+}
+
+/** The page, and how large its text is (docs/UI_IMPLEMENTATION_PLAN.md §BQ). */
+function sheetStyle(chrome: DocumentChrome): CSSProperties {
+  return {
+    ...chromeStyle(chrome),
+    "--report-text": textSize(chrome) / TEXT_SIZE_PX.usual,
+  } as CSSProperties;
+}
+
+/** The patient's block stops growing where its columns would meet, as in `textSizeCss`. */
+function identityStyle(chrome: DocumentChrome): CSSProperties {
+  const block = Math.min(textSize(chrome), TEXT_BLOCK_MAX_PX[chrome.page.size]);
+  return { "--report-text": block / TEXT_SIZE_PX.usual } as CSSProperties;
+}
+
+function textSize(chrome: DocumentChrome): number {
+  return chrome.body.textSizePx ?? TEXT_SIZE_PX.usual;
 }
 
 /** One ordered test, in whichever of the three layouts it reports in. */

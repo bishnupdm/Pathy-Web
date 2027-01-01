@@ -1522,6 +1522,8 @@ html:has(.app-shell) body {
   display: none;
 }
 
+/* Every size below is multiplied by the template's text size, as it is in
+ * `ReportHtmlService`. The watermark and the laboratory's head are not. */
 .report-sheet {
   position: relative;
   box-sizing: border-box;
@@ -1531,7 +1533,7 @@ html:has(.app-shell) body {
   background: #ffffff;
   color: #16181d;
   font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
-  font-size: 9.5pt;
+  font-size: calc(9.5pt * var(--report-text, 1));
   line-height: 1.45;
 }
 
@@ -1579,6 +1581,11 @@ html:has(.app-shell) body {
   color: #4a4f5a;
 }
 
+/* The template's head and foot do not follow the text size. */
+.report-sheet .doc-band {
+  font-size: 9.5pt;
+}
+
 /* Patient, order, stamps. The stamps column sizes to its content so a long
  * referring doctor cannot push the barcode off the page. */
 .report-identity {
@@ -1593,6 +1600,7 @@ html:has(.app-shell) body {
   margin: 4mm 0 6mm;
   padding-bottom: 3mm;
   border-bottom: 0.2mm solid #c9ccd4;
+  font-size: calc(9.5pt * var(--report-text, 1));
 }
 
 .report-facts {
@@ -1613,9 +1621,11 @@ html:has(.app-shell) body {
   white-space: nowrap;
 }
 
+/* In larger text, a little less than its line, or it makes its row taller
+ * than the one beside it. */
 .report-facts dt {
-  margin: 0;
-  font-size: 8pt;
+  margin: 0 0 calc(2pt * (1 - max(var(--report-text, 1), 1)));
+  font-size: calc(8pt * var(--report-text, 1));
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: #6b7280;
@@ -1640,8 +1650,8 @@ html:has(.app-shell) body {
 
 /* Smaller type on the same lines, so the rows run level across. */
 .report-stamps .report-facts {
-  font-size: 8pt;
-  line-height: 13.775pt;
+  font-size: calc(8pt * var(--report-text, 1));
+  line-height: calc(13.775pt * var(--report-text, 1));
   gap: 0.5mm 3mm;
 }
 
@@ -1650,7 +1660,7 @@ html:has(.app-shell) body {
 .report-barcode {
   display: block;
   width: 42mm;
-  height: 9mm;
+  height: calc(27.55pt * var(--report-text, 1) - 0.719mm);
   margin: 0.8mm -3mm 0.92mm;
 }
 
@@ -1659,7 +1669,7 @@ html:has(.app-shell) body {
 .report-department {
   margin: 6mm 0 2mm;
   padding-bottom: 1mm;
-  font-size: 10pt;
+  font-size: calc(10pt * var(--report-text, 1));
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.12em;
@@ -1685,12 +1695,12 @@ html:has(.app-shell) body {
 
 .report-test-head h3 {
   margin: 0 0 1.5mm;
-  font-size: 11pt;
+  font-size: calc(11pt * var(--report-text, 1));
 }
 
 .report-awaiting,
 .report-unverified {
-  font-size: 8pt;
+  font-size: calc(8pt * var(--report-text, 1));
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -1706,7 +1716,7 @@ html:has(.app-shell) body {
 
 .report-aside {
   margin: 1mm 0;
-  font-size: 8.5pt;
+  font-size: calc(8.5pt * var(--report-text, 1));
   color: #4a4f5a;
 }
 
@@ -1718,7 +1728,7 @@ html:has(.app-shell) body {
 
 .report-values th {
   text-align: left;
-  font-size: 8pt;
+  font-size: calc(8pt * var(--report-text, 1));
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: #6b7280;
@@ -1747,7 +1757,7 @@ html:has(.app-shell) body {
 }
 
 .report-flag {
-  font-size: 8pt;
+  font-size: calc(8pt * var(--report-text, 1));
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -1759,7 +1769,7 @@ html:has(.app-shell) body {
 
 .report-isolate h4 {
   margin: 0 0 1mm;
-  font-size: 10pt;
+  font-size: calc(10pt * var(--report-text, 1));
 }
 
 .report-prose {
@@ -1768,7 +1778,7 @@ html:has(.app-shell) body {
 
 .report-prose h4 {
   margin: 0 0 1mm;
-  font-size: 8.5pt;
+  font-size: calc(8.5pt * var(--report-text, 1));
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: #6b7280;
@@ -1782,7 +1792,7 @@ html:has(.app-shell) body {
 .report-attribution {
   margin: 2mm 0 0;
   padding-top: 1mm;
-  font-size: 8pt;
+  font-size: calc(8pt * var(--report-text, 1));
   color: #4a4f5a;
   border-top: 0.15mm solid #e5e7eb;
 }
@@ -1791,7 +1801,7 @@ html:has(.app-shell) body {
   margin: 3mm 0 0;
   padding: 1.5mm 2.5mm;
   border: 1px solid #d97706;
-  font-size: 9pt;
+  font-size: calc(9pt * var(--report-text, 1));
   break-inside: avoid;
 }
 
@@ -1804,7 +1814,7 @@ html:has(.app-shell) body {
 .report-end {
   margin: 6mm 0 0;
   text-align: center;
-  font-size: 8.5pt;
+  font-size: calc(8.5pt * var(--report-text, 1));
   letter-spacing: 0.08em;
   color: #6b7280;
 }
@@ -1835,13 +1845,13 @@ html:has(.app-shell) body {
 
 .report-signature p {
   margin: 0;
-  font-size: 8.5pt;
+  font-size: calc(8.5pt * var(--report-text, 1));
   color: #4a4f5a;
 }
 
 .report-signatory-name {
   font-weight: 700;
-  font-size: 9.5pt;
+  font-size: calc(9.5pt * var(--report-text, 1));
   color: #16181d;
 }
 
@@ -1849,7 +1859,7 @@ html:has(.app-shell) body {
   margin-top: 8mm;
   padding-top: 3mm;
   border-top: 0.2mm solid #c9ccd4;
-  font-size: 8.5pt;
+  font-size: calc(8.5pt * var(--report-text, 1));
   color: #4a4f5a;
 }
 

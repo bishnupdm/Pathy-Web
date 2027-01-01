@@ -21,5 +21,5 @@ import { redirect } from "next/navigation";
  * tenant-wide branding is the fallback beneath them, never a replacement.
  */
 export default function RetiredReportIdentityRoute() {
-  redirect("/settings/document-templates");
+  redirect("/settings/document-templates/report");
 }

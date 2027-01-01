@@ -148,7 +148,8 @@ describe("the reports list", () => {
     url.search = "from=2026-12-20&to=2026-12-26";
     render(<RegisterScreen />);
     // With its time, which is the row's: the day buttons above may name that day too.
-    expect(await screen.findByText(/26 Dec, /)).toBeTruthy();
+    // The year is there once it is not this one.
+    expect(await screen.findByText(/26 Dec( 2026)?, /)).toBeTruthy();
   });
 
   it("offers the eye only where the next step opens something else", async () => {
